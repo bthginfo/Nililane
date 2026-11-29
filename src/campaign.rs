@@ -380,12 +380,12 @@ impl Goal {
 
     /// Running totals in the quest chain count only from the moment the quest comes up,
     /// so a later „25 Brot verkaufen“ is not already done by earlier sales. Each running
-    /// total has its own key; goals that are not running totals have none.
+    /// total has its own key; goals that are not running totals have none. Nili's tours
+    /// keep counting all along, since she walks them for every quest.
     pub fn counter_key(self) -> Option<u32> {
         Some(match self {
             Self::Serve(service, _) => 1_000 + service as u32,
             Self::Produce(service, _) => 2_000 + service as u32,
-            Self::Route(job, _) => 3_000 + job as u32,
             Self::Renown(_) => 1,
             Self::Help(_) => 2,
             Self::Earn(_) => 3,
@@ -480,10 +480,22 @@ pub struct Chapter {
 }
 
 impl Chapter {
+    /// The harbor's quests in the order they come up. Buildings to put up come first, then
+    /// the trade order, so selling
+    /// the basic offer, expanding the shop and selling its special offer follow each other.
     pub fn objectives(&self, index: usize) -> impl Iterator<Item = Goal> {
+        let extra = extra_goals(self, index);
+        let trade = |goal: &Goal| matches!(goal, Goal::Sale(..) | Goal::TradeUpgrade(_));
+        let build = |goal: &Goal| matches!(goal, Goal::Build(..));
+        let steps = extra.into_iter().flatten().filter(trade);
+        let rest = extra.into_iter().flatten().filter(move |goal| !trade(goal));
+        // Building comes first: the shop of the trade order may still have to go up.
         self.goals
             .into_iter()
-            .chain(extra_goals(self, index).into_iter().flatten())
+            .filter(build)
+            .chain(steps)
+            .chain(self.goals.into_iter().filter(move |goal| !build(goal)))
+            .chain(rest)
     }
 
     pub fn allowed(&self) -> &'static [Kind] {
