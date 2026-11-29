@@ -294,8 +294,9 @@ pub struct Game {
     /// so a specific result sound wins over the generic confirm click.
     cue: Option<Cue>,
     /// Harbor, day, objectives already complete and stars already secured, to announce
-    /// newly finished goals and the moment three stars are certain.
-    goal_marks: Option<(usize, u32, u64, u8)>,
+    /// newly finished goals and the moment three stars are certain. The last field packs
+    /// the leg each objective is on, eight bits apiece, to announce finished legs.
+    goal_marks: Option<(usize, u32, u64, u8, u64)>,
     /// Cues that play alongside the main one, optionally delayed.
     sounds: Vec<Sound>,
     /// Whether the current toast reports a failure.
@@ -1408,7 +1409,16 @@ fn goal_news(game: &mut Game, town: &Town) {
     let chapter = &CHAPTERS[town.chapter];
     let met = town.goals_met(chapter);
     let mut stars = town.secured_stars(chapter);
-    if let Some((island, day, before, secured)) = game.goal_marks
+    let legs =
+        chapter
+            .objectives(town.chapter)
+            .take(8)
+            .enumerate()
+            .fold(0u64, |packed, (index, goal)| {
+                let leg = goal.leg(town.live_goal(goal).0).index.min(255);
+                packed | u64::from(leg) << (index * 8)
+            });
+    if let Some((island, day, before, secured, legs_before)) = game.goal_marks
         && (island, day) == (town.chapter, town.day)
     {
         let finale = stars == 3 && secured < 3;
@@ -1416,6 +1426,11 @@ fn goal_news(game: &mut Game, town: &Town) {
             .objectives(town.chapter)
             .enumerate()
             .find(|&(index, _)| (met & !before) & 1 << index.min(63) != 0);
+        let next_leg = chapter
+            .objectives(town.chapter)
+            .take(8)
+            .enumerate()
+            .find(|&(index, _)| (legs >> (index * 8)) & 0xff > (legs_before >> (index * 8)) & 0xff);
         if let Some((_, goal)) = reached {
             // The last goal and the third star arrive together: one toast for both.
             game.message(
@@ -1424,6 +1439,18 @@ fn goal_news(game: &mut Game, town: &Town) {
                 } else {
                     format!("Ziel erreicht: {}", goal.label())
                 },
+                Cue::Earned,
+            );
+            game.dirty = true;
+        } else if let Some((_, goal)) = next_leg {
+            let leg = goal.leg(town.live_goal(goal).0);
+            game.message(
+                format!(
+                    "Etappe {} von {} geschafft: {}",
+                    leg.index,
+                    leg.count,
+                    goal.label()
+                ),
                 Cue::Earned,
             );
             game.dirty = true;
@@ -1438,7 +1465,7 @@ fn goal_news(game: &mut Game, town: &Town) {
             game.play_later(Cue::Star, 0.35, None);
         }
     }
-    game.goal_marks = Some((town.chapter, town.day, met, stars));
+    game.goal_marks = Some((town.chapter, town.day, met, stars, legs));
 }
 
 fn day_feedback(town: &Town) -> Option<(f32, u32, u32)> {

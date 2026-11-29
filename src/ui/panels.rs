@@ -2456,7 +2456,8 @@ fn campaign_goal(
 ) {
     use crate::campaign::Goal;
     super::screens::goal(p, hud, town, task);
-    if super::shown_goal(town, task).0 >= task.target() {
+    let (have, need) = super::shown_goal(town, task);
+    if have >= need {
         return;
     }
     // The trade steps follow each other, so only the current one explains itself.

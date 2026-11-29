@@ -158,6 +158,29 @@ impl Region {
     }
 }
 
+/// Long totals never come in more legs than this.
+const MAX_LEGS: u32 = 6;
+
+/// One leg of a goal: where the player stands within it and how many legs there are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Leg {
+    pub index: u32,
+    pub count: u32,
+    pub have: u32,
+    pub need: u32,
+}
+
+impl Leg {
+    /// „ · Etappe 2/5“ for goals that come in several legs, nothing otherwise.
+    pub fn suffix(self) -> String {
+        if self.count > 1 {
+            format!(" · Etappe {}/{}", self.index + 1, self.count)
+        } else {
+            String::new()
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub enum Goal {
     Build(Kind, u32),
@@ -351,6 +374,42 @@ impl Goal {
     /// One short line on how to reach this goal in the given harbor.
     pub fn hint(self, chapter: &Chapter) -> String {
         hints::hint(self, chapter)
+    }
+
+    /// How many short legs a long running total is split into. „124 Brot verkaufen“ comes
+    /// as five rounds of about 25, one after another, so the player always has a near
+    /// target in sight. Goals that are not running totals have a single leg.
+    pub fn legs(self) -> u32 {
+        let size = match self {
+            Self::Serve(..) | Self::Produce(..) => 25,
+            Self::Renown(_) => 40,
+            Self::Specials(_) => 12,
+            Self::Earn(_) | Self::CargoIncome(_) | Self::CaravanIncome(_) => 120,
+            Self::Help(_) | Self::Bell(_) => 5,
+            Self::Dogs(_) | Self::Clean(_) => 8,
+            Self::Route(..)
+            | Self::Voyages(_)
+            | Self::Caravans(_)
+            | Self::SpiceRoutes(_)
+            | Self::Call(..) => 5,
+            _ => return 1,
+        };
+        ((self.target() + size / 2) / size).clamp(1, MAX_LEGS)
+    }
+
+    /// The leg the player is on for a running total of `have`.
+    pub fn leg(self, have: u32) -> Leg {
+        let count = self.legs();
+        let target = self.target();
+        let end = |index: u32| (u64::from(target) * u64::from(index + 1) / u64::from(count)) as u32;
+        let index = (0..count).find(|&i| have < end(i)).unwrap_or(count - 1);
+        let start = if index == 0 { 0 } else { end(index - 1) };
+        Leg {
+            index,
+            count,
+            have: have.saturating_sub(start),
+            need: end(index) - start,
+        }
     }
 
     /// A plain running total such as „60 Brot verkaufen“. Later harbors keep at most one
@@ -826,3 +885,36 @@ pub static CHAPTERS: [Chapter; CHAPTER_COUNT] = {
     }
     chapters
 };
+
+#[cfg(test)]
+mod leg_tests {
+    use super::*;
+
+    #[test]
+    fn long_totals_come_in_short_legs() {
+        let goal = Goal::Serve(Service::Bread, 124);
+        assert_eq!(goal.legs(), 5);
+        let first = goal.leg(0);
+        assert_eq!((first.index, first.have, first.need), (0, 0, 24));
+        let second = goal.leg(30);
+        assert_eq!((second.index, second.have, second.need), (1, 6, 25));
+        let last = goal.leg(124);
+        assert_eq!((last.index, last.have >= last.need), (4, true));
+        assert_eq!(goal.leg(123).have + 1, goal.leg(123).need);
+        // Every leg is short, and together they add up to the whole goal.
+        for target in [15, 38, 124, 232] {
+            let goal = Goal::Serve(Service::Bread, target);
+            let mut sum = 0;
+            let mut have = 0;
+            while have < target {
+                let leg = goal.leg(have);
+                assert!(leg.need <= 40, "{target}: leg of {}", leg.need);
+                sum += leg.need;
+                have += leg.need;
+            }
+            assert_eq!(sum, target);
+        }
+        assert_eq!(Goal::Streak(8).legs(), 1);
+        assert_eq!(Goal::Serve(Service::Bread, 20).leg(5).suffix(), "");
+    }
+}
