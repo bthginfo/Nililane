@@ -19,7 +19,8 @@ use crate::{
     errands::{Job, ManualStage, NiliControl, Route, RouteStage},
     layout::{lot_col, lot_id, lot_row},
     model::{
-        self, Assortment, GuestTip, HarborPlan, Kind, LOTS, Miss, Phase, Price, Town, Weather,
+        self, Assortment, GuestTip, HarborPlan, Kind, LOTS, Miss, Phase, Price, QuestState, Town,
+        Weather,
     },
     save::{self, Campaign, Channel},
     street::{self, Activity},
@@ -294,8 +295,9 @@ pub struct Game {
     /// so a specific result sound wins over the generic confirm click.
     cue: Option<Cue>,
     /// Harbor, day, objectives already complete and stars already secured, to announce
-    /// newly finished goals and the moment three stars are certain.
-    goal_marks: Option<(usize, u32, u64, u8)>,
+    /// newly finished goals and the moment three stars are certain. The last field marks the
+    /// quests that still wait for their turn in the chain, to announce the one that comes up.
+    goal_marks: Option<(usize, u32, u64, u8, u64)>,
     /// Cues that play alongside the main one, optionally delayed.
     sounds: Vec<Sound>,
     /// Whether the current toast reports a failure.
@@ -1408,7 +1410,13 @@ fn goal_news(game: &mut Game, town: &Town) {
     let chapter = &CHAPTERS[town.chapter];
     let met = town.goals_met(chapter);
     let mut stars = town.secured_stars(chapter);
-    if let Some((island, day, before, secured)) = game.goal_marks
+    let quests = town.quests(chapter);
+    let waiting = quests
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, state))| *state == QuestState::Waiting)
+        .fold(0u64, |mask, (index, _)| mask | 1 << index.min(63));
+    if let Some((island, day, before, secured, waited)) = game.goal_marks
         && (island, day) == (town.chapter, town.day)
     {
         let finale = stars == 3 && secured < 3;
@@ -1421,6 +1429,14 @@ fn goal_news(game: &mut Game, town: &Town) {
             game.message(
                 if finale {
                     "Alle Ziele erreicht · Drei Sterne sind dir sicher".to_owned()
+                } else if let Some(&(next, _)) =
+                    quests.iter().enumerate().find_map(|(index, quest)| {
+                        (waited & !waiting & 1 << index.min(63) != 0
+                            && quest.1 == QuestState::Active)
+                            .then_some(quest)
+                    })
+                {
+                    format!("Erledigt: {} · Neu: {}", goal.label(), next.label())
                 } else {
                     format!("Ziel erreicht: {}", goal.label())
                 },
@@ -1438,7 +1454,7 @@ fn goal_news(game: &mut Game, town: &Town) {
             game.play_later(Cue::Star, 0.35, None);
         }
     }
-    game.goal_marks = Some((town.chapter, town.day, met, stars));
+    game.goal_marks = Some((town.chapter, town.day, met, stars, waiting));
 }
 
 fn day_feedback(town: &Town) -> Option<(f32, u32, u32)> {
@@ -2668,6 +2684,8 @@ mod tests {
     fn the_third_star_is_celebrated_once_and_never_over_another_toast() {
         let chapter = &CHAPTERS[0];
         let mut town = Town::new(0, chapter);
+        // All goals open at once, so the totals set here count right away.
+        town.quest_chain = false;
         town.totals.served[model::Service::Bread as usize] = 15;
         town.totals.reputation = 18;
         town.totals.favors = chapter.favor_goal;
@@ -2687,6 +2705,8 @@ mod tests {
 
         // Here the last request decides, while a reward toast is still showing.
         let mut town = Town::new(0, chapter);
+        // All goals open at once, so the totals set here count right away.
+        town.quest_chain = false;
         town.totals.served[model::Service::Bread as usize] = 15;
         town.totals.reputation = 18;
         town.totals.favors = chapter.favor_goal - 1;

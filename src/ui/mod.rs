@@ -1520,6 +1520,15 @@ fn chapter_picture(
     picture(p, hud, &format!("island_{chapter}"), width, height);
 }
 
+/// Where this goal stands in the harbor's quest chain.
+fn quest_state(town: &crate::model::Town, goal: crate::campaign::Goal) -> crate::model::QuestState {
+    let chapter = &crate::campaign::CHAPTERS[town.chapter];
+    town.quests(chapter)
+        .into_iter()
+        .find(|(other, _)| other.label() == goal.label() && other.target() == goal.target())
+        .map_or(crate::model::QuestState::Active, |(_, state)| state)
+}
+
 /// Goal progress as the street shows it, counting the running day.
 fn shown_goal(town: &crate::model::Town, goal: crate::campaign::Goal) -> (u32, u32) {
     town.live_goal(goal)

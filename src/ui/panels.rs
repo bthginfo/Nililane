@@ -2456,6 +2456,17 @@ fn campaign_goal(
 ) {
     use crate::campaign::Goal;
     super::screens::goal(p, hud, town, task);
+    if super::quest_state(town, task) == crate::model::QuestState::Waiting {
+        label(
+            p,
+            hud,
+            "Kommt dran, sobald ein offener Auftrag erledigt ist",
+            14.0,
+            Face::Body,
+            MUTED,
+        );
+        return;
+    }
     if super::shown_goal(town, task).0 >= task.target() {
         return;
     }

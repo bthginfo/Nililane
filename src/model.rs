@@ -1888,6 +1888,25 @@ pub struct Town {
     pub voyage: Option<Voyage>,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub cargo_today: u32,
+    /// The harbor goals follow each other as a quest chain. Harbors saved before the chain
+    /// existed keep all their goals open at once.
+    #[serde(default)]
+    pub quest_chain: bool,
+    /// For each running-total quest that has come up: its key and the total at that moment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quest_base: Vec<(u32, u32)>,
+}
+
+/// How many quests of the chain are open at the same time.
+pub const ACTIVE_QUESTS: usize = 2;
+
+/// Where a quest of the chain stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuestState {
+    Done,
+    Active,
+    /// Comes up once an earlier quest is done.
+    Waiting,
 }
 
 fn is_zero(value: &u32) -> bool {
@@ -2157,6 +2176,8 @@ impl Town {
             lessons: 0,
             voyage: None,
             cargo_today: 0,
+            quest_chain: true,
+            quest_base: Vec::new(),
         }
     }
 
@@ -3187,6 +3208,13 @@ impl Town {
     }
 
     pub fn tick(&mut self, chapter: &Chapter, elapsed: f32) -> bool {
+        self.sync_quests(chapter);
+        let closed = self.run(chapter, elapsed);
+        self.sync_quests(chapter);
+        closed
+    }
+
+    fn run(&mut self, chapter: &Chapter, elapsed: f32) -> bool {
         let closing = matches!(&self.phase,
             Phase::Open(day) if day.seconds + elapsed >= chapter.day_seconds());
         let contract = closing.then(|| self.daily_contract(chapter)).flatten();
@@ -3320,6 +3348,61 @@ impl Town {
     }
 
     pub fn goal(&self, goal: Goal) -> (u32, u32) {
+        let (raw, need) = self.raw_goal(goal);
+        (self.since_quest_start(goal, raw), need)
+    }
+
+    /// A running total counts only from the moment its quest came up in the chain.
+    fn since_quest_start(&self, goal: Goal, raw: u32) -> u32 {
+        let Some(key) = goal.counter_key().filter(|_| self.quest_chain) else {
+            return raw;
+        };
+        self.quest_base
+            .iter()
+            .find(|&&(k, _)| k == key)
+            .map_or(0, |&(_, base)| raw.saturating_sub(base))
+    }
+
+    /// Each objective of the harbor in chain order, with where it stands. The first
+    /// [`ACTIVE_QUESTS`] unfinished ones are open; the rest wait for their turn.
+    pub fn quests(&self, chapter: &Chapter) -> Vec<(Goal, QuestState)> {
+        let mut open = 0;
+        chapter
+            .objectives(self.chapter)
+            .map(|goal| {
+                let (have, need) = self.live_goal(goal);
+                let state = if have >= need {
+                    QuestState::Done
+                } else if open < ACTIVE_QUESTS || !self.quest_chain {
+                    open += 1;
+                    QuestState::Active
+                } else {
+                    QuestState::Waiting
+                };
+                (goal, state)
+            })
+            .collect()
+    }
+
+    /// Starts the count of each running-total quest that has just come up in the chain.
+    pub fn sync_quests(&mut self, chapter: &Chapter) {
+        if !self.quest_chain {
+            return;
+        }
+        loop {
+            let fresh = self.quests(chapter).into_iter().find_map(|(goal, state)| {
+                let key = goal.counter_key()?;
+                (state == QuestState::Active && !self.quest_base.iter().any(|&(k, _)| k == key))
+                    .then(|| (key, self.raw_live_goal(goal).0))
+            });
+            let Some(entry) = fresh else {
+                return;
+            };
+            self.quest_base.push(entry);
+        }
+    }
+
+    fn raw_goal(&self, goal: Goal) -> (u32, u32) {
         let value = match goal {
             Goal::Build(kind, _) => self.count(kind),
             Goal::Serve(service, _) => self.totals.served[service as usize],
@@ -3387,7 +3470,12 @@ impl Town {
 
     /// Goal progress including the running day, as the player sees it on the street.
     pub fn live_goal(&self, goal: Goal) -> (u32, u32) {
-        let (value, need) = self.goal(goal);
+        let (raw, need) = self.raw_live_goal(goal);
+        (self.since_quest_start(goal, raw), need)
+    }
+
+    fn raw_live_goal(&self, goal: Goal) -> (u32, u32) {
+        let (value, need) = self.raw_goal(goal);
         let Phase::Open(day) = &self.phase else {
             return (value, need);
         };
@@ -5093,6 +5181,7 @@ mod tests {
         chapter.locals = &[Service::Prayer];
         chapter.guests = &[Service::Prayer];
         let mut town = Town::new(index, &chapter);
+        town.quest_chain = false;
         assert!(!town.ring_bell(&chapter, 8));
         assert!(town.build(&chapter, 9, PaperWorkshop));
         assert!(!town.set_price(8, Price::Fine));
@@ -5210,6 +5299,8 @@ mod tests {
             let chapter = Chapter { goals, ..base };
             let care = matches!(goals[0], Goal::GuestCare(..));
             let mut town = Town::new(index, &chapter);
+            // All three goals open at once, so one bread sale can meet them together.
+            town.quest_chain = false;
             town.lots.fill(None);
             town.coins = 200;
             assert!(town.build(&chapter, 1, House));
@@ -5241,10 +5332,71 @@ mod tests {
             ..base
         };
         let mut town = Town::new(index, &chapter);
+        town.quest_chain = false;
         town.totals.served[Service::Bread as usize] = 1;
         town.totals.income = 1;
         town.totals.reputation = 1;
         assert_eq!(town.secured_stars(&chapter), 2);
+    }
+
+    #[test]
+    fn harbor_quests_come_one_after_another_and_count_from_their_turn() {
+        let chapter = Chapter {
+            goals: [
+                Goal::Serve(Service::Bread, 5),
+                Goal::Earn(10),
+                Goal::Serve(Service::Pottery, 3),
+            ],
+            ..CHAPTERS[0]
+        };
+        let mut town = Town::new(0, &chapter);
+        town.sync_quests(&chapter);
+        let states = |town: &Town| -> Vec<QuestState> {
+            town.quests(&chapter)
+                .into_iter()
+                .map(|(_, state)| state)
+                .collect()
+        };
+        assert_eq!(
+            states(&town),
+            [QuestState::Active, QuestState::Active, QuestState::Waiting]
+        );
+        // Pottery sold while its quest still waits does not count for it.
+        town.totals.served[Service::Pottery as usize] = 9;
+        town.totals.served[Service::Bread as usize] = 5;
+        assert_eq!(
+            states(&town),
+            [QuestState::Done, QuestState::Active, QuestState::Active]
+        );
+        town.sync_quests(&chapter);
+        assert_eq!(town.goal(Goal::Serve(Service::Pottery, 3)), (0, 3));
+        town.totals.served[Service::Pottery as usize] = 12;
+        assert_eq!(town.goal(Goal::Serve(Service::Pottery, 3)), (3, 3));
+        // A save keeps where each quest started.
+        let resumed: Town = serde_json::from_slice(&serde_json::to_vec(&town).unwrap()).unwrap();
+        assert_eq!(resumed.goal(Goal::Serve(Service::Pottery, 3)), (3, 3));
+        // Harbors saved before the chain keep every goal open and counting.
+        let mut old = serde_json::to_value(Town::new(0, &chapter)).unwrap();
+        old.as_object_mut().unwrap().remove("quest_chain");
+        let mut old: Town = serde_json::from_value(old).unwrap();
+        old.totals.served[Service::Pottery as usize] = 3;
+        assert_eq!(old.goal(Goal::Serve(Service::Pottery, 3)), (3, 3));
+        assert!(
+            states(&old)
+                .iter()
+                .all(|&state| state != QuestState::Waiting)
+        );
+    }
+
+    #[test]
+    fn no_harbor_asks_to_sell_or_make_more_than_twenty_five_of_one_thing() {
+        for chapter in CHAPTERS.iter() {
+            for goal in chapter.goals {
+                if let Goal::Serve(_, n) | Goal::Produce(_, n) = goal {
+                    assert!(n <= 25, "{}: {} {n}", chapter.district, goal.label());
+                }
+            }
+        }
     }
 
     #[test]
