@@ -1005,15 +1005,7 @@ pub fn goal(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, goal: Goal) {
                         },
                         FocusPolicy::Pass,
                     ));
-                    let leg = super::shown_leg(town, goal);
-                    label(
-                        line,
-                        hud,
-                        format!("{}{}", goal.label(), leg.suffix()),
-                        16.0,
-                        Face::Body,
-                        SAND,
-                    );
+                    label(line, hud, goal.label(), 16.0, Face::Body, SAND);
                 });
                 row.spawn((
                     Dynamic::Goal(goal),

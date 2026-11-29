@@ -801,8 +801,7 @@ pub fn refresh(
         for (mut goal, mut fill, mut color) in &mut goals {
             let (have, need) = shown_goal(town, goal.0);
             let target = have.min(need) as f32 / need.max(1) as f32 * 100.0;
-            // A new leg starts the bar from empty instead of sliding back.
-            goal.1 = if (target - goal.1).abs() < 0.2 || target + 40.0 < goal.1 {
+            goal.1 = if (target - goal.1).abs() < 0.2 {
                 target
             } else {
                 goal.1 + (target - goal.1) * glide
@@ -1521,16 +1520,9 @@ fn chapter_picture(
     picture(p, hud, &format!("island_{chapter}"), width, height);
 }
 
-/// Goal progress as the street shows it, counting the running day. A long running total
-/// shows only the leg the player is on, so the counter and the bar start fresh each leg.
+/// Goal progress as the street shows it, counting the running day.
 fn shown_goal(town: &crate::model::Town, goal: crate::campaign::Goal) -> (u32, u32) {
-    let leg = shown_leg(town, goal);
-    (leg.have, leg.need)
-}
-
-/// The leg of a goal the player is on, counting the running day.
-fn shown_leg(town: &crate::model::Town, goal: crate::campaign::Goal) -> crate::campaign::Leg {
-    goal.leg(town.live_goal(goal).0)
+    town.live_goal(goal)
 }
 
 /// The picture beside an objective row.
