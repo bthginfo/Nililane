@@ -9,16 +9,17 @@ Siedlungen.
 
 ## Android-Downloads
 
-**[Handy-APK 3.7.0 für ARM64](https://media.githubusercontent.com/media/bthginfo/Nililane/3d341d3d1316f7d5a5aa91fbd4fec31d2597e9db/Nililane-3.7.0-Handy.apk)** · [SHA-256](https://raw.githubusercontent.com/bthginfo/Nililane/3d341d3d1316f7d5a5aa91fbd4fec31d2597e9db/Nililane-3.7.0-Handy.apk.sha256) · [Handy-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.7.0-phone)
+**[Handy-APK 3.8.0 für ARM64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0-phone/Nililane-3.8.0-Handy.apk)** · [SHA-256](https://github.com/bthginfo/Nililane/releases/download/v3.8.0-phone/Nililane-3.8.0-Handy.apk.sha256) · [Handy-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.8.0-phone)
 
-**[Tablet-APK 3.7.0 für ARM64](https://media.githubusercontent.com/media/bthginfo/Nililane/3d341d3d1316f7d5a5aa91fbd4fec31d2597e9db/Nililane-3.7.0.apk)** · [APK für x86_64](https://media.githubusercontent.com/media/bthginfo/Nililane/3d341d3d1316f7d5a5aa91fbd4fec31d2597e9db/Nililane-3.7.0-x86_64.apk) · [Tablet-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.7.0)
+**[Tablet-APK 3.8.0 für ARM64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0.apk)** · [APK für x86_64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0-x86_64.apk) · [Tablet-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.8.0)
 
-[SHA-256 für ARM64](https://raw.githubusercontent.com/bthginfo/Nililane/3d341d3d1316f7d5a5aa91fbd4fec31d2597e9db/Nililane-3.7.0.apk.sha256) · [SHA-256 für x86_64](https://raw.githubusercontent.com/bthginfo/Nililane/3d341d3d1316f7d5a5aa91fbd4fec31d2597e9db/Nililane-3.7.0-x86_64.apk.sha256)
+[SHA-256 für ARM64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0.apk.sha256) · [SHA-256 für x86_64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0-x86_64.apk.sha256)
 
-Die Pakete sind wie bisher signiert. Installiere sie als Update über 3.6.1
-oder 3.5.1, dann bleiben Hafenreise, Abenteuerinseln und Sterne erhalten. Hast
-du die kurzzeitig angebotene Testfassung 3.6.0 installiert, deinstalliere sie
-einmal vor dem Update. Was neu ist, steht unter [Neu in 3.7.0](#neu-in-370).
+Die Pakete sind wie bisher signiert. Installiere sie als Update über 3.7.0,
+3.6.1 oder 3.5.1, dann bleiben Hafenreise, Abenteuerinseln und Sterne
+erhalten. Hast du die kurzzeitig angebotene Testfassung 3.6.0 installiert,
+deinstalliere sie einmal vor dem Update. Was neu ist, steht unter
+[Neu in 3.8.0](#neu-in-380).
 
 ![Siedlung in den Salzgärten mit Blumenwiesen, Steinplattenwegen und abgesteckten Bauplätzen](docs/bilder/abenteuer-siedlung.jpg)
 
@@ -184,6 +185,28 @@ Du führst Nili selbst entlang der Spur.
 | Aufträge und Siedlungsbilanz | RB oder die gleichnamige Schaltfläche |
 | Weg in der Einführung ein- oder ausblenden | View oder „Weg anzeigen“ |
 | Pause | Start, B oder „Pause“ |
+
+## Neu in 3.8.0
+
+**Hafen-Aufträge als abwechslungsreiche Quest-Kette**
+
+- **Kurze Quests statt Riesenzähler.** Keine Quest verlangt mehr als 25
+  Stück einer Ware. Statt „124 Brot verkaufen“ heißt es höchstens „25 Brot
+  verkaufen“, und danach kommt etwas ganz anderes.
+- **Eine nach der anderen.** Pro Hafen sind immer zwei Quests offen. Ist
+  eine geschafft, rückt die nächste nach: „Erledigt: Brot verkaufen · Neu:
+  Backstube ausbauen“. Am Rand steht, was als Nächstes kommt.
+- **Zählt ab dem Start.** Eine Verkaufsquest zählt erst, wenn sie drankommt.
+  Was du vorher verkauft hast, hakt sie nicht schon im Voraus ab.
+- **Jedes Mal etwas anderes.** Bauen, Ausbauen, Verkaufen, Aufträge für
+  Nili, Gäste und Handel wechseln sich ab, und jeder Hafen fängt anders an.
+  Viele Häfen haben eine Ladenkette: erst das Grundangebot verkaufen, dann
+  den Laden ausbauen, dann eine besondere Sorte verkaufen, mit anderen
+  Quests dazwischen.
+
+Ein Hafen, der vor dem Update gespeichert wurde, behält seine Ziele wie
+bisher alle gleichzeitig offen. Die neue Kette beginnt mit dem nächsten
+Hafen.
 
 ## Neu in 3.7.0
 
