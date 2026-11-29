@@ -490,7 +490,7 @@ pub(super) const fn enrich(mut ch: Chapter, index: usize) -> Chapter {
     if tutorial(index) {
         return ch;
     }
-    let mut kept = crate::campaign_orders::trade_stage(harbor_stage(index));
+    let mut kept = crate::campaign_orders::trade_stage(index);
     let mut slot = 0;
     let mut i = 0;
     while i < ch.goals.len() {

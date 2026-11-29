@@ -80,10 +80,13 @@ fn candidate(chapter: &Chapter, stage: usize) -> Option<Kind> {
         })
 }
 
-/// Every harbor past the first two of a region hands out a trade order when one of its
-/// shops fits: sell the basic offer, expand the shop, then sell its special offer.
-pub(crate) const fn trade_stage(stage: usize) -> bool {
-    stage >= 2
+/// Most harbors past the first two of a region hand out a trade order when one of their
+/// shops fits: sell the basic offer, expand the shop, then sell its special offer. Every
+/// third harbor goes without, so the quest chains do not all look alike.
+pub(crate) const fn trade_stage(index: usize) -> bool {
+    let stage = harbor_stage(index);
+    let region = index / crate::campaign::REGION_SIZE;
+    classic_trade_stage(stage) || (stage >= 2 && !(stage + region).is_multiple_of(3))
 }
 
 /// Harbors that had a trade order before every harbor got one. They keep their old extras.
@@ -93,7 +96,7 @@ const fn classic_trade_stage(stage: usize) -> bool {
 
 pub(crate) fn trade_order(chapter: &Chapter, index: usize) -> Option<TradeOrder> {
     let stage = harbor_stage(index);
-    if !trade_stage(stage) || tutorial(index) {
+    if !trade_stage(index) || tutorial(index) {
         return None;
     }
     let shop = candidate(chapter, stage)?;
@@ -327,7 +330,7 @@ mod tests {
                 let goals: Vec<_> = chapter.objectives(index).collect();
                 lengths.insert(goals.len());
                 assert!(
-                    (if stage < 2 { 3..=3 } else { 5..=7 }).contains(&goals.len()),
+                    (if stage < 2 { 3..=3 } else { 5..=8 }).contains(&goals.len()),
                     "{}",
                     chapter.district
                 );
@@ -380,13 +383,11 @@ mod tests {
                 .count()
                 + usize::from(goals.iter().any(trade));
             assert!(counters <= 1, "{}: {counters} counters", chapter.district);
-            // A harbor's own rebuild or building pair may come on top of the usual plan;
-            // the quest chain shows only two at a time anyway.
-            let spatial = goals
-                .iter()
-                .any(|goal| matches!(goal, Goal::Rebuild(_) | Goal::Pair(..)));
+            // The quest chain shows only two quests at a time, so a harbor may ask for a
+            // couple more with a plan: its own rebuild or building pair, an upgrade or a
+            // guest challenge that rounds out its mix of themes.
             assert!(
-                (2..=MOST_PLANNED + usize::from(spatial)).contains(&planned),
+                (2..=MOST_PLANNED + 2).contains(&planned),
                 "{}: {planned} goals with a plan",
                 chapter.district
             );

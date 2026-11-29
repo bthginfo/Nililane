@@ -14,7 +14,7 @@ mod progression;
 pub(crate) use progression::{richer, tutorial};
 
 use crate::{
-    campaign_orders::{RebuildOrder, TradeOrder, extra_goals},
+    campaign_orders::{RebuildOrder, TradeOrder},
     errands::Job,
     layout::Layout,
     model::{Age, Assortment, Calling, DAY_SECONDS, Favor, Kind, Service, Weather},
@@ -480,22 +480,10 @@ pub struct Chapter {
 }
 
 impl Chapter {
-    /// The harbor's quests in the order they come up. Buildings to put up come first, then
-    /// the trade order, so selling
-    /// the basic offer, expanding the shop and selling its special offer follow each other.
+    /// The harbor's quests in the order they come up: building, improving, selling,
+    /// Nili's errands, guests and trade take turns.
     pub fn objectives(&self, index: usize) -> impl Iterator<Item = Goal> {
-        let extra = extra_goals(self, index);
-        let trade = |goal: &Goal| matches!(goal, Goal::Sale(..) | Goal::TradeUpgrade(_));
-        let build = |goal: &Goal| matches!(goal, Goal::Build(..));
-        let steps = extra.into_iter().flatten().filter(trade);
-        let rest = extra.into_iter().flatten().filter(move |goal| !trade(goal));
-        // Building comes first: the shop of the trade order may still have to go up.
-        self.goals
-            .into_iter()
-            .filter(build)
-            .chain(steps)
-            .chain(self.goals.into_iter().filter(move |goal| !build(goal)))
-            .chain(rest)
+        crate::quest_mix::chain(self, index).into_iter()
     }
 
     pub fn allowed(&self) -> &'static [Kind] {

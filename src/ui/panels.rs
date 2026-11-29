@@ -2391,59 +2391,34 @@ fn goals(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter
 }
 
 fn objective_list(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
-    use crate::campaign::Goal;
-    let extra = crate::campaign_orders::extra_goals(chapter, town.chapter);
-    if extra.iter().all(Option::is_none) {
-        for task in chapter.goals {
+    // The quest chain in order: the first half on the left, the rest on the right.
+    let tasks: Vec<_> = chapter.objectives(town.chapter).collect();
+    if tasks.len() <= 3 || hud.phone {
+        for &task in &tasks {
             campaign_goal(p, hud, town, chapter, task);
         }
         return;
     }
-    let last = extra.into_iter().flatten();
-    let order = crate::campaign_orders::trade_order(chapter, town.chapter);
-    let basics = chapter.goals.into_iter().chain(last.clone().filter(|task| {
-        order.is_some() && !matches!(task, Goal::Sale(..) | Goal::TradeUpgrade(..))
-    }));
-    let followups = last
-        .filter(|task| order.is_none() || matches!(task, Goal::Sale(..) | Goal::TradeUpgrade(..)));
-    let main = |p: &mut ChildSpawnerCommands| {
-        for task in basics {
-            campaign_goal(p, hud, town, chapter, task);
+    let (first, second) = tasks.split_at(tasks.len().div_ceil(2));
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        ..row(23.0)
+    })
+    .with_children(|columns| {
+        let group = Node {
+            flex_basis: Val::Px(0.0),
+            flex_grow: 1.0,
+            min_width: Val::Px(0.0),
+            ..column(10.0)
+        };
+        for half in [first, second] {
+            columns.spawn(group.clone()).with_children(|p| {
+                for &task in half {
+                    campaign_goal(p, hud, town, chapter, task);
+                }
+            });
         }
-    };
-    let extra = |p: &mut ChildSpawnerCommands| {
-        if let Some(order) = order {
-            metric(
-                p,
-                hud,
-                kind_icon(order.shop),
-                format!("Handelsauftrag · {}", order.shop.name()),
-            );
-        }
-        for task in followups {
-            campaign_goal(p, hud, town, chapter, task);
-        }
-    };
-    if hud.phone {
-        main(p);
-        line(p, LINE);
-        extra(p);
-    } else {
-        p.spawn(Node {
-            align_items: AlignItems::Start,
-            ..row(23.0)
-        })
-        .with_children(|columns| {
-            let group = Node {
-                flex_basis: Val::Px(0.0),
-                flex_grow: 1.0,
-                min_width: Val::Px(0.0),
-                ..column(10.0)
-            };
-            columns.spawn(group.clone()).with_children(main);
-            columns.spawn(group).with_children(extra);
-        });
-    }
+    });
 }
 
 /// One objective of the Aufträge list, with a „So geht’s“ line while it is still open.

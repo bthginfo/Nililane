@@ -9,6 +9,7 @@ mod errands;
 mod game;
 mod layout;
 mod model;
+mod quest_mix;
 mod save;
 mod street;
 mod trade;
