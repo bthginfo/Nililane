@@ -67,10 +67,10 @@ pub struct Hud {
 }
 
 impl Hud {
-    /// Whether the screen is short, like a 16:9 tablet with large text, so dense
-    /// panels show a little less.
+    /// Whether the screen is shorter than a 16:10 tablet with normal text, like a
+    /// 16:9 screen or large text, so dense panels show a little less.
     fn short(&self) -> bool {
-        self.height < 690.0
+        self.height < 770.0
     }
 }
 
