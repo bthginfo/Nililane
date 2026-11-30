@@ -1,10 +1,8 @@
-Nililane 3.7.0 ist mit dem bisherigen Veröffentlichungszertifikat signiert. Du installierst die APK als Update über 3.6.1 oder 3.5.1. Hafenreise, Abenteuerinseln und Sterne bleiben erhalten.
+Nililane 3.8.0 ist mit dem bisherigen Veröffentlichungszertifikat signiert. Du installierst die APK als Update über 3.7.0, 3.6.1 oder 3.5.1. Hafenreise, Abenteuerinseln und Sterne bleiben erhalten.
 
-- **Leben in den Gebäuden:** Bürger stehen nicht mehr vor den Häusern herum. Wer arbeitet, ist drinnen, und das sieht man in beiden Spielarten: Aus der Backstube steigt Rauch, in der Schmiede sprühen Funken, im Sägewerk fliegen Späne, Thermen und Färberei dampfen, und an der Imkerei summen Bienen. Zwischendurch kommt jemand heraus, holt etwas aus dem Hof und geht wieder hinein. Jedes Gebäude hat seinen eigenen Hof mit Holzstapeln, Wäscheleinen, Fässern, Säcken oder Krügen.
-- **Preise, die man versteht:** Die Preiskarten sagen in Worten, was passiert: „4 pro Kauf“, „9 Gäste kaufen“, „3 Gäste gehen leer aus“. Darunter steht die Rechnung, und ein Stern zeigt, welcher Preis die meisten Münzen bringt.
-- **Abwechslungsreiche Hafen-Aufträge:** Neben Verkaufszielen gibt es Serien, in denen niemand leer ausgeht, zwei zufriedene Abende in Folge, schnelle Hilfe bei Zwischenfällen, einen Lieblingstag für eine Altersgruppe, mehrere Touren mit Nili an einem Tag sowie Herold und Opfergabe. Unter jedem Ziel steht in einem Satz, wie du es schaffst.
-- **Abwechslungsreiche Inselziele:** Inseln wollen jetzt Bürger, mehrere Werkstätten gleichzeitig, eine Warenkette, Hilfe für Besucher, Fahrten zum Nachbarhafen oder Erz aus der Erzader. Jede Besonderheit bringt ein eigenes Ziel, und der Inselbrief nennt die besonderen Ziele schon vor der Landung.
-- **Einfachere Bedienung:** Ein „?“ erklärt Läden und Anzeigen. Die Läden sagen „Du hast 3 Drachmen“, „7 Laibe am Tag“ und beim Ausbau „7 → 10 Laibe am Tag“. Ist ein Knopf grau, steht daneben, was noch fehlt. Im Abenteuer zeigt die Vorratsleiste die Namen der Waren, offene Ziele stehen oben, erledigte werden zusammengefasst.
-- **Korrekturen:** Römische Inseln mit Außenposten und Lagerhäuser in den Oasen bringen das Spiel nicht mehr zum Absturz. Die Oasen haben dafür ein eigenes Lehmlagerhaus mit Kuppeln bekommen.
+- **Kurze Quests statt Riesenzähler:** Keine Hafen-Quest verlangt mehr als 25 Stück einer Ware. Statt „124 Brot verkaufen“ kommt „25 Brot verkaufen“ und danach etwas ganz anderes.
+- **Quest-Kette:** Pro Hafen sind zwei Quests offen, die nächste rückt nach, sobald eine geschafft ist. Verkaufsquests zählen erst, wenn sie drankommen.
+- **Abwechslung:** Bauen, Ausbauen, Verkaufen, Aufträge für Nili, Gäste und Handel wechseln sich ab, und jeder Hafen fängt anders an. Viele Häfen haben eine Ladenkette: Grundangebot verkaufen, Laden ausbauen, besondere Sorte verkaufen.
+- **Alte Spielstände:** Ein vor dem Update gespeicherter Hafen behält seine Ziele wie bisher. Die Kette beginnt mit dem nächsten Hafen.
 
 Alle Pakete benötigen Android 8 oder neuer und Vulkan 1.1. Die SHA-256-Prüfsummen liegen neben den APKs.

@@ -584,15 +584,7 @@ pub(crate) fn animate_report(
         .flatten();
     if let Some(town) = watched {
         let chapter = &CHAPTERS[town.chapter];
-        let goals: Vec<_> = chapter
-            .goals
-            .into_iter()
-            .chain(
-                crate::campaign_orders::extra_goals(chapter, town.chapter)
-                    .into_iter()
-                    .flatten(),
-            )
-            .collect();
+        let goals: Vec<_> = chapter.objectives(town.chapter).collect();
         let done: Vec<bool> = goals
             .iter()
             .map(|&goal| {

@@ -696,19 +696,32 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
             guests::summary(rail, hud, town);
             line(rail, LINE);
             label(rail, hud, ch.name, 27.0, Face::Serif, SAND);
-            let trade = crate::campaign_orders::trade_order(ch, town.chapter).and_then(|order| {
-                [
-                    Goal::Sale(order, false),
-                    Goal::TradeUpgrade(order),
-                    Goal::Sale(order, true),
-                ]
-                .into_iter()
-                .find(|&step| super::shown_goal(town, step).0 < step.target())
-            });
-            // Short screens show two goals and put the two links side by side;
+            // The open quests of the chain, then a glimpse of the one that comes next.
+            let quests = town.quests(ch);
+            let open = quests
+                .iter()
+                .filter(|(_, state)| *state == crate::model::QuestState::Active);
+            let next = quests
+                .iter()
+                .find(|(_, state)| *state == crate::model::QuestState::Waiting);
+            let done = quests
+                .iter()
+                .filter(|(_, state)| *state == crate::model::QuestState::Done)
+                .count();
+            if done > 0 {
+                label(
+                    rail,
+                    hud,
+                    format!("Aufträge {done} von {} erledigt", quests.len()),
+                    14.0,
+                    Face::Body,
+                    MUTED,
+                );
+            }
+            // Short screens show two quests and put the two links side by side;
             // the goals dialog lists them all.
-            let visible = if trade.is_some() || hud.short() { 2 } else { 3 };
-            for g in trade.into_iter().chain(ch.goals).take(visible) {
+            let visible = if hud.short() { 2 } else { 3 };
+            for &(g, _) in open.chain(next).take(visible) {
                 goal(rail, hud, town, g);
             }
             line(rail, LINE);
@@ -1010,6 +1023,10 @@ pub fn counted_stat(
 }
 
 pub fn goal(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, goal: Goal) {
+    if super::quest_state(town, goal) == crate::model::QuestState::Waiting {
+        waiting_goal(p, hud, goal);
+        return;
+    }
     let (have, need) = super::shown_goal(town, goal);
     let done = have >= need;
     p.spawn(column(4.0)).with_children(|quest| {
@@ -1073,6 +1090,30 @@ pub fn goal(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, goal: Goal) {
                     BorderRadius::all(Val::Px(3.0)),
                 ));
             });
+    });
+}
+
+/// A quest further down the chain: its name, a lock and no progress yet.
+fn waiting_goal(p: &mut ChildSpawnerCommands, hud: &Hud, goal: Goal) {
+    p.spawn(Node {
+        justify_content: JustifyContent::SpaceBetween,
+        ..row(8.0)
+    })
+    .with_children(|row| {
+        row.spawn(row_node()).with_children(|line| {
+            line.spawn((
+                ImageNode::new(hud.pictures["lock"].clone()),
+                Node {
+                    width: Val::Px(22.0),
+                    height: Val::Px(22.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                FocusPolicy::Pass,
+            ));
+            label(line, hud, goal.label(), 16.0, Face::Body, MUTED);
+        });
+        label(row, hud, "Danach", 14.0, Face::Body, MUTED);
     });
 }
 

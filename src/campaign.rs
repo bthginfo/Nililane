@@ -14,7 +14,7 @@ mod progression;
 pub(crate) use progression::{richer, tutorial};
 
 use crate::{
-    campaign_orders::{RebuildOrder, TradeOrder, extra_goals},
+    campaign_orders::{RebuildOrder, TradeOrder},
     errands::Job,
     layout::Layout,
     model::{Age, Assortment, Calling, DAY_SECONDS, Favor, Kind, Service, Weather},
@@ -353,6 +353,53 @@ impl Goal {
         hints::hint(self, chapter)
     }
 
+    /// The same goal with a running total small enough for a short quest: „25 Brot
+    /// verkaufen“ instead of „124 Brot verkaufen“. Variety comes from the next quest in the
+    /// chain, not from doing the same thing a hundred times.
+    pub const fn shortened(self) -> Self {
+        const fn at_most(n: u32, most: u32) -> u32 {
+            if n > most { most } else { n }
+        }
+        match self {
+            Self::Serve(service, n) => Self::Serve(service, at_most(n, 25)),
+            Self::Produce(service, n) => Self::Produce(service, at_most(n, 20)),
+            Self::Specials(n) => Self::Specials(at_most(n, 10)),
+            Self::Renown(n) => Self::Renown(at_most(n, 40)),
+            Self::Earn(n) => Self::Earn(at_most(n, 200)),
+            Self::CargoIncome(n) => Self::CargoIncome(at_most(n, 150)),
+            Self::CaravanIncome(n) => Self::CaravanIncome(at_most(n, 150)),
+            Self::Help(n) => Self::Help(at_most(n, 4)),
+            Self::Route(job, n) => Self::Route(job, at_most(n, 5)),
+            Self::Bell(n) => Self::Bell(at_most(n, 5)),
+            Self::Voyages(n) => Self::Voyages(at_most(n, 5)),
+            Self::Caravans(n) => Self::Caravans(at_most(n, 5)),
+            Self::SpiceRoutes(n) => Self::SpiceRoutes(at_most(n, 5)),
+            goal => goal,
+        }
+    }
+
+    /// Running totals in the quest chain count only from the moment the quest comes up,
+    /// so a later „25 Brot verkaufen“ is not already done by earlier sales. Each running
+    /// total has its own key; goals that are not running totals have none. Nili's tours
+    /// keep counting all along, since she walks them for every quest.
+    pub fn counter_key(self) -> Option<u32> {
+        Some(match self {
+            Self::Serve(service, _) => 1_000 + service as u32,
+            Self::Produce(service, _) => 2_000 + service as u32,
+            Self::Renown(_) => 1,
+            Self::Help(_) => 2,
+            Self::Earn(_) => 3,
+            Self::Specials(_) => 4,
+            Self::CargoIncome(_) => 5,
+            Self::CaravanIncome(_) => 6,
+            Self::Bell(_) => 7,
+            Self::Voyages(_) => 8,
+            Self::Caravans(_) => 9,
+            Self::SpiceRoutes(_) => 10,
+            _ => return None,
+        })
+    }
+
     /// A plain running total such as „60 Brot verkaufen“. Later harbors keep at most one
     /// of these and fill the rest with goals that ask for a plan.
     pub const fn plain_counter(self) -> bool {
@@ -433,10 +480,10 @@ pub struct Chapter {
 }
 
 impl Chapter {
+    /// The harbor's quests in the order they come up: building, improving, selling,
+    /// Nili's errands, guests and trade take turns.
     pub fn objectives(&self, index: usize) -> impl Iterator<Item = Goal> {
-        self.goals
-            .into_iter()
-            .chain(extra_goals(self, index).into_iter().flatten())
+        crate::quest_mix::chain(self, index).into_iter()
     }
 
     pub fn allowed(&self) -> &'static [Kind] {
@@ -822,6 +869,11 @@ pub static CHAPTERS: [Chapter; CHAPTER_COUNT] = {
         };
         chapters[index] = progression::revise(chapters[index], harbor_stage(index));
         chapters[index] = progression::enrich(chapters[index], index);
+        let mut goal = 0;
+        while goal < chapters[index].goals.len() {
+            chapters[index].goals[goal] = chapters[index].goals[goal].shortened();
+            goal += 1;
+        }
         index += 1;
     }
     chapters

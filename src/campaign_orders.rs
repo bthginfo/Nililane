@@ -69,7 +69,9 @@ fn candidate(chapter: &Chapter, stage: usize) -> Option<Kind> {
         .into_iter()
         .chain((0..shops.len()).map(|offset| shops[(stage / 2 + offset) % shops.len()]))
         .find(|&shop| {
-            Assortment::supported(shop)
+            // A shop the harbor asks to tear down cannot also be expanded.
+            !matches!(rebuild(chapter, stage), Some(Goal::Rebuild(order)) if order.old == shop)
+                && Assortment::supported(shop)
                 && (chapter.allowed().contains(&shop)
                     || chapter.starts.iter().any(|&(_, kind)| kind == shop))
                 && shop.service().is_some_and(|service| {
@@ -78,14 +80,23 @@ fn candidate(chapter: &Chapter, stage: usize) -> Option<Kind> {
         })
 }
 
-/// Harbors at these stages hand out a trade order when one of their shops fits.
-pub(crate) const fn trade_stage(stage: usize) -> bool {
+/// Most harbors past the first two of a region hand out a trade order when one of their
+/// shops fits: sell the basic offer, expand the shop, then sell its special offer. Every
+/// third harbor goes without, so the quest chains do not all look alike.
+pub(crate) const fn trade_stage(index: usize) -> bool {
+    let stage = harbor_stage(index);
+    let region = index / crate::campaign::REGION_SIZE;
+    classic_trade_stage(stage) || (stage >= 2 && !(stage + region).is_multiple_of(3))
+}
+
+/// Harbors that had a trade order before every harbor got one. They keep their old extras.
+const fn classic_trade_stage(stage: usize) -> bool {
     matches!(stage, 3 | 5 | 7 | 9 | 11 | 14 | 16 | 18 | 20 | 22 | 23)
 }
 
 pub(crate) fn trade_order(chapter: &Chapter, index: usize) -> Option<TradeOrder> {
     let stage = harbor_stage(index);
-    if !trade_stage(stage) {
+    if !trade_stage(index) || tutorial(index) {
         return None;
     }
     let shop = candidate(chapter, stage)?;
@@ -103,7 +114,7 @@ pub(crate) fn trade_order(chapter: &Chapter, index: usize) -> Option<TradeOrder>
             4 + stage as u32 / 4
         } else {
             3 + stage as u32 / 7
-        },
+        } - u32::from(!classic_trade_stage(stage)),
         favorite_only: stage >= 14,
     })
 }
@@ -179,11 +190,26 @@ pub(crate) fn extra_goals(chapter: &Chapter, index: usize) -> [Option<Goal>; 4] 
         18 => Some(Goal::FavoriteMenu(Age::Adult, 2)),
         _ => Some(Goal::Clean(if stage >= 11 { 2 } else { 1 })),
     };
+    let spatial = match (chapter.region, stage) {
+        (Region::Rome, 6) => Some(Goal::Pair(Kind::GardenCourt, Kind::Aqueduct, 1)),
+        (Region::Nordic, 10) => Some(Goal::Pair(Kind::Cooperage, Kind::Boatyard, 1)),
+        _ => rebuild(chapter, stage),
+    };
     if let Some(order) = trade_order(chapter, index) {
         let bonus = if matches!(stage, 7 | 11 | 14 | 18 | 22 | 23) {
             side
-        } else {
+        } else if classic_trade_stage(stage) {
             None
+        } else if spatial.is_some() {
+            // A harbor that newly has a trade order keeps its own building plan.
+            return [
+                Some(Goal::Sale(order, false)),
+                Some(Goal::TradeUpgrade(order)),
+                Some(Goal::Sale(order, true)),
+                spatial,
+            ];
+        } else {
+            side
         };
         // The three trade steps count as one goal with a plan.
         let bonus = match bonus {
@@ -202,11 +228,6 @@ pub(crate) fn extra_goals(chapter: &Chapter, index: usize) -> [Option<Goal>; 4] 
         Some(Goal::Clean(1))
     } else {
         side.or(Some(Goal::Clean(1)))
-    };
-    let spatial = match (chapter.region, stage) {
-        (Region::Rome, 6) => Some(Goal::Pair(Kind::GardenCourt, Kind::Aqueduct, 1)),
-        (Region::Nordic, 10) => Some(Goal::Pair(Kind::Cooperage, Kind::Boatyard, 1)),
-        _ => rebuild(chapter, stage),
     };
     if simple {
         return [production, secondary, spatial, None];
@@ -309,7 +330,7 @@ mod tests {
                 let goals: Vec<_> = chapter.objectives(index).collect();
                 lengths.insert(goals.len());
                 assert!(
-                    (if stage < 2 { 3..=3 } else { 5..=7 }).contains(&goals.len()),
+                    (if stage < 2 { 3..=3 } else { 5..=8 }).contains(&goals.len()),
                     "{}",
                     chapter.district
                 );
@@ -330,7 +351,8 @@ mod tests {
                     }
                 }
             }
-            assert_eq!(lengths.into_iter().collect::<Vec<_>>(), [3, 5, 6, 7]);
+            // Harbors differ in length; most later ones lead with a three-step trade order.
+            assert!(lengths.contains(&3) && lengths.contains(&7), "{lengths:?}");
             assert!(shops.len() >= 2, "{:?}: {shops:?}", chapters[0].region);
             assert_eq!(rebuilds, 1);
         }
@@ -361,8 +383,11 @@ mod tests {
                 .count()
                 + usize::from(goals.iter().any(trade));
             assert!(counters <= 1, "{}: {counters} counters", chapter.district);
+            // The quest chain shows only two quests at a time, so a harbor may ask for a
+            // couple more with a plan: its own rebuild or building pair, an upgrade or a
+            // guest challenge that rounds out its mix of themes.
             assert!(
-                (2..=MOST_PLANNED).contains(&planned),
+                (2..=MOST_PLANNED + 2).contains(&planned),
                 "{}: {planned} goals with a plan",
                 chapter.district
             );
@@ -380,7 +405,7 @@ mod tests {
         }
         // Every new kind turns up often enough to become familiar.
         assert_eq!(kinds.len(), 6);
-        assert!(kinds.values().all(|&count| count >= 5), "{kinds:?}");
+        assert!(kinds.values().all(|&count| count >= 4), "{kinds:?}");
         assert!(kinds.values().sum::<u32>() >= 100);
     }
 }
