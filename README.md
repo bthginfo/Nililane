@@ -9,17 +9,17 @@ Siedlungen.
 
 ## Android-Downloads
 
-**[Handy-APK 3.8.0 für ARM64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0-phone/Nililane-3.8.0-Handy.apk)** · [SHA-256](https://github.com/bthginfo/Nililane/releases/download/v3.8.0-phone/Nililane-3.8.0-Handy.apk.sha256) · [Handy-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.8.0-phone)
+**[Handy-APK 3.8.1 für ARM64](https://media.githubusercontent.com/media/bthginfo/Nililane/828d2002652ce6f411b217777e63ec9ddd286ccd/Nililane-3.8.1-Handy.apk)** · [SHA-256](https://raw.githubusercontent.com/bthginfo/Nililane/828d2002652ce6f411b217777e63ec9ddd286ccd/Nililane-3.8.1-Handy.apk.sha256) · [Handy-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.8.1-phone)
 
-**[Tablet-APK 3.8.0 für ARM64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0.apk)** · [APK für x86_64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0-x86_64.apk) · [Tablet-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.8.0)
+**[Tablet-APK 3.8.1 für ARM64](https://media.githubusercontent.com/media/bthginfo/Nililane/828d2002652ce6f411b217777e63ec9ddd286ccd/Nililane-3.8.1.apk)** · [APK für x86_64](https://media.githubusercontent.com/media/bthginfo/Nililane/828d2002652ce6f411b217777e63ec9ddd286ccd/Nililane-3.8.1-x86_64.apk) · [Tablet-Release](https://github.com/bthginfo/Nililane/releases/tag/v3.8.1)
 
-[SHA-256 für ARM64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0.apk.sha256) · [SHA-256 für x86_64](https://github.com/bthginfo/Nililane/releases/download/v3.8.0/Nililane-3.8.0-x86_64.apk.sha256)
+[SHA-256 für ARM64](https://raw.githubusercontent.com/bthginfo/Nililane/828d2002652ce6f411b217777e63ec9ddd286ccd/Nililane-3.8.1.apk.sha256) · [SHA-256 für x86_64](https://raw.githubusercontent.com/bthginfo/Nililane/828d2002652ce6f411b217777e63ec9ddd286ccd/Nililane-3.8.1-x86_64.apk.sha256)
 
 Die Pakete sind wie bisher signiert. Installiere sie als Update über 3.7.0,
 3.6.1 oder 3.5.1, dann bleiben Hafenreise, Abenteuerinseln und Sterne
 erhalten. Hast du die kurzzeitig angebotene Testfassung 3.6.0 installiert,
 deinstalliere sie einmal vor dem Update. Was neu ist, steht unter
-[Neu in 3.8.0](#neu-in-380).
+[Neu in 3.8.1](#neu-in-381) und [Neu in 3.8.0](#neu-in-380).
 
 ![Siedlung in den Salzgärten mit Blumenwiesen, Steinplattenwegen und abgesteckten Bauplätzen](docs/bilder/abenteuer-siedlung.jpg)
 
@@ -186,7 +186,34 @@ Du führst Nili selbst entlang der Spur.
 | Weg in der Einführung ein- oder ausblenden | View oder „Weg anzeigen“ |
 | Pause | Start, B oder „Pause“ |
 
+## Neu in 3.8.1
+
+3.8.1 bringt die Quest-Kette aus 3.8.0 zum ersten Mal als Paket und räumt
+die Oberfläche auf. Ein neuer Prüfmodus hat jeden Bildschirm beider
+Spielarten in acht Formaten durchgesehen: Tablet 16:10 und 16:9, 4:3,
+Breitbild und Handy, jeweils auch mit großer Schrift.
+
+- **Vorräte im Abenteuer.** Die Vorratsleiste läuft nicht mehr unter die
+  Auftragskarte. Bei vielen Waren oder großer Schrift bricht sie in eine zweite
+  Zeile um, und der Hinweis darunter rückt mit, auch auf dem Handy.
+- **Dialoge passen auf jeden Bildschirm.** Ist ein Dialog höher als der
+  Bildschirm, lässt sich sein Inhalt wischen oder mit dem Mausrad scrollen.
+  Ein kleiner Hinweis „Weiter unten“ zeigt, dass noch etwas kommt.
+- **Inselkarte.** Dicht beieinander liegende Symbole rücken auseinander, damit
+  du jedes einzeln antippen kannst. Auf kurzen Bildschirmen wird die Karte
+  etwas kleiner.
+- **Hafen.** Quests und Knöpfe rechts teilen sich eine Spalte und überdecken
+  sich nicht mehr. Auf kurzen Bildschirmen stehen „Aufträge“ und „Tagesplan“
+  nebeneinander, damit „Menü“ sichtbar bleibt. „Vorrat auffüllen“ steht in
+  einer Zeile.
+- **Kampagnenkarte.** Mit großer Schrift passt sie auf den Bildschirm, und die
+  Reiter brechen sauber um.
+- **Schilder.** Gebäudeschilder und der Zielpfeil am Bildrand liegen hinter
+  dem HUD statt darüber.
+
 ## Neu in 3.8.0
+
+Diese Neuerungen sind erstmals mit 3.8.1 als Paket erschienen.
 
 **Hafen-Aufträge als abwechslungsreiche Quest-Kette**
 
@@ -594,6 +621,13 @@ Mit Rust Stable und auf Linux mit Vulkan, X11, `libudev-dev` und
 cargo run --locked
 cargo test --locked
 ```
+
+Für Layoutprüfungen am Desktop öffnet `NILILANE_START=hafen` oder
+`NILILANE_START=abenteuer` direkt den letzten Spielstand. `NILILANE_WINDOW=1920x1080`
+wählt die Fenstergröße, `NILILANE_PHONE_PREVIEW=1` zeigt die Handy-Oberfläche.
+Mit `NILILANE_UI_AUDIT=1` meldet das Spiel Karten, die sich überlappen, aus dem
+Fenster ragen oder deren Inhalt übersteht, und Knöpfe, die sich überdecken
+oder außerhalb liegen.
 
 Zum Paketieren sind JDK 17 oder neuer, Python 3, SDK Platform 36, Build Tools
 36.0.0 und NDK r28c erforderlich. Die SDK-Installation muss über

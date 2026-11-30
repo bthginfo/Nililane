@@ -1,5 +1,56 @@
 # Spielreview und Abnahme
 
+## Oberfläche auf allen Bildschirmen 3.8.1
+
+- 3.8.1 enthält die Quest-Kette aus 3.8.0 und die Korrekturen an der
+  Oberfläche. 3.8.0 war nur im Quellcode erschienen: Der Release-Workflow
+  fand keine signierten Pakete im `downloads`-Branch und brach ab, die
+  verlinkten Releases gab es nicht.
+- Auslöser für die Oberflächenarbeit war ein Foto vom Tablet: Auf „Hain des
+  Zeus“ lief die Vorratsleiste unter die Auftragskarte. Nachgestellt wurde das
+  mit großer Schrift und acht Waren.
+- Neuer Prüfmodus `NILILANE_UI_AUDIT`: Er meldet Karten, die sich überlappen,
+  aus dem Fenster ragen oder deren Inhalt übersteht, und Knöpfe, die sich
+  überdecken oder außerhalb des Fensters liegen. Animierte Knoten, scrollende
+  Bereiche und Schilder hinter dem HUD zählen nicht.
+- Geprüft wurden acht Formate: 1280 × 800, dasselbe mit großer Schrift,
+  1920 × 1080 mit und ohne große Schrift, 1024 × 768, 2560 × 1080 sowie
+  die Handy-Vorschau 1600 × 720 mit und ohne große Schrift. In jedem Format
+  liefen diese Abläufe:
+  - Abenteuer auf „Hain des Zeus“ mit Lauf-HUD, Aufträgen, Lager,
+    Inselkarte, Bürgeraufträgen, Gebäude und Pause,
+  - Hafen in der Planung mit Laden, Aufträgen und Tagesplan,
+  - laufende Tage in Neapolis, Naoshima und Raml Yasmin,
+  - Pause, Spielhilfe, Einstellungen und Garderobe,
+  - Titel, Kampagnenkarte und Abenteuerkarte.
+  Nach dem Zusammenführen mit 3.8.0 liefen Hafen und Abenteuer noch einmal
+  in allen acht Formaten.
+- Gefunden und behoben wurden:
+  - die Vorratsleiste unter der Auftragskarte, auf Tablet und Handy,
+  - die Kampagnenkarte, die mit großer Schrift höher als der Bildschirm war
+    und deren Reiter rechts überstanden,
+  - Ziele und Knöpfe rechts im Hafen, die sich bei 16:9 überdeckten, und der
+    Knopf „Menü“, der bei 16:9 mit großer Schrift unten abgeschnitten war,
+  - überlappende Symbole auf der Inselkarte,
+  - Tagesplan, Lager und Inselkarte, die bei großer Schrift auf 16:9 höher
+    als der Bildschirm waren. Alle Dialoge scrollen jetzt bei Bedarf und
+    zeigen dann „Weiter unten“; die Inselkarte richtet ihre Größe nach dem
+    Bildschirm,
+  - „Vorrat auffüllen“, das grundlos in zwei Zeilen umbrach.
+- Ein neuer Test prüft, dass Kartensymbole auf allen 60 Inseln auch auf der
+  kleinsten Karte auseinander rücken und auf der Karte bleiben. Alle 139
+  Rust-Tests sind bestanden, Formatprüfung und Clippy mit `-D warnings` sind
+  sauber.
+- `tools/build-android.sh` hat alle drei Pakete mit dem
+  Veröffentlichungszertifikat signiert (`CN=Nililane, O=Nililane`, SHA-256
+  `2B:1D:0B:A7:…:A6:54:35:AD`): Tablet `game.nililane` versionCode 25 für
+  ARM64 und x86_64, Handy `game.nililane.phone` versionCode 13. Geprüft wurden
+  `apksigner verify --print-certs`, `zipalign -c -P 16 4` und die Versionen.
+- Die Pakete liegen im `downloads`-Branch (Commit `828d200`); alle Links und
+  Prüfsummen liefern HTTP 200. Der Workflow legt die Releases `v3.8.1` und
+  `v3.8.1-phone` an.
+- Auf einem echten Gerät ist 3.8.1 noch nicht geprüft.
+
 ## Leben in den Gebäuden, Aufträge und Bedienung 3.7.0
 
 - Alle 135 Rust-Tests sind bestanden, zwei Fixture-Tests für Sichtproben
