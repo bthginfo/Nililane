@@ -61,6 +61,7 @@ pub(crate) fn audit(
     texts: Query<&Text>,
     shade: Query<&super::feel::Backdrop>,
     buttons: Query<(Entity, &super::ButtonAction)>,
+    layers: Query<&ZIndex>,
     mut state: Local<(Option<bool>, f32)>,
     mut seen: Local<HashSet<String>>,
 ) {
@@ -76,11 +77,17 @@ pub(crate) fn audit(
         min: Vec2::ZERO,
         max: window.physical_size().as_vec2(),
     };
+    // Nodes in the middle of a pop or slide animation are skipped: their scale is
+    // not one, so their drawn place differs from the layout.
+    let settled = |transform: &GlobalTransform| {
+        let (scale, ..) = transform.to_scale_rotation_translation();
+        (scale - Vec3::ONE).abs().max_element() < 0.005
+    };
     let area = |entity: Entity| {
         nodes
             .get(entity)
             .ok()
-            .filter(|(_, _, visible, ..)| visible.get())
+            .filter(|(_, transform, visible, ..)| visible.get() && settled(transform))
             .map(|(node, transform, ..)| Area::of(node, transform))
             .filter(|area| !area.empty())
     };
@@ -111,6 +118,18 @@ pub(crate) fn audit(
         .filter(|(_, button)| !button.closes_dialog())
         .filter_map(|(button, _)| area(button).map(|a| (button, a)))
         .collect();
+    // A button without words is named by what it does.
+    let button_name = |entity: Entity| {
+        let words = name(entity);
+        if words.is_empty() {
+            buttons
+                .get(entity)
+                .map(|(_, button)| format!("{:?}", button.action))
+                .unwrap_or_default()
+        } else {
+            words
+        }
+    };
     for (i, &(one, a)) in pressable.iter().enumerate() {
         for &(two, b) in &pressable[i + 1..] {
             let cut = a.overlap(b);
@@ -119,8 +138,8 @@ pub(crate) fn audit(
                     "{}x{}: Knöpfe „{}“ und „{}“ überdecken sich ({:.0} × {:.0})",
                     size.x,
                     size.y,
-                    name(one),
-                    name(two),
+                    button_name(one),
+                    button_name(two),
                     cut.x,
                     cut.y
                 ));
@@ -156,8 +175,10 @@ pub(crate) fn audit(
                 a.max.y
             ));
         }
-        if !modal {
-            for &(other, b) in &shown[i + 1..] {
+        // World labels and pointers lie below the HUD on purpose.
+        let below = |entity: Entity| layers.get(entity).is_ok_and(|z| z.0 < 0);
+        if !modal && !below(card) {
+            for &(other, b) in shown[i + 1..].iter().filter(|(other, _)| !below(*other)) {
                 let cut = a.overlap(b);
                 if cut.x > SLACK && cut.y > SLACK && !inside(card, other) && !inside(other, card) {
                     report(format!(

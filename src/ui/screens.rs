@@ -643,80 +643,135 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
         return;
     }
 
-    let rail = Node {
-        position_type: PositionType::Absolute,
-        right: Val::Px(22.0),
-        top: Val::Px(22.0),
-        width: Val::Px(317.0),
-        padding: UiRect::all(Val::Px(16.0)),
-        border: UiRect::all(Val::Px(1.0)),
-        ..column(11.0)
-    };
-    card(p, rail, Color::srgba(0.052, 0.173, 0.182, 0.97)).with_children(|rail| {
-        rail.spawn(Node {
-            justify_content: JustifyContent::SpaceBetween,
-            ..row(8.0)
-        })
-        .with_children(|stats| {
-            stat(
-                stats,
-                hud,
-                "coin",
-                &town.coins.to_string(),
-                Region::of(town.chapter).currency(),
-            );
-            stat(
-                stats,
-                hud,
-                "star",
-                &town.totals.reputation.to_string(),
-                "Ansehen",
-            );
-            info_button(stats, hud, Info::Harbor, hud.info == Some(Info::Harbor));
-        });
-        if hud.info == Some(Info::Harbor) {
-            info_card(rail, hud, Info::Harbor, Region::of(town.chapter).currency());
-        }
-        guests::summary(rail, hud, town);
-        line(rail, LINE);
-        label(rail, hud, ch.name, 27.0, Face::Serif, SAND);
-        let trade = crate::campaign_orders::trade_order(ch, town.chapter).and_then(|order| {
-            [
-                Goal::Sale(order, false),
-                Goal::TradeUpgrade(order),
-                Goal::Sale(order, true),
-            ]
-            .into_iter()
-            .find(|&step| super::shown_goal(town, step).0 < step.target())
-        });
-        let visible = if trade.is_some() { 2 } else { 3 };
-        for g in trade.into_iter().chain(ch.goals).take(visible) {
-            goal(rail, hud, town, g);
-        }
-        line(rail, LINE);
-        button(
-            rail,
-            hud,
-            Action::Goals,
-            "Aufträge",
-            "book",
-            "X",
-            Style::Quiet,
-            false,
-        );
-        button(
-            rail,
-            hud,
-            Action::Forecast,
-            "Tagesplan",
-            "ferry",
-            "RB",
-            Style::Quiet,
-            false,
-        );
-    });
-
     let walking = matches!(town.phase, Phase::Open(_));
+    // The goals at the top and the buttons at the bottom share one column, so a
+    // long goal list pushes against the buttons instead of covering them.
+    p.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            right: Val::Px(22.0),
+            top: Val::Px(22.0),
+            bottom: Val::Px(23.0),
+            width: Val::Px(317.0),
+            justify_content: JustifyContent::SpaceBetween,
+            ..column(10.0)
+        },
+        FocusPolicy::Pass,
+    ))
+    .with_children(|side| {
+        let rail = Node {
+            width: Val::Px(317.0),
+            flex_shrink: 0.0,
+            padding: UiRect::all(Val::Px(16.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            ..column(11.0)
+        };
+        card(side, rail, Color::srgba(0.052, 0.173, 0.182, 0.97)).with_children(|rail| {
+            rail.spawn(Node {
+                justify_content: JustifyContent::SpaceBetween,
+                ..row(8.0)
+            })
+            .with_children(|stats| {
+                stat(
+                    stats,
+                    hud,
+                    "coin",
+                    &town.coins.to_string(),
+                    Region::of(town.chapter).currency(),
+                );
+                stat(
+                    stats,
+                    hud,
+                    "star",
+                    &town.totals.reputation.to_string(),
+                    "Ansehen",
+                );
+                info_button(stats, hud, Info::Harbor, hud.info == Some(Info::Harbor));
+            });
+            if hud.info == Some(Info::Harbor) {
+                info_card(rail, hud, Info::Harbor, Region::of(town.chapter).currency());
+            }
+            guests::summary(rail, hud, town);
+            line(rail, LINE);
+            label(rail, hud, ch.name, 27.0, Face::Serif, SAND);
+            let trade = crate::campaign_orders::trade_order(ch, town.chapter).and_then(|order| {
+                [
+                    Goal::Sale(order, false),
+                    Goal::TradeUpgrade(order),
+                    Goal::Sale(order, true),
+                ]
+                .into_iter()
+                .find(|&step| super::shown_goal(town, step).0 < step.target())
+            });
+            let visible = if trade.is_some() { 2 } else { 3 };
+            for g in trade.into_iter().chain(ch.goals).take(visible) {
+                goal(rail, hud, town, g);
+            }
+            line(rail, LINE);
+            button(
+                rail,
+                hud,
+                Action::Goals,
+                "Aufträge",
+                "book",
+                "X",
+                Style::Quiet,
+                false,
+            );
+            button(
+                rail,
+                hud,
+                Action::Forecast,
+                "Tagesplan",
+                "ferry",
+                "RB",
+                Style::Quiet,
+                false,
+            );
+        });
+        side.spawn(Node {
+            width: Val::Px(317.0),
+            flex_shrink: 0.0,
+            align_items: AlignItems::Stretch,
+            ..column(7.0)
+        })
+        .with_children(|actions| {
+            if walking && game.job.is_none() {
+                button(
+                    actions,
+                    hud,
+                    Action::Speed,
+                    &format!("Tempo {}×", game.speed),
+                    "",
+                    "Y",
+                    Style::Quiet,
+                    false,
+                );
+            }
+            if town.chapter > 0 {
+                button(
+                    actions,
+                    hud,
+                    Action::Nili,
+                    "Nilis Touren",
+                    "nili",
+                    "R3",
+                    Style::Quiet,
+                    false,
+                );
+            }
+            button(
+                actions,
+                hud,
+                Action::Pause,
+                "Menü",
+                "",
+                "Start",
+                Style::Quiet,
+                false,
+            );
+        });
+    });
     if walking && game.job.is_none() {
         steering::free(p, hud, game, town);
         if let Some(step) = coach::next(town, ch, game.selected, game.saw_prices) {
@@ -890,50 +945,6 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
             });
         });
     }
-    p.spawn(Node {
-        position_type: PositionType::Absolute,
-        right: Val::Px(22.0),
-        bottom: Val::Px(23.0),
-        width: Val::Px(317.0),
-        align_items: AlignItems::Stretch,
-        ..column(7.0)
-    })
-    .with_children(|actions| {
-        if walking && game.job.is_none() {
-            button(
-                actions,
-                hud,
-                Action::Speed,
-                &format!("Tempo {}×", game.speed),
-                "",
-                "Y",
-                Style::Quiet,
-                false,
-            );
-        }
-        if town.chapter > 0 {
-            button(
-                actions,
-                hud,
-                Action::Nili,
-                "Nilis Touren",
-                "nili",
-                "R3",
-                Style::Quiet,
-                false,
-            );
-        }
-        button(
-            actions,
-            hud,
-            Action::Pause,
-            "Menü",
-            "",
-            "Start",
-            Style::Quiet,
-            false,
-        );
-    });
 }
 
 fn route_stops(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, route: crate::errands::Route) {

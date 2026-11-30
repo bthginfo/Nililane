@@ -958,7 +958,7 @@ fn walk(
         let mut node = frame_node(Val::Auto, 0.0, 7.0);
         node.position_type = PositionType::Absolute;
         card(root, node, INK)
-            .insert((RoutePointer, Visibility::Hidden))
+            .insert((RoutePointer, Visibility::Hidden, ZIndex(-1)))
             .with_children(|c| {
                 c.spawn(row(5.0)).with_children(|r| {
                     icon(r, hud, "adventure_hill", 24.0);
@@ -2076,9 +2076,12 @@ fn map(
                 chart.with_children(|chart| {
                     chart
                         .spawn((
+                            // Smaller on short screens, so the dialog keeps its button.
                             Node {
                                 width: Val::Px(400.0),
                                 height: Val::Px(400.0),
+                                max_width: Val::Vh(56.0),
+                                max_height: Val::Vh(56.0),
                                 flex_shrink: 0.0,
                                 ..default()
                             },
@@ -2168,7 +2171,12 @@ fn map(
                             if island.quest == Quest::Searching {
                                 pins.push((Target::Relic, terrain.relic));
                             }
-                            for (target, at) in pins {
+                            // Pins close together are nudged apart, so each one stays
+                            // visible and can be tapped on its own.
+                            let mut spots: Vec<Vec2> =
+                                pins.iter().map(|&(_, at)| map_spot(at, terrain)).collect();
+                            spread_pins(&mut spots, PIN_GAP);
+                            for ((target, _), spot) in pins.into_iter().zip(spots) {
                                 let art = target_icon(target, a);
                                 if !legend.iter().any(|(known, _)| *known == art) {
                                     legend.push((art, target_name(target, a)));
@@ -2182,7 +2190,7 @@ fn map(
                                         Style::Quiet
                                     },
                                     false,
-                                    pin_node(at, terrain, 30.0),
+                                    pin_at(spot, 30.0),
                                 )
                                 .with_children(|pin| {
                                     icon(pin, hud, target_icon(target, a), 22.0);
@@ -2201,6 +2209,7 @@ fn map(
                     chart
                         .spawn(Node {
                             width: Val::Px(400.0),
+                            max_width: Val::Vh(56.0),
                             flex_wrap: FlexWrap::Wrap,
                             row_gap: Val::Px(4.0),
                             ..row(12.0)
@@ -2545,15 +2554,65 @@ pub(super) fn map_image(terrain: &Terrain) -> Image {
 }
 
 fn pin_node(at: Vec2, terrain: &Terrain, size: f32) -> Node {
+    pin_at(map_spot(at, terrain), size)
+}
+
+/// Where a point of the island lies on the 400 px map, in percent of its side.
+fn map_spot(at: Vec2, terrain: &Terrain) -> Vec2 {
+    Vec2::splat(50.0) + at / terrain.radius * 41.0
+}
+
+/// A map pin of `size` pixels centred on `spot`, see [`map_spot`].
+fn pin_at(spot: Vec2, size: f32) -> Node {
     Node {
         position_type: PositionType::Absolute,
-        left: Val::Percent(50.0 + at.x / terrain.radius * 41.0 - size * 0.125),
-        top: Val::Percent(50.0 + at.y / terrain.radius * 41.0 - size * 0.125),
+        left: Val::Percent(spot.x - size * 0.125),
+        top: Val::Percent(spot.y - size * 0.125),
         width: Val::Px(size),
         height: Val::Px(size),
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         ..default()
+    }
+}
+
+/// Smallest distance between two map pins along one axis, in percent of the map:
+/// a 30 px pin is 7.5 % of the 400 px map, plus a little air.
+const PIN_GAP: f32 = 8.0;
+
+/// Pushes map pins apart along the axis where they are already furthest apart, until
+/// no two squares of side `gap` overlap. Each pin moves as little as possible.
+fn spread_pins(spots: &mut [Vec2], gap: f32) {
+    for _ in 0..60 {
+        let mut moved = false;
+        for i in 0..spots.len() {
+            for j in i + 1..spots.len() {
+                let delta = spots[j] - spots[i];
+                if delta.x.abs() >= gap || delta.y.abs() >= gap {
+                    continue;
+                }
+                moved = true;
+                let (axis, along) = if delta.x.abs() >= delta.y.abs() {
+                    (Vec2::X, delta.x)
+                } else {
+                    (Vec2::Y, delta.y)
+                };
+                let side = if along == 0.0 {
+                    if j % 2 == 0 { 1.0 } else { -1.0 }
+                } else {
+                    along.signum()
+                };
+                let push = (gap - along.abs()) * 0.5 + 0.01;
+                spots[i] -= axis * side * push;
+                spots[j] += axis * side * push;
+            }
+        }
+        for spot in spots.iter_mut() {
+            *spot = spot.clamp(Vec2::splat(gap * 0.5), Vec2::splat(100.0 - gap * 0.5));
+        }
+        if !moved {
+            break;
+        }
     }
 }
 
@@ -4385,6 +4444,52 @@ pub(crate) fn project(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crowded_map_pins_move_apart_and_stay_on_the_map() {
+        let overlapping = |spots: &[Vec2]| {
+            spots.iter().enumerate().any(|(i, a)| {
+                spots[i + 1..].iter().any(|b| {
+                    (a.x - b.x).abs() < PIN_GAP - 0.001 && (a.y - b.y).abs() < PIN_GAP - 0.001
+                })
+            })
+        };
+        // A hall, a cluster of deposits on one spot and pins at the very edge.
+        let mut spots = vec![
+            Vec2::splat(50.0),
+            Vec2::new(52.0, 51.0),
+            Vec2::new(52.0, 51.0),
+            Vec2::new(49.0, 55.0),
+            Vec2::new(98.0, 50.0),
+            Vec2::new(97.0, 52.0),
+            Vec2::new(30.0, 30.0),
+        ];
+        let lonely = spots[6];
+        spread_pins(&mut spots, PIN_GAP);
+        assert!(!overlapping(&spots), "{spots:?}");
+        assert!(
+            spots
+                .iter()
+                .all(|s| s.min_element() >= 4.0 && s.max_element() <= 96.0)
+        );
+        assert_eq!(spots[6], lonely, "a free pin keeps its place");
+        // Every island's real pins fit as well.
+        for index in 0..crate::adventure::LEVELS {
+            let terrain = Terrain::new(Level::at(index));
+            let mut spots: Vec<Vec2> = std::iter::once(Vec2::ZERO)
+                .chain(terrain.deposits.iter().map(|d| d.at).take(6))
+                .chain([
+                    terrain.outpost,
+                    terrain.trade_pier,
+                    terrain.shrine,
+                    terrain.relic,
+                ])
+                .map(|at| map_spot(at, &terrain))
+                .collect();
+            spread_pins(&mut spots, PIN_GAP);
+            assert!(!overlapping(&spots), "{}: {spots:?}", terrain.level.name);
+        }
+    }
 
     #[test]
     fn a_growing_stock_chip_pops_once_and_settles_while_others_rest() {

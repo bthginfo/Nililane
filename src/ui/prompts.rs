@@ -66,9 +66,12 @@ pub(super) fn strip(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: 
         Step::Aid(lot, _) if lot == game.selected && game.nearby.is_none() => "A",
         _ => "",
     };
+    // At least the usual width, wider when a reward sits beside the step, so its
+    // words stay on one line.
     p.spawn(Node {
-        width: Val::Px(507.0),
+        min_width: Val::Px(507.0),
         max_width: Val::Percent(100.0),
+        align_self: AlignSelf::FlexStart,
         ..row(8.0)
     })
     .with_children(|strip| {

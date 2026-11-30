@@ -86,9 +86,8 @@ pub(super) fn explained_modal(
             if hud.phone { 16.0 } else { 24.0 },
         );
         node.max_width = Val::Px(width);
-        if hud.phone {
-            node.max_height = Val::Percent(95.0);
-        }
+        // A dialog never grows past the screen; its content scrolls instead.
+        node.max_height = Val::Percent(95.0);
         let mut sheet = card(overlay, node, INK);
         sheet.insert(FocusPolicy::Block);
         sheet.with_children(|page| {
@@ -146,31 +145,29 @@ pub(super) fn explained_modal(
             if let Some((topic, currency)) = explained {
                 info_card(page, hud, topic, currency);
             }
-            if hud.phone {
-                page.spawn((
-                    touch::ScrollPage,
-                    ScrollPosition {
-                        offset_y: hud.scroll_y,
-                        ..default()
-                    },
-                    Node {
-                        min_height: Val::Px(0.0),
-                        overflow: Overflow::scroll_y(),
-                        ..default()
-                    },
-                ))
-                .with_children(|viewport| {
-                    viewport
-                        .spawn(Node {
-                            flex_shrink: 0.0,
-                            width: Val::Percent(100.0),
-                            ..column(9.0)
-                        })
-                        .with_children(content);
-                });
-            } else {
-                content(page);
-            }
+            // Swipe, drag or the mouse wheel scroll content that does not fit, on every
+            // screen. With room to spare the page simply takes its natural height.
+            page.spawn((
+                touch::ScrollPage,
+                ScrollPosition {
+                    offset_y: hud.scroll_y,
+                    ..default()
+                },
+                Node {
+                    min_height: Val::Px(0.0),
+                    overflow: Overflow::scroll_y(),
+                    ..default()
+                },
+            ))
+            .with_children(|viewport| {
+                viewport
+                    .spawn(Node {
+                        flex_shrink: 0.0,
+                        width: Val::Percent(100.0),
+                        ..column(if hud.phone { 9.0 } else { 14.0 })
+                    })
+                    .with_children(content);
+            });
         });
     });
 }

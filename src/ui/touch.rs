@@ -73,7 +73,7 @@ impl PanelTouch<'_, '_> {
             self.wheel.clear();
             return pressed;
         };
-        if !game.phone || !window.focused {
+        if !window.focused {
             self.swipe.take();
             self.wheel.clear();
             return pressed;
