@@ -644,6 +644,8 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
     }
 
     let walking = matches!(town.phase, Phase::Open(_));
+    // A little wider on short screens, where the two links share one row.
+    let rail_width = if hud.short() { 342.0 } else { 317.0 };
     // The goals at the top and the buttons at the bottom share one column, so a
     // long goal list pushes against the buttons instead of covering them.
     p.spawn((
@@ -652,7 +654,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
             right: Val::Px(22.0),
             top: Val::Px(22.0),
             bottom: Val::Px(23.0),
-            width: Val::Px(317.0),
+            width: Val::Px(rail_width),
             justify_content: JustifyContent::SpaceBetween,
             ..column(10.0)
         },
@@ -660,7 +662,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
     ))
     .with_children(|side| {
         let rail = Node {
-            width: Val::Px(317.0),
+            width: Val::Px(rail_width),
             flex_shrink: 0.0,
             padding: UiRect::all(Val::Px(16.0)),
             border: UiRect::all(Val::Px(1.0)),
@@ -734,7 +736,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
             }
         });
         side.spawn(Node {
-            width: Val::Px(317.0),
+            width: Val::Px(rail_width),
             flex_shrink: 0.0,
             align_items: AlignItems::Stretch,
             ..column(7.0)
@@ -818,7 +820,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
             position_type: PositionType::Absolute,
             left: Val::Px(if walking { 183.0 } else { 22.0 }),
             bottom: Val::Px(23.0),
-            right: Val::Px(360.0),
+            right: Val::Px(rail_width + 43.0),
             ..column(9.0)
         };
         p.spawn(footer).with_children(|foot| {
