@@ -34,13 +34,45 @@ fn main() {
     run();
 }
 
+/// The desktop window, 1280 × 800 unless `NILILANE_WINDOW=1600x720` asks for another
+/// size; `NILILANE_SCALE` overrides the scale factor for layout checks.
+fn window_size() -> WindowResolution {
+    let size = std::env::var("NILILANE_WINDOW")
+        .ok()
+        .and_then(|text| {
+            let (w, h) = text.split_once('x')?;
+            Some((w.trim().parse().ok()?, h.trim().parse().ok()?))
+        })
+        .unwrap_or((1280.0, 800.0));
+    let resolution = WindowResolution::new(size.0, size.1);
+    match std::env::var("NILILANE_SCALE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+    {
+        Some(scale) => resolution.with_scale_factor_override(scale),
+        None => resolution,
+    }
+}
+
+/// Opens a campaign right away when `NILILANE_START` is `hafen` or `abenteuer`,
+/// for screenshots and layout checks on the desktop.
+fn start_screen(mut game: ResMut<Game>, mut save: ResMut<Campaign>) {
+    let action = match std::env::var("NILILANE_START").as_deref() {
+        _ if cfg!(target_os = "android") => return,
+        Ok("hafen") => game::Action::Resume,
+        Ok("abenteuer") => game::Action::Adventure(adventure::Command::Enter),
+        _ => return,
+    };
+    game::apply(action, &mut game, &mut save);
+}
+
 pub fn run() {
     let mut app = App::new();
     let plugins = DefaultPlugins
         .set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Nililane".into(),
-                resolution: WindowResolution::new(1280.0, 800.0),
+                resolution: window_size(),
                 present_mode: PresentMode::Fifo,
                 ..default()
             }),
@@ -89,6 +121,8 @@ pub fn run() {
                 world::setup_pets,
             ),
         )
+        .add_systems(Last, ui::audit)
+        .add_systems(PostStartup, start_screen)
         .add_systems(
             Update,
             (

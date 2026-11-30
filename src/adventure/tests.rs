@@ -2065,11 +2065,9 @@ fn showcase_settlements_for_visual_review() {
     for &index in &picks {
         let mut run = Expedition::start(index);
         let level = run.terrain.level;
-        run.requirements(2);
         if level.stage >= 1 {
             run.build(Build::Harbor(crate::model::Kind::Storehouse), None);
         }
-        run.requirements(3);
         for goal in level.goals() {
             if goal.kind == Build::Monument {
                 continue;
@@ -2080,6 +2078,13 @@ fn showcase_settlements_for_visual_review() {
                     .lots
                     .iter()
                     .position(|p| p.is_some_and(|p| p.kind == goal.kind && p.tier < goal.tier));
+                // Blueprint goals stay open here: the fixture never runs their quest.
+                let tier = slot
+                    .and_then(|lot| run.island.lots[lot])
+                    .map_or(1, |p| p.tier + 1);
+                if run.island.locked(level, goal.kind, tier) {
+                    break;
+                }
                 run.build(goal.kind, slot);
             }
         }

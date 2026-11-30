@@ -7,6 +7,9 @@ use crate::{
     model::Town,
 };
 
+/// Room kept free for the menu button in the top right corner.
+const MENU_RESERVE: f32 = 150.0;
+
 pub(super) fn pocket(
     p: &mut ChildSpawnerCommands,
     hud: &Hud,
@@ -512,42 +515,53 @@ pub(super) fn expedition(
     a: &Adventure,
     island: &Island,
     level: Level,
+    below: impl FnOnce(&mut ChildSpawnerCommands),
 ) {
-    let top = Node {
-        position_type: PositionType::Absolute,
-        left: Val::Px(14.0),
-        top: Val::Px(12.0),
-        padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
-        ..column(3.0)
-    };
-    card(p, top, INK).with_children(|status| {
-        status.spawn(row(8.0)).with_children(|r| {
-            icon(
-                r,
-                hud,
-                if (0.18..=0.82).contains(&island.phase) {
-                    "sun"
-                } else {
-                    "moon"
-                },
-                28.0,
-            );
-            label(r, hud, level.name, 24.0, Face::Serif, SAND);
-            if !island.completed {
-                let (met, total) = island.milestones(level);
-                icon(r, hud, "book", 22.0);
-                label(
+    // The status and the hint below it share a column that ends before the menu
+    // button, so a long stock row wraps instead of running underneath it.
+    let mut lane = column(8.0);
+    lane.position_type = PositionType::Absolute;
+    lane.left = Val::Px(14.0);
+    lane.top = Val::Px(12.0);
+    lane.right = Val::Px(14.0 + MENU_RESERVE);
+    lane.align_items = AlignItems::FlexStart;
+    let mut lane = p.spawn((lane, FocusPolicy::Pass));
+    lane.with_children(|lane| {
+        let top = Node {
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+            max_width: Val::Percent(100.0),
+            ..column(3.0)
+        };
+        card(lane, top, INK).with_children(|status| {
+            status.spawn(row(8.0)).with_children(|r| {
+                icon(
                     r,
                     hud,
-                    format!("{met}/{total} Ziele"),
-                    19.0,
-                    Face::Bold,
-                    GOLD,
+                    if (0.18..=0.82).contains(&island.phase) {
+                        "sun"
+                    } else {
+                        "moon"
+                    },
+                    28.0,
                 );
-            }
+                label(r, hud, level.name, 24.0, Face::Serif, SAND);
+                if !island.completed {
+                    let (met, total) = island.milestones(level);
+                    icon(r, hud, "book", 22.0);
+                    label(
+                        r,
+                        hud,
+                        format!("{met}/{total} Ziele"),
+                        19.0,
+                        Face::Bold,
+                        GOLD,
+                    );
+                }
+            });
+            // The phone shows the stock too, so nobody has to open the map to count wood.
+            super::adventure::stock_row(status, hud, island, level);
         });
-        // The phone shows the stock too, so nobody has to open the map to count wood.
-        super::adventure::stock_row(status, hud, island, level);
+        below(lane);
     });
     pocket(p, hud, game, false, |menu| {
         let (command, title, art) = if island.completed {

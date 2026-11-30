@@ -1,4 +1,5 @@
 mod adventure;
+mod audit;
 mod bubbles;
 mod feel;
 mod floating;
@@ -13,6 +14,7 @@ mod touch;
 mod wardrobe;
 
 pub(crate) use adventure::project as project_adventure;
+pub(crate) use audit::audit;
 pub(crate) use feel::{animate_overlays, animate_report, animate_toast, press};
 pub(crate) use panels::GUIDE_PAGES;
 pub use steering::{WalkPad, WalkPointer, animate_walk_pad, walk_input};
@@ -991,6 +993,7 @@ fn card<'p>(p: &'p mut ChildSpawnerCommands, node: Node, color: Color) -> Entity
         BorderColor(LINE),
         BorderRadius::all(Val::Px(17.0)),
         FocusPolicy::Pass,
+        audit::Card,
     ))
 }
 

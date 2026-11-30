@@ -243,52 +243,54 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                     );
                 });
             });
+            // One wrapping row: with little room the route tabs move to a second line.
             body.spawn(Node {
-                justify_content: JustifyContent::SpaceBetween,
-                ..row(9.0)
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: Val::Px(7.0),
+                ..row(7.0)
             })
             .with_children(|tabs| {
-                tabs.spawn(row(7.0)).with_children(|routes| {
-                    for r in Region::ALL {
-                        let locked = !save.unlocked(r.start());
-                        button(
-                            routes,
-                            hud,
-                            Action::Region(r),
-                            r.name(),
-                            if locked { "lock" } else { r.icon() },
-                            "",
-                            if r == region {
-                                Style::TabOn
-                            } else {
-                                Style::Tab
-                            },
-                            false,
-                        );
-                    }
-                });
-                tabs.spawn(row(7.0)).with_children(|pages| {
+                for r in Region::ALL {
+                    let locked = !save.unlocked(r.start());
                     button(
-                        pages,
+                        tabs,
                         hud,
-                        Action::ChartPage(false),
-                        "Hauptreise",
+                        Action::Region(r),
+                        r.name(),
+                        if locked { "lock" } else { r.icon() },
                         "",
-                        "LB",
-                        if !second { Style::TabOn } else { Style::Tab },
+                        if r == region {
+                            Style::TabOn
+                        } else {
+                            Style::Tab
+                        },
                         false,
                     );
-                    button(
-                        pages,
-                        hud,
-                        Action::ChartPage(true),
-                        "Bonusroute",
-                        "star",
-                        "RB",
-                        if second { Style::TabOn } else { Style::Tab },
-                        false,
-                    );
+                }
+                tabs.spawn(Node {
+                    flex_grow: 1.0,
+                    ..default()
                 });
+                button(
+                    tabs,
+                    hud,
+                    Action::ChartPage(false),
+                    "Hauptreise",
+                    "",
+                    "LB",
+                    if !second { Style::TabOn } else { Style::Tab },
+                    false,
+                );
+                button(
+                    tabs,
+                    hud,
+                    Action::ChartPage(true),
+                    "Bonusroute",
+                    "star",
+                    "RB",
+                    if second { Style::TabOn } else { Style::Tab },
+                    false,
+                );
             });
             for start in [start, start + 6] {
                 body.spawn(row(8.0)).with_children(|strip| {
@@ -414,7 +416,15 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                         CHAPTERS[previous_harbor(game.chart).unwrap_or(0)].district
                     )
                 };
-                label(info, hud, message, 17.0, Face::Body, MUTED);
+                // A growing column gives the text its real width, so the row keeps
+                // the height of the wrapped text instead of one word per line.
+                info.spawn(Node {
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
+                    ..column(0.0)
+                })
+                .with_children(|text| label(text, hud, message, 17.0, Face::Body, MUTED));
             });
             line(body, LINE);
             body.spawn(Node {

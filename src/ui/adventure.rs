@@ -485,6 +485,9 @@ fn atlas(root: &mut ChildSpawnerCommands, hud: &Hud, a: &Adventure) {
     });
 }
 
+/// Width of the goals card in the top right corner of the island HUD.
+const TASKS_WIDTH: f32 = 384.0;
+
 fn walk(
     root: &mut ChildSpawnerCommands,
     hud: &Hud,
@@ -494,28 +497,46 @@ fn walk(
     level: Level,
 ) {
     if hud.phone {
-        phone::expedition(root, hud, game, a, island, level);
+        phone::expedition(root, hud, game, a, island, level, |lane| {
+            if let Some(mut node) = guidance(hud, a) {
+                node.max_width = Val::Percent(100.0);
+                guidance_card(lane, hud, a, island, node);
+            }
+        });
     } else {
-        let mut status = frame_node(Val::Auto, 5.0, 10.0);
-        status.position_type = PositionType::Absolute;
-        status.left = Val::Px(16.0);
-        status.top = Val::Px(14.0);
-        card(root, status, INK).with_children(|p| {
-            p.spawn(row(10.0)).with_children(|r| {
-                icon(r, hud, level.region.icon(), 30.0);
-                label(r, hud, level.name, 25.0, Face::Serif, SAND);
-                let light = if island.phase < 0.18 || island.phase > 0.82 {
-                    "moon"
-                } else {
-                    "sun"
-                };
-                icon(r, hud, light, 24.0);
-                panels::metric(r, hud, "adventure_labor", free_staff(island));
+        // The left column ends before the goals card, so a long stock row wraps
+        // instead of running underneath it. The hint follows below the status.
+        let mut lane = column(10.0);
+        lane.position_type = PositionType::Absolute;
+        lane.left = Val::Px(16.0);
+        lane.top = Val::Px(14.0);
+        lane.right = Val::Px(16.0 + TASKS_WIDTH + 14.0);
+        lane.align_items = AlignItems::FlexStart;
+        let mut lane = root.spawn((lane, FocusPolicy::Pass));
+        lane.with_children(|lane| {
+            let mut status = frame_node(Val::Auto, 5.0, 10.0);
+            status.max_width = Val::Percent(100.0);
+            card(lane, status, INK).with_children(|p| {
+                p.spawn(row(10.0)).with_children(|r| {
+                    icon(r, hud, level.region.icon(), 30.0);
+                    label(r, hud, level.name, 25.0, Face::Serif, SAND);
+                    let light = if island.phase < 0.18 || island.phase > 0.82 {
+                        "moon"
+                    } else {
+                        "sun"
+                    };
+                    icon(r, hud, light, 24.0);
+                    panels::metric(r, hud, "adventure_labor", free_staff(island));
+                });
+                stock_row(p, hud, island, level);
             });
-            stock_row(p, hud, island, level);
+            if let Some(mut node) = guidance(hud, a) {
+                node.max_width = Val::Percent(100.0);
+                guidance_card(lane, hud, a, island, node);
+            }
         });
         // Wide enough for both links in one row, so the goals start higher up.
-        let mut tasks = frame_node(Val::Px(384.0), 6.0, 10.0);
+        let mut tasks = frame_node(Val::Px(TASKS_WIDTH), 6.0, 10.0);
         tasks.position_type = PositionType::Absolute;
         tasks.right = Val::Px(16.0);
         tasks.top = Val::Px(14.0);
@@ -546,93 +567,6 @@ fn walk(
             if !island.completed {
                 objectives(c, hud, level, island);
             }
-        });
-    }
-    if let Some((guide, walkthrough)) = a.guide() {
-        let mut tip = frame_node(
-            Val::Px(if hud.phone { 352.0 } else { 484.0 }),
-            if walkthrough { 5.0 } else { 3.0 },
-            if walkthrough { 10.0 } else { 8.0 },
-        );
-        tip.position_type = PositionType::Absolute;
-        tip.left = Val::Px(16.0);
-        tip.top = Val::Px(if hud.phone { 108.0 } else { 116.0 });
-        card(root, tip, INK).with_children(|c| {
-            c.spawn(row(if walkthrough { 9.0 } else { 7.0 }))
-                .with_children(|r| {
-                    icon(r, hud, guide.icon, if walkthrough { 38.0 } else { 26.0 });
-                    r.spawn(Node {
-                        flex_grow: 1.0,
-                        flex_shrink: 1.0,
-                        min_width: Val::Px(0.0),
-                        ..column(1.0)
-                    })
-                    .with_children(|c| {
-                        label(
-                            c,
-                            hud,
-                            guide.text.clone(),
-                            if walkthrough { 18.0 } else { 16.0 },
-                            Face::Bold,
-                            SAND,
-                        );
-                        if walkthrough
-                            && !hud.phone
-                            && island.lots.iter().all(Option::is_none)
-                            && island.amount(Good::Wood) == 0
-                        {
-                            label(
-                                c,
-                                hud,
-                                "Bewegen mit Stick oder Steuerkreuz",
-                                15.0,
-                                Face::Body,
-                                MUTED,
-                            );
-                        }
-                    });
-                    if !walkthrough
-                        && a.waypoint.is_none()
-                        && let Some(target) = guide.target
-                        && !a.close_enough(target)
-                    {
-                        action(
-                            r,
-                            hud,
-                            Command::SetRoute(target),
-                            "Weg",
-                            "adventure_hill",
-                            "View",
-                            Style::Quiet,
-                            false,
-                        );
-                    }
-                });
-            if let Some(waypoint) = a.waypoint {
-                route_status(c, hud, a, waypoint);
-            } else if walkthrough
-                && let Some(target) = guide.target
-                && !a.close_enough(target)
-            {
-                action(
-                    c,
-                    hud,
-                    Command::SetRoute(target),
-                    "Weg anzeigen",
-                    "adventure_hill",
-                    "View",
-                    Style::Quiet,
-                    false,
-                );
-            }
-        });
-    } else if let Some(target) = a.waypoint {
-        let mut marker = frame_node(Val::Auto, 0.0, 8.0);
-        marker.position_type = PositionType::Absolute;
-        marker.left = Val::Px(16.0);
-        marker.top = Val::Px(if hud.phone { 108.0 } else { 116.0 });
-        card(root, marker, INK).with_children(|c| {
-            route_status(c, hud, a, target);
         });
     }
     if hud.phone {
@@ -934,8 +868,9 @@ fn walk(
     if let Some(target) = a.target {
         let mut node = frame_node(Val::Auto, 0.0, 8.0);
         node.position_type = PositionType::Absolute;
+        // Below the HUD cards, so a building near the screen edge never covers them.
         card(root, node, INK)
-            .insert((WorldTip(target), Visibility::Hidden))
+            .insert((WorldTip(target), Visibility::Hidden, ZIndex(-1)))
             .with_children(|c| {
                 c.spawn(row(8.0)).with_children(|r| {
                     icon(r, hud, target_icon(target, a), 24.0);
@@ -3728,6 +3663,104 @@ fn special_goals(p: &mut ChildSpawnerCommands, hud: &Hud, level: Level, island: 
     }
 }
 
+/// The node of the hint card under the status, if there is a hint or a route.
+fn guidance(hud: &Hud, a: &Adventure) -> Option<Node> {
+    if let Some((_, walkthrough)) = a.guide() {
+        Some(frame_node(
+            Val::Px(if hud.phone { 352.0 } else { 484.0 }),
+            if walkthrough { 5.0 } else { 3.0 },
+            if walkthrough { 10.0 } else { 8.0 },
+        ))
+    } else {
+        a.waypoint.map(|_| frame_node(Val::Auto, 0.0, 8.0))
+    }
+}
+
+/// The next step with its route button, or the route alone while one is shown.
+fn guidance_card(
+    root: &mut ChildSpawnerCommands,
+    hud: &Hud,
+    a: &Adventure,
+    island: &Island,
+    tip: Node,
+) {
+    if let Some((guide, walkthrough)) = a.guide() {
+        card(root, tip, INK).with_children(|c| {
+            c.spawn(row(if walkthrough { 9.0 } else { 7.0 }))
+                .with_children(|r| {
+                    icon(r, hud, guide.icon, if walkthrough { 38.0 } else { 26.0 });
+                    r.spawn(Node {
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
+                        ..column(1.0)
+                    })
+                    .with_children(|c| {
+                        label(
+                            c,
+                            hud,
+                            guide.text.clone(),
+                            if walkthrough { 18.0 } else { 16.0 },
+                            Face::Bold,
+                            SAND,
+                        );
+                        if walkthrough
+                            && !hud.phone
+                            && island.lots.iter().all(Option::is_none)
+                            && island.amount(Good::Wood) == 0
+                        {
+                            label(
+                                c,
+                                hud,
+                                "Bewegen mit Stick oder Steuerkreuz",
+                                15.0,
+                                Face::Body,
+                                MUTED,
+                            );
+                        }
+                    });
+                    if !walkthrough
+                        && a.waypoint.is_none()
+                        && let Some(target) = guide.target
+                        && !a.close_enough(target)
+                    {
+                        action(
+                            r,
+                            hud,
+                            Command::SetRoute(target),
+                            "Weg",
+                            "adventure_hill",
+                            "View",
+                            Style::Quiet,
+                            false,
+                        );
+                    }
+                });
+            if let Some(waypoint) = a.waypoint {
+                route_status(c, hud, a, waypoint);
+            } else if walkthrough
+                && let Some(target) = guide.target
+                && !a.close_enough(target)
+            {
+                action(
+                    c,
+                    hud,
+                    Command::SetRoute(target),
+                    "Weg anzeigen",
+                    "adventure_hill",
+                    "View",
+                    Style::Quiet,
+                    false,
+                );
+            }
+        });
+    } else if let Some(target) = a.waypoint {
+        card(root, tip, INK).with_children(|c| {
+            route_status(c, hud, a, target);
+        });
+    }
+}
+
 /// The island's twist as one short line with its name.
 fn twist_note(p: &mut ChildSpawnerCommands, hud: &Hud, level: Level, size: f32) {
     let Some(twist) = level.twist() else {
@@ -3758,7 +3791,13 @@ fn twist_note(p: &mut ChildSpawnerCommands, hud: &Hud, level: Level, size: f32) 
 /// The goods the island needs now, each with its amount and name. A goal amount
 /// shows as "3/10".
 pub(super) fn stock_row(p: &mut ChildSpawnerCommands, hud: &Hud, island: &Island, level: Level) {
-    p.spawn(row(5.0)).with_children(|r| {
+    // Many goods wrap into a second line instead of widening the card.
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: Val::Px(2.0),
+        ..row(5.0)
+    })
+    .with_children(|r| {
         let (reserve, count) = level.reserve();
         for good in island.watched_goods(level) {
             let n = island.amount(good);
