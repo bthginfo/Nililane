@@ -112,6 +112,20 @@ pub(crate) fn audit(
         }
     };
     let size = window.physical_size();
+    // Cards and buttons inside a scrolling or clipping area may lie beyond the window.
+    let clipped = |entity: Entity| {
+        let mut at = entity;
+        while let Ok(parent) = parents.get(at) {
+            at = parent.parent();
+            if let Ok((.., style, _)) = nodes.get(at)
+                && (style.overflow.x != OverflowAxis::Visible
+                    || style.overflow.y != OverflowAxis::Visible)
+            {
+                return true;
+            }
+        }
+        false
+    };
     // Buttons never cover each other, in the HUD or in a dialog.
     let pressable: Vec<(Entity, Area)> = buttons
         .iter()
@@ -131,6 +145,18 @@ pub(crate) fn audit(
         }
     };
     for (i, &(one, a)) in pressable.iter().enumerate() {
+        if a.spills(screen) && !clipped(one) {
+            report(format!(
+                "{}x{}: Knopf „{}“ ragt aus dem Fenster ({:.0},{:.0} – {:.0},{:.0})",
+                size.x,
+                size.y,
+                button_name(one),
+                a.min.x,
+                a.min.y,
+                a.max.x,
+                a.max.y
+            ));
+        }
         for &(two, b) in &pressable[i + 1..] {
             let cut = a.overlap(b);
             if cut.x > SLACK && cut.y > SLACK && !inside(one, two) && !inside(two, one) {
@@ -148,20 +174,6 @@ pub(crate) fn audit(
     }
     // An open dialog dims the HUD root; the HUD below it may then be covered.
     let modal = shade.iter().any(|backdrop| backdrop.0.alpha() > 0.0);
-    // Cards inside a scrolling or clipping area may lie beyond the window.
-    let clipped = |entity: Entity| {
-        let mut at = entity;
-        while let Ok(parent) = parents.get(at) {
-            at = parent.parent();
-            if let Ok((.., style, _)) = nodes.get(at)
-                && (style.overflow.x != OverflowAxis::Visible
-                    || style.overflow.y != OverflowAxis::Visible)
-            {
-                return true;
-            }
-        }
-        false
-    };
     for (i, &(card, a)) in shown.iter().enumerate() {
         if a.spills(screen) && !clipped(card) {
             report(format!(

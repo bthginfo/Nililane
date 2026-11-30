@@ -18,7 +18,7 @@ pub(crate) use audit::audit;
 pub(crate) use feel::{animate_overlays, animate_report, animate_toast, press};
 pub(crate) use panels::GUIDE_PAGES;
 pub use steering::{WalkPad, WalkPointer, animate_walk_pad, walk_input};
-pub(crate) use touch::PanelTouch;
+pub(crate) use touch::{PanelTouch, scroll_hint};
 
 use std::collections::HashMap;
 
@@ -62,6 +62,16 @@ pub struct Hud {
     scroll_y: f32,
     /// The "?" explanation open on this screen, if any.
     info: Option<Info>,
+    /// The height of the screen in interface pixels.
+    height: f32,
+}
+
+impl Hud {
+    /// Whether the screen is short, like a 16:9 tablet with large text, so dense
+    /// panels show a little less.
+    fn short(&self) -> bool {
+        self.height < 690.0
+    }
 }
 
 #[derive(Component, Clone, Copy)]
@@ -230,6 +240,7 @@ pub fn setup(mut commands: Commands, mut hud: ResMut<Hud>, assets: Res<AssetServ
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn draw(
     mut commands: Commands,
     mut hud: ResMut<Hud>,
@@ -238,7 +249,14 @@ pub fn draw(
     expedition: Res<crate::adventure::Adventure>,
     mut images: ResMut<Assets<Image>>,
     controls: Res<Controls>,
+    window: Single<&Window, With<PrimaryWindow>>,
 ) {
+    // The height the layout has, in interface pixels; a new size rebuilds it.
+    let height = window.height() / interface_scale(&window, game.phone, save.large_ui);
+    if (height - hud.height).abs() > 1.0 {
+        hud.height = height;
+        game.dirty = true;
+    }
     if !game.dirty {
         return;
     }
@@ -602,6 +620,17 @@ fn approach(current: Color, target: Color, blend: f32) -> Color {
     }
 }
 
+/// The scale of the interface: it fits a 1280 × 720 layout (650 high on phones)
+/// into the window, a little larger with the large interface setting.
+fn interface_scale(window: &Window, phone: bool, large: bool) -> f32 {
+    let factor = if large { 1.105 } else { 1.0 };
+    let reference_height = if phone { 650.0 } else { 720.0 };
+    (window.width() / 1280.0)
+        .min(window.height() / reference_height)
+        .clamp(if phone { 0.25 } else { 0.49 }, 2.5)
+        * factor
+}
+
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn refresh(
     game: Res<Game>,
@@ -639,12 +668,7 @@ pub fn refresh(
     mut badges: Query<(&GoalBadge, &mut ImageNode)>,
     mut press: Local<(Option<u32>, f32)>,
 ) {
-    let factor = if save.large_ui { 1.105 } else { 1.0 };
-    let reference_height = if hud.phone { 650.0 } else { 720.0 };
-    let actual = (window.width() / 1280.0)
-        .min(window.height() / reference_height)
-        .clamp(if hud.phone { 0.25 } else { 0.49 }, 2.5)
-        * factor;
+    let actual = interface_scale(&window, hud.phone, save.large_ui);
     if (scale.0 - actual).abs() > 0.001 {
         scale.0 = actual;
     }

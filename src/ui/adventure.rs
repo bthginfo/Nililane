@@ -2054,6 +2054,8 @@ fn map(
     island: &Island,
 ) {
     let level = terrain.level;
+    // Smaller on short screens, so the dialog keeps its button in view.
+    let side = map_side(hud.height);
     panels::modal(
         root,
         hud,
@@ -2078,10 +2080,8 @@ fn map(
                         .spawn((
                             // Smaller on short screens, so the dialog keeps its button.
                             Node {
-                                width: Val::Px(400.0),
-                                height: Val::Px(400.0),
-                                max_width: Val::Vh(56.0),
-                                max_height: Val::Vh(56.0),
+                                width: Val::Px(side),
+                                height: Val::Px(side),
                                 flex_shrink: 0.0,
                                 ..default()
                             },
@@ -2175,7 +2175,7 @@ fn map(
                             // visible and can be tapped on its own.
                             let mut spots: Vec<Vec2> =
                                 pins.iter().map(|&(_, at)| map_spot(at, terrain)).collect();
-                            spread_pins(&mut spots, PIN_GAP);
+                            spread_pins(&mut spots, pin_gap(side));
                             for ((target, _), spot) in pins.into_iter().zip(spots) {
                                 let art = target_icon(target, a);
                                 if !legend.iter().any(|(known, _)| *known == art) {
@@ -2208,8 +2208,7 @@ fn map(
                         });
                     chart
                         .spawn(Node {
-                            width: Val::Px(400.0),
-                            max_width: Val::Vh(56.0),
+                            width: Val::Px(side),
                             flex_wrap: FlexWrap::Wrap,
                             row_gap: Val::Px(4.0),
                             ..row(12.0)
@@ -2576,9 +2575,16 @@ fn pin_at(spot: Vec2, size: f32) -> Node {
     }
 }
 
-/// Smallest distance between two map pins along one axis, in percent of the map:
-/// a 30 px pin is 7.5 % of the 400 px map, plus a little air.
-const PIN_GAP: f32 = 8.0;
+/// Side of the island map in interface pixels for a screen of `height`.
+fn map_side(height: f32) -> f32 {
+    (height * 0.56).clamp(260.0, 400.0)
+}
+
+/// Smallest distance between two 30 px map pins along one axis, in percent of a map
+/// with `side` pixels, plus a little air.
+fn pin_gap(side: f32) -> f32 {
+    32.0 / side * 100.0
+}
 
 /// Pushes map pins apart along the axis where they are already furthest apart, until
 /// no two squares of side `gap` overlap. Each pin moves as little as possible.
@@ -4447,11 +4453,13 @@ mod tests {
 
     #[test]
     fn crowded_map_pins_move_apart_and_stay_on_the_map() {
+        // The smallest map a phone with large text shows.
+        let gap = pin_gap(map_side(0.0));
         let overlapping = |spots: &[Vec2]| {
             spots.iter().enumerate().any(|(i, a)| {
-                spots[i + 1..].iter().any(|b| {
-                    (a.x - b.x).abs() < PIN_GAP - 0.001 && (a.y - b.y).abs() < PIN_GAP - 0.001
-                })
+                spots[i + 1..]
+                    .iter()
+                    .any(|b| (a.x - b.x).abs() < gap - 0.001 && (a.y - b.y).abs() < gap - 0.001)
             })
         };
         // A hall, a cluster of deposits on one spot and pins at the very edge.
@@ -4465,7 +4473,7 @@ mod tests {
             Vec2::new(30.0, 30.0),
         ];
         let lonely = spots[6];
-        spread_pins(&mut spots, PIN_GAP);
+        spread_pins(&mut spots, gap);
         assert!(!overlapping(&spots), "{spots:?}");
         assert!(
             spots
@@ -4486,7 +4494,7 @@ mod tests {
                 ])
                 .map(|at| map_spot(at, &terrain))
                 .collect();
-            spread_pins(&mut spots, PIN_GAP);
+            spread_pins(&mut spots, gap);
             assert!(!overlapping(&spots), "{}: {spots:?}", terrain.level.name);
         }
     }

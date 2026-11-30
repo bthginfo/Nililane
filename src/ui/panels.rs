@@ -168,6 +168,33 @@ pub(super) fn explained_modal(
                     })
                     .with_children(content);
             });
+            // A small note at the bottom edge while more content waits below.
+            page.spawn((
+                touch::ScrollHint,
+                Visibility::Hidden,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    right: Val::Px(0.0),
+                    bottom: Val::Px(-14.0),
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                FocusPolicy::Pass,
+            ))
+            .with_children(|hint| {
+                card(
+                    hint,
+                    Node {
+                        padding: UiRect::axes(Val::Px(12.0), Val::Px(3.0)),
+                        ..row(5.0)
+                    },
+                    JADE,
+                )
+                .with_children(|pill| {
+                    label(pill, hud, "Weiter unten ↓", 15.0, Face::Bold, SAND);
+                });
+            });
         });
     });
 }

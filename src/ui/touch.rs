@@ -10,7 +10,32 @@ use super::ButtonAction;
 use crate::game::{Action, Game};
 
 #[derive(Component)]
-pub(super) struct ScrollPage;
+pub(crate) struct ScrollPage;
+
+/// The "Weiter unten" note of a dialog, shown while its page scrolls further.
+#[derive(Component)]
+pub(crate) struct ScrollHint;
+
+/// Shows the note while content waits below the visible part of the page.
+pub(crate) fn scroll_hint(
+    pages: Query<(&ComputedNode, &ScrollPosition), With<ScrollPage>>,
+    mut hints: Query<&mut Visibility, With<ScrollHint>>,
+) {
+    let more = pages.iter().any(|(node, scroll)| {
+        let limit = (node.content_size().y - node.size().y).max(0.0) * node.inverse_scale_factor();
+        limit - scroll.offset_y > 6.0
+    });
+    let wanted = if more {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut shown in &mut hints {
+        if *shown != wanted {
+            *shown = wanted;
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Swipe {

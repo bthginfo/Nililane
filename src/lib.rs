@@ -122,6 +122,7 @@ pub fn run() {
             ),
         )
         .add_systems(Last, ui::audit)
+        .add_systems(PostUpdate, ui::scroll_hint)
         .add_systems(PostStartup, start_screen)
         .add_systems(
             Update,

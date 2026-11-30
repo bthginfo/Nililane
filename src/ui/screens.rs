@@ -703,31 +703,35 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                 .into_iter()
                 .find(|&step| super::shown_goal(town, step).0 < step.target())
             });
-            let visible = if trade.is_some() { 2 } else { 3 };
+            // Short screens show two goals and put the two links side by side;
+            // the goals dialog lists them all.
+            let visible = if trade.is_some() || hud.short() { 2 } else { 3 };
             for g in trade.into_iter().chain(ch.goals).take(visible) {
                 goal(rail, hud, town, g);
             }
             line(rail, LINE);
-            button(
-                rail,
-                hud,
-                Action::Goals,
-                "Aufträge",
-                "book",
-                "X",
-                Style::Quiet,
-                false,
-            );
-            button(
-                rail,
-                hud,
-                Action::Forecast,
-                "Tagesplan",
-                "ferry",
-                "RB",
-                Style::Quiet,
-                false,
-            );
+            let links = [
+                (Action::Goals, "Aufträge", "book", "X"),
+                (Action::Forecast, "Tagesplan", "ferry", "RB"),
+            ];
+            if hud.short() {
+                rail.spawn(row(8.0)).with_children(|pair| {
+                    for (action, title, _, key) in links {
+                        pair.spawn(Node {
+                            flex_grow: 1.0,
+                            flex_basis: Val::Px(0.0),
+                            ..column(0.0)
+                        })
+                        .with_children(|slot| {
+                            button(slot, hud, action, title, "", key, Style::Quiet, false);
+                        });
+                    }
+                });
+            } else {
+                for (action, title, art, key) in links {
+                    button(rail, hud, action, title, art, key, Style::Quiet, false);
+                }
+            }
         });
         side.spawn(Node {
             width: Val::Px(317.0),
