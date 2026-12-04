@@ -214,6 +214,16 @@ pub(super) fn draw(root: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, a: &
                     Style::Quiet,
                     false,
                 );
+                button(
+                    p,
+                    hud,
+                    Action::Options,
+                    "Einstellungen",
+                    "",
+                    "",
+                    Style::Quiet,
+                    false,
+                );
                 action(
                     p,
                     hud,

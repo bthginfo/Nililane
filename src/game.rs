@@ -84,6 +84,8 @@ pub enum Action {
     /// The − and + beside a volume control.
     VolumeStep(Channel, bool),
     LargeUi,
+    /// Switches the projector stream on or off.
+    Beamer,
     QuickMenu,
     CameraView,
     Plot,
@@ -274,6 +276,8 @@ pub struct Game {
     adventure_toasts: VecDeque<(String, bool)>,
     pub speed: u8,
     pub phone: bool,
+    /// Whether the projector stream is wanted, see [`crate::beamer`].
+    pub beamer: bool,
     pub quick_menu: bool,
     pub phone_walked: bool,
     pub scroll_y: f32,
@@ -427,6 +431,7 @@ impl Default for Game {
             speed: 1,
             phone: !cfg!(target_os = "android")
                 && std::env::var_os("NILILANE_PHONE_PREVIEW").is_some(),
+            beamer: false,
             quick_menu: false,
             phone_walked: false,
             scroll_y: 0.0,
@@ -704,12 +709,11 @@ pub fn frame(
         && (game.view == View::Street
             || (game.view == View::Adventure
                 && adventure.screen == crate::adventure::Screen::Walk));
-    let pressed =
-        if game.phone && walking_view && touches.iter().count() > 1 && touches.any_just_pressed() {
-            panel_touch.second_thumb(&window, &touches)
-        } else {
-            pressed
-        };
+    let pressed = if walking_view && touches.iter().count() > 1 && touches.any_just_pressed() {
+        panel_touch.second_thumb(&window, &touches)
+    } else {
+        pressed
+    };
     // A tap beside a dialog closes it; no button should pulse for that.
     if let Some(action) = pressed
         && !changed
@@ -819,8 +823,15 @@ pub fn frame(
             .and_then(|town| town.incident(&CHAPTERS[town.chapter]))
             && incident_before.is_none()
         {
+            // The rush window counts game time while Nili walks in real time: at
+            // 2× or 4× it would be over before she arrives. The day slows down.
+            let slowed = std::mem::replace(&mut game.speed, 1) > 1;
             game.message(
-                format!("{} · Schnelle Hilfe lohnt sich", event.event_name()),
+                format!(
+                    "{} · Schnelle Hilfe lohnt sich{}",
+                    event.event_name(),
+                    if slowed { " · Tempo 1×" } else { "" }
+                ),
                 Cue::Alert,
             );
             game.dirty = true;
@@ -1094,7 +1105,7 @@ pub fn frame(
 }
 
 /// The neighbouring tab for LB/RB in panels with a tab row; it wraps around.
-fn tab_step(game: &Game, save: &Campaign, forward: bool) -> Option<Action> {
+pub(crate) fn tab_step(game: &Game, save: &Campaign, forward: bool) -> Option<Action> {
     let next = |current: usize, count: usize, open: &dyn Fn(usize) -> bool| {
         (1..count)
             .map(|n| {
@@ -1760,6 +1771,11 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             game.zoom = if game.zoom > 0.1 { 0.0 } else { 0.44 };
             game.pan = Vec2::ZERO;
             game.quick_menu = false;
+            game.dirty = true;
+        }
+        Action::Beamer => {
+            game.beamer = !game.beamer;
+            game.focus = Some(action);
             game.dirty = true;
         }
         Action::LargeUi => {

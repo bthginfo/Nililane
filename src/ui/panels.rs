@@ -3611,6 +3611,57 @@ pub fn options(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign) {
         for channel in crate::save::Channel::ALL {
             volume_control(page, hud, channel, save.volume(channel));
         }
+        let beamer = crate::beamer::status();
+        button(
+            page,
+            hud,
+            Action::Beamer,
+            &format!(
+                "Beamer-Übertragung  ·  {}",
+                if matches!(beamer, crate::beamer::Status::On(_)) {
+                    "An"
+                } else {
+                    "Aus"
+                }
+            ),
+            if matches!(beamer, crate::beamer::Status::On(_)) {
+                "check"
+            } else {
+                ""
+            },
+            "",
+            Style::Quiet,
+            false,
+        );
+        match &beamer {
+            crate::beamer::Status::On(address) => {
+                label(
+                    page,
+                    hud,
+                    format!("Am Beamer im Browser öffnen:  {address}"),
+                    18.0,
+                    Face::Bold,
+                    SAND,
+                );
+                label(
+                    page,
+                    hud,
+                    "Beide Geräte brauchen dasselbe WLAN. Der Ton bleibt hier am Gerät.",
+                    16.0,
+                    Face::Body,
+                    MUTED,
+                );
+            }
+            crate::beamer::Status::Failed => label(
+                page,
+                hud,
+                "Die Übertragung konnte nicht starten. Ist das WLAN an?",
+                16.0,
+                Face::Body,
+                MUTED,
+            ),
+            crate::beamer::Status::Off => {}
+        }
         if !hud.phone && hud.device != Device::Pointer {
             page.spawn((row(8.0), FocusPolicy::Pass))
                 .with_children(|hint| {

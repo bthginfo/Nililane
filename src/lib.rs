@@ -1,4 +1,5 @@
 mod adventure;
+mod beamer;
 mod campaign;
 mod campaign_orders;
 mod caravan;
@@ -107,6 +108,7 @@ pub fn run() {
         .init_resource::<world::EncounterScene>()
         .init_resource::<Controls>()
         .init_resource::<Hud>()
+        .init_resource::<beamer::Beamer>()
         .init_resource::<world::Reactions>()
         .insert_resource(AmbientLight {
             color: Color::srgb_u8(231, 230, 252),
@@ -179,7 +181,24 @@ pub fn run() {
             )
                 .chain(),
         );
+    app.add_systems(Last, (flush_saves, beamer::stream));
     app.run();
+    save::flush();
+}
+
+/// Saves are written by a background thread; before Android suspends the app or
+/// the window closes, the game waits for it.
+fn flush_saves(
+    mut lifecycle: EventReader<bevy::window::AppLifecycle>,
+    mut exit: EventReader<AppExit>,
+) {
+    use bevy::window::AppLifecycle;
+    let leaving = lifecycle
+        .read()
+        .any(|event| matches!(event, AppLifecycle::WillSuspend | AppLifecycle::Suspended));
+    if leaving || exit.read().next().is_some() {
+        save::flush();
+    }
 }
 
 #[cfg(target_os = "android")]

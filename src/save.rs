@@ -210,17 +210,12 @@ impl Campaign {
     }
 
     pub fn save(&self) -> io::Result<()> {
-        use io::Write;
         let file = path();
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir)?;
         }
-        let temporary = file.with_extension("tmp");
-        let mut output = fs::File::create(&temporary)?;
-        serde_json::to_writer(&mut output, self)?;
-        output.flush()?;
-        output.sync_all()?;
-        fs::rename(temporary, file)
+        write_soon(file, serde_json::to_vec(self)?);
+        Ok(())
     }
 
     /// The volume step (0 = off, `LOUDEST` = 100 %) of a channel. Saves from
@@ -922,5 +917,109 @@ mod settings_tests {
         assert!(gain(1) > 0.1, "25 % must stay audible");
         let labels: Vec<_> = (0..=LOUDEST).map(volume_label).collect();
         assert_eq!(labels, ["Aus", "25 %", "50 %", "75 %", "100 %"]);
+    }
+}
+
+/// Replaces `path` with `bytes` through a temporary file, so a crash never leaves
+/// half a save behind.
+fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> io::Result<()> {
+    use io::Write;
+    let temporary = path.with_extension("tmp");
+    let mut output = fs::File::create(&temporary)?;
+    output.write_all(bytes)?;
+    output.sync_all()?;
+    fs::rename(temporary, path)
+}
+
+type Pending = std::sync::Mutex<Vec<(PathBuf, Vec<u8>)>>;
+
+/// Saves waiting for the writer thread, the newest per file, and the signal that
+/// wakes it. The flag tells whether a write is in progress.
+static WRITER: std::sync::OnceLock<(Pending, std::sync::Condvar, std::sync::Mutex<bool>)> =
+    std::sync::OnceLock::new();
+
+/// Writes a save file off the main thread: syncing to flash takes tens of
+/// milliseconds on a tablet, which showed as a dropped frame on every save.
+/// A newer save of the same file replaces one that still waits. Tests write at once.
+pub(crate) fn write_soon(path: PathBuf, bytes: Vec<u8>) {
+    if cfg!(test) {
+        if let Err(error) = write_atomic(&path, &bytes) {
+            bevy::log::warn!("Nililane kann nicht speichern: {error}");
+        }
+        return;
+    }
+    let mut started = false;
+    let (pending, wake, _) = WRITER.get_or_init(|| {
+        started = true;
+        Default::default()
+    });
+    {
+        let mut queue = pending.lock().unwrap_or_else(|e| e.into_inner());
+        queue.retain(|(waiting, _)| *waiting != path);
+        queue.push((path, bytes));
+    }
+    wake.notify_all();
+    if started {
+        let spawned = std::thread::Builder::new()
+            .name("nililane-save".into())
+            .spawn(writer);
+        if spawned.is_err() {
+            // Without a thread the saves are written right here, as before.
+            flush_pending();
+        }
+    }
+}
+
+fn writer() {
+    let Some((pending, wake, busy)) = WRITER.get() else {
+        return;
+    };
+    loop {
+        let jobs = {
+            let mut queue = pending.lock().unwrap_or_else(|e| e.into_inner());
+            while queue.is_empty() {
+                queue = wake.wait(queue).unwrap_or_else(|e| e.into_inner());
+            }
+            *busy.lock().unwrap_or_else(|e| e.into_inner()) = true;
+            std::mem::take(&mut *queue)
+        };
+        for (path, bytes) in jobs {
+            if let Err(error) = write_atomic(&path, &bytes) {
+                bevy::log::warn!("Nililane kann nicht speichern: {error}");
+            }
+        }
+        *busy.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        wake.notify_all();
+    }
+}
+
+fn flush_pending() {
+    let Some((pending, _, _)) = WRITER.get() else {
+        return;
+    };
+    let jobs = std::mem::take(&mut *pending.lock().unwrap_or_else(|e| e.into_inner()));
+    for (path, bytes) in jobs {
+        if let Err(error) = write_atomic(&path, &bytes) {
+            bevy::log::warn!("Nililane kann nicht speichern: {error}");
+        }
+    }
+}
+
+/// Waits, for two seconds at most, until the writer thread has written every
+/// waiting save, before the game quits or goes to the background.
+pub(crate) fn flush() {
+    let Some((pending, wake, busy)) = WRITER.get() else {
+        return;
+    };
+    for _ in 0..40 {
+        let idle = pending.lock().unwrap_or_else(|e| e.into_inner()).is_empty();
+        let writing = busy.lock().unwrap_or_else(|e| e.into_inner());
+        if idle && !*writing {
+            return;
+        }
+        drop(
+            wake.wait_timeout(writing, std::time::Duration::from_millis(50))
+                .unwrap_or_else(|e| e.into_inner()),
+        );
     }
 }

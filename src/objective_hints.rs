@@ -244,7 +244,7 @@ pub(super) fn hint(goal: Goal, chapter: &Chapter) -> String {
             }
         }
         Goal::Dogs(_) => {
-            "In der ersten Schichthälfte kommt ein Hund. Lauf mit Nili hin und streichle ihn."
+            "Um die Mittagszeit kommt ein Hund in die Gasse. Lauf mit Nili hin und streichle ihn."
                 .into()
         }
         Goal::Clean(_) => "Laub und Unrat liegen in der Gasse. Sammle sie mit Nili ein.".into(),

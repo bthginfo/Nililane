@@ -596,6 +596,9 @@ pub struct Island {
     /// What the richer island goals count; older saves start at zero.
     #[serde(default)]
     pub tally: Tally,
+    /// Seconds since a spent node last grew back.
+    #[serde(default)]
+    regrowth: f32,
 }
 
 pub(super) fn load_goods<'de, D: serde::Deserializer<'de>>(
@@ -638,7 +641,39 @@ impl Island {
             base_crafted: 0,
             masterwork_lots: Vec::new(),
             tally: Tally::default(),
+            regrowth: 0.0,
         }
+    }
+
+    /// Seconds until a spent tree, rock or field has grown back.
+    pub const REGROWTH: f32 = 40.0;
+
+    /// Lets the island recover: every [`Self::REGROWTH`] seconds one spent node of
+    /// each raw material grows back and the fishing grounds fill up a little.
+    /// Workshops keep running on their own, so without this they could use up a
+    /// material another goal still needs and leave the island impossible to finish.
+    /// A rich vein stays a one-time find. Reports whether a node came back.
+    pub fn tick_regrowth(&mut self, map: &super::Terrain, dt: f32) -> bool {
+        self.regrowth += dt;
+        if self.regrowth < Self::REGROWTH {
+            return false;
+        }
+        self.regrowth = 0.0;
+        let school = 140 + map.level.stage as u16 * 14;
+        for fish in &mut self.fish_left {
+            *fish = (*fish + 10).min(school);
+        }
+        let mut grown = false;
+        for kind in Good::RAW {
+            let spent = map.deposits.iter().enumerate().find(|(site, deposit)| {
+                deposit.kind == kind && !deposit.rich() && self.remaining.get(*site) == Some(&0)
+            });
+            if let Some((site, deposit)) = spent {
+                self.remaining[site] = deposit.units();
+                grown = true;
+            }
+        }
+        grown
     }
 
     pub fn amount(&self, kind: Good) -> u16 {

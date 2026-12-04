@@ -1029,9 +1029,16 @@ pub(crate) fn logistics_visuals(
                     .find(|haul| haul.site == Some(model.site) && haul.work > 0.0)
                     .map(|haul| haul.work)
             });
-        if model.alive && island.remaining(terrain, model.site) == 0 {
+        let left = island.remaining(terrain, model.site);
+        if model.alive && left == 0 {
             model.alive = false;
             model.falls_at = Some(game.clock);
+        } else if !model.alive && model.falls_at.is_none() && left > 0 {
+            // The node has grown back.
+            model.alive = true;
+            pose.rotation = Quat::IDENTITY;
+            pose.scale = Vec3::ONE;
+            *shown = Visibility::Inherited;
         }
         if let Some(since) = model.falls_at {
             let progress = ((game.clock - since) / 0.79).clamp(0.0, 1.0);
@@ -1878,7 +1885,7 @@ fn woods(terrain: &Terrain, colors: Palette) -> impl Iterator<Item = Mesh> {
         [226, 146, 168],
     ];
     for i in 0..(560 + terrain.level.stage as u32 * 36) {
-        let n = seed ^ (i * 2_654_435_761);
+        let n = seed ^ i.wrapping_mul(2_654_435_761);
         let near = unit(n) < 0.62;
         let p = if near {
             let a = unit(n + 1) * std::f32::consts::TAU;

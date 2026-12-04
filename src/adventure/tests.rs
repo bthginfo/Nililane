@@ -2605,19 +2605,21 @@ fn helped_visitors_count_and_a_missed_event_comes_back_for_its_goal() {
     assert_eq!(island.update_encounters(level, 151.0).burned_out, [0]);
     assert_eq!(island.tally.helped, 0);
     assert!(!island.reached(level, goal));
-    // The next visitor brings something else, the one after that the fire again.
+    // The goal still needs the fire, so it flares up again soon instead of
+    // making way for another visitor first.
+    assert_eq!(island.update_encounters(level, 46.0).offered, [0]);
+    assert_eq!(island.encounter(level, 0).unwrap().event, Event::Fire);
+    island.encounters.changed(0, EncounterStatus::Working);
+    assert_eq!(island.update_encounters(level, 10.0).finished, [0]);
+    assert_eq!(island.tally.helped, 1);
+    assert!(island.reached(level, goal));
+    // Once it is put out, the next visitor brings something else.
     assert_eq!(island.update_encounters(level, 241.0).offered, [0]);
     let other = island.encounter(level, 0).unwrap().event;
     assert_ne!(other, Event::Fire);
     island.encounters.changed(0, EncounterStatus::Working);
     assert_eq!(island.update_encounters(level, 10.0).finished, [0]);
-    assert_eq!(island.tally.helped, 1);
-    assert!(island.tally.solved(other) && !island.reached(level, goal));
-    assert_eq!(island.update_encounters(level, 241.0).offered, [0]);
-    assert_eq!(island.encounter(level, 0).unwrap().event, Event::Fire);
-    island.encounters.changed(0, EncounterStatus::Working);
-    assert_eq!(island.update_encounters(level, 10.0).finished, [0]);
-    assert!(island.reached(level, goal));
+    assert!(island.tally.solved(other));
     let visitors = Objective::Challenge(Challenge::Visitors(2));
     assert_eq!(island.progress_of(level, visitors).figure(), "2/2");
     let saved: Island = serde_json::from_slice(&serde_json::to_vec(&island).unwrap()).unwrap();
@@ -2808,4 +2810,42 @@ fn advice_leads_to_busy_workshops_urgent_visitors_the_golden_vein_and_explains_w
             .watched_goods(level)
             .contains(&Good::Ore)
     );
+}
+
+#[test]
+fn spent_nodes_grow_back_so_an_island_cannot_run_dry() {
+    let mut a = Adventure {
+        book: Book::default(),
+        ..Adventure::default()
+    };
+    a.open(2, true);
+    let terrain = a.terrain.clone().unwrap();
+    let island = a.active_mut().unwrap();
+    island.remaining = vec![0; terrain.deposits.len()];
+    assert!(
+        island
+            .available_near(&terrain, Good::Wood, Vec2::ZERO)
+            .is_none()
+    );
+    assert!(!island.tick_regrowth(&terrain, Island::REGROWTH - 1.0));
+    assert!(island.tick_regrowth(&terrain, 1.5));
+    let site = island
+        .available_near(&terrain, Good::Wood, Vec2::ZERO)
+        .unwrap();
+    assert_eq!(
+        island.remaining(&terrain, site),
+        terrain.deposits[site].units()
+    );
+    // One node per raw material at a time, and a rich vein stays spent.
+    let wood = |island: &Island| {
+        (0..terrain.deposits.len())
+            .filter(|&site| {
+                terrain.deposits[site].kind == Good::Wood && island.remaining(&terrain, site) > 0
+            })
+            .count()
+    };
+    assert_eq!(wood(island), 1);
+    for (site, deposit) in terrain.deposits.iter().enumerate() {
+        assert!(!deposit.rich() || island.remaining(&terrain, site) == 0);
+    }
 }

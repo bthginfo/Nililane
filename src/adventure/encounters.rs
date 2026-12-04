@@ -99,6 +99,8 @@ pub struct Visit {
 const REARM_SECONDS: f32 = 240.0;
 /// A fire nobody answers goes out on its own after this many seconds.
 const BURN_SECONDS: f32 = 150.0;
+/// A burnt-out fire that an island goal still needs returns after this many seconds.
+const REKINDLE_SECONDS: f32 = 45.0;
 const FIRST_VISIT: [f32; SLOTS] = [24.0, 88.0, 156.0];
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
@@ -182,6 +184,17 @@ impl Island {
                     self.tally.helped = self.tally.helped.saturating_add(1);
                     self.tally.events |= 1 << spec.event as u8;
                     changes.finished.push(slot);
+                }
+                // A fire the island's goal still asks for flares up again soon, so a
+                // missed one does not cost a long wait and another visitor in between.
+                Status::Finished
+                    if spec.event == Event::Fire
+                        && waited >= REKINDLE_SECONDS
+                        && !self.tally.solved(Event::Fire)
+                        && level.challenges().contains(&Challenge::Event(Event::Fire)) =>
+                {
+                    self.encounters.changed(slot, Status::Offered);
+                    changes.offered.push(slot);
                 }
                 Status::Finished if waited >= REARM_SECONDS => {
                     let round = self.next_round(level, slot);

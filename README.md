@@ -186,6 +186,54 @@ Du führst Nili selbst entlang der Spur.
 | Weg in der Einführung ein- oder ausblenden | View oder „Weg anzeigen“ |
 | Pause | Start, B oder „Pause“ |
 
+## Auf dem Beamer zeigen
+
+Unter **Einstellungen → Beamer-Übertragung** sendet Nililane sein Bild ins
+WLAN. Die Einstellungen zeigen dann eine Adresse wie
+`http://192.168.1.23:8080`. Öffne sie im Browser eines Laptops oder
+Fernsehers, der am Beamer hängt, und klicke für das Vollbild ins Bild.
+
+- Beide Geräte brauchen dasselbe WLAN. Bis zu vier Zuschauer sehen
+  gleichzeitig zu, mit etwa zwölf Bildern pro Sekunde.
+- Der Ton bleibt am Tablet oder Handy.
+- Die Übertragung ist nach jedem Start aus. Solange niemand zusieht, kostet
+  sie keine Leistung.
+- Mit einem Controller blendet das Spiel den Touch-Stick aus.
+
+Für Ton und ein flüssigeres Bild eignen sich weiterhin ein
+USB-C-HDMI-Adapter oder die Bildschirmspiegelung von Android (Smart View,
+Chromecast).
+
+## Noch nicht veröffentlicht
+
+Diese Änderungen stehen im Quellcode und kommen mit dem nächsten Paket.
+
+- **Beamer-Übertragung**, siehe oben.
+- **Rohstoffe wachsen nach.** Im Abenteuer kommt alle 40 Sekunden je ein
+  abgeernteter Baum, Stein oder Acker pro Sorte zurück, und die Fischgründe
+  füllen sich langsam. Vorher konnten Werkstätten einen Rohstoff aufbrauchen,
+  den ein anderes Ziel noch brauchte. Die Insel war dann nicht mehr zu
+  schaffen. Eine Erzader bleibt einmalig.
+- **Feuer.** Ein verpasstes Feuer, das ein Inselziel verlangt, flammt nach
+  45 Sekunden wieder auf, statt erst nach einem anderen Besucher.
+- **Rathaus.** Trägt Nili Fracht, gilt die Aktion an der Rathaustür dem
+  Rathaus und nicht dem Abholpunkt eines Besuchers.
+- **Inselziele.** Kehrt das Handelsschiff zurück oder endet eine Begegnung,
+  prüft das Spiel sofort, ob die Insel geschafft ist.
+- **Zwischenfälle im Hafen.** Erscheint ein Zwischenfall, läuft der Tag
+  wieder mit Tempo 1×. Bei 4× war die Frist für die schnelle Hilfe sonst
+  nach fünf Sekunden vorbei.
+- **Wassertour.** Die zwei Krüge stehen auch der Karawane zur Verfügung.
+- **Einstellungen im Abenteuer.** Das Pausenmenü der Inseln hat jetzt
+  **Einstellungen**. LB und RB blättern dort in der Garderobe, links und
+  rechts stellen die Lautstärke.
+- **Zwei Daumen auf dem Tablet.** Knöpfe reagieren auch, während der andere
+  Daumen den Stick hält. Bisher galt das nur am Handy.
+- **Speichern ohne Ruckler.** Spielstände schreibt ein eigener Thread.
+- **Start aus dem Quellcode.** `cargo run` stürzte beim Betreten einer
+  Abenteuerinsel ab (Überlauf in der Wiesenberechnung). Die Pakete waren
+  nicht betroffen.
+
 ## Neu in 3.8.1
 
 3.8.1 bringt die Quest-Kette aus 3.8.0 zum ersten Mal als Paket und räumt

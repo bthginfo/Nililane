@@ -388,11 +388,8 @@ impl Adventure {
             if let Some(dir) = path.parent() {
                 fs::create_dir_all(dir)?;
             }
-            let temporary = path.with_extension("tmp");
-            let file = fs::File::create(&temporary)?;
-            serde_json::to_writer(&file, &self.book)?;
-            file.sync_all()?;
-            fs::rename(temporary, path)
+            crate::save::write_soon(path, serde_json::to_vec(&self.book)?);
+            Ok(())
         })();
         if let Err(error) = result {
             warn!("Nililane Abenteuer: {error}");
@@ -563,7 +560,11 @@ impl Adventure {
             return Some(preferred);
         }
         let here = Vec2::from_array(island.position);
+        // A visitor's pickup point lies at the hall door. With cargo in hand Nili
+        // cannot take anything there, so the hall itself gets the action.
+        let loaded = island.has_cargo();
         targets(terrain, island)
+            .filter(|target| !(loaded && matches!(target, Target::EncounterSource(_))))
             .filter_map(|target| {
                 let gap = self.target_position(target)?.distance(here);
                 (gap <= reach(target)).then_some((gap, target))
@@ -1905,7 +1906,30 @@ pub fn step(
                 act(Command::Close, adventure, game, save);
             }
         } else {
+            // The shared panels keep their shortcuts here: LB and RB turn the tabs of
+            // the wardrobe, left and right set a focused volume control.
+            let tab = [(controls::LB, false), (controls::RB, true)]
+                .into_iter()
+                .find(|(bit, _)| game.panel != Panel::None && controls.got(*bit))
+                .and_then(|(_, forward)| crate::game::tab_step(game, save, forward));
+            if let Some(action) = tab {
+                crate::game::apply(action, game, save);
+                return;
+            }
             if let Some(dir) = controls.direction {
+                if let (
+                    Panel::Options,
+                    Some(Action::Volume(channel)),
+                    controls::Direction::Left | controls::Direction::Right,
+                ) = (game.panel, game.focus.or(hud.first), dir)
+                {
+                    crate::game::apply(
+                        Action::VolumeStep(channel, dir == controls::Direction::Right),
+                        game,
+                        save,
+                    );
+                    return;
+                }
                 game.focus = ui::move_focus(game.focus.or(hud.first), dir, buttons).or(hud.first);
             }
             if controls.got(controls::A)
@@ -2138,6 +2162,7 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
     let overflowed = island.overflow_total() > outside_before;
     let helping = building.is_some_and(|lot| island.help_production(lot, dt));
     game.dirty |= island.tick_production(terrain, dt);
+    game.dirty |= island.tick_regrowth(terrain, dt);
     let delivered_before = island.orders_delivered;
     let courier_changed = island.tick_courier(terrain, dt);
     let (construction_changed, completed) = island.tick_construction(terrain, dt, building);
@@ -2234,7 +2259,8 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
         || !encounter_changes.finished.is_empty()
         || !encounter_changes.burned_out.is_empty();
     game.dirty |= market_or_encounters_changed;
-    if before != island.stores || delivered || !completed.is_empty() {
+    if before != island.stores || delivered || !completed.is_empty() || market_or_encounters_changed
+    {
         game.dirty = true;
         check_victory(adventure, game, save);
     }

@@ -1,5 +1,42 @@
 # Spielreview und Abnahme
 
+## Review und Beamer-Übertragung (nach 3.8.1, noch ohne Paket)
+
+- Geprüft wurde der Code beider Kampagnen, der Oberfläche und der Eingabe,
+  dazu Sichtproben unter Linux mit Mesa-Lavapipe im Format 1280 × 800:
+  Titel, Einführung auf Naxos, laufender Tag, Abenteuer auf Kleions Ufer,
+  Pausenmenü und Einstellungen.
+- Behoben: endliche Rohstoffe im Abenteuer, das späte Wiederkommen eines
+  Zielfeuers, die Aktion an der Rathaustür mit Fracht, die fehlende
+  Zielprüfung nach Handelsschiff und Begegnung, die Eilfrist bei 2× und 4×,
+  die Wassertour ohne Krüge für die Karawane, fehlende Einstellungen im
+  Pausenmenü der Inseln, Knöpfe neben dem Stick auf dem Tablet, das Speichern
+  im Hauptthread und der Absturz von `cargo run` auf Abenteuerinseln.
+- Neu ist die Beamer-Übertragung (`src/beamer.rs`). Geprüft am Desktop: Seite
+  und Bildstrom über `curl`, ein empfangenes Bild 1280 × 800 stimmt mit dem
+  Fenster überein. Die Android-Pakete brauchen dafür die neue Berechtigung
+  `INTERNET`.
+- Alle 142 Rust-Tests sind bestanden, Formatprüfung und Clippy mit
+  `-D warnings` sind sauber. Neue Tests: Nachwachsen der Rohstoffe, Bildgröße
+  und Bildstrom der Übertragung; der Feuertest folgt der neuen Regel.
+- Nicht geprüft: echtes Gerät, Android-Paket, Übertragung über ein echtes
+  WLAN. Es gibt noch kein Paket mit diesen Änderungen.
+- Offen aus dem Review, bewusst nicht geändert:
+  - Hafen: Lieblingsangebot-Quests hängen an einem verdeckten Gästeplan
+    (etwa Skopelos, Tinos). Quests, die auf Wetter, Feste oder Zwischenfälle
+    warten, belegen einen der zwei offenen Plätze. Fahrten, Karawanen und
+    Glocken ×5 dauern mindestens fünf Tage. 69 Quests in 58 Häfen setzen
+    einen Laden voraus, den keine Bau-Quest verlangt. Ansehen wirkt nur in
+    vier Häfen. Ein angefangener Hafen lässt sich nicht neu beginnen.
+  - Abenteuer: Bürger tragen 6 Einheiten, Nili bis 20; auf späten Inseln
+    bleibt das Schleppen an Nili hängen. Sammler werden bei vollem Lager
+    entlassen. Jede Insel beginnt mit derselben Kette aus Sägewerk, Brunnen,
+    Ziegelei und Schmiede.
+  - Technik: Die Oberfläche wird bei jeder Änderung neu aufgebaut, im
+    Abenteuer mehrmals pro Sekunde. Die Tastaturhinweise passen nicht zu
+    QWERTZ (Y und Z). Die Desktop-Fassung bettet 114 MB Musik ein. Die
+    Zurück-Taste von Android verlässt das Hauptmenü nicht.
+
 ## Oberfläche auf allen Bildschirmen 3.8.1
 
 - 3.8.1 enthält die Quest-Kette aus 3.8.0 und die Korrekturen an der

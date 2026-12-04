@@ -131,6 +131,13 @@ pub(super) fn pad(p: &mut ChildSpawnerCommands, hud: &Hud) {
         BorderColor(MUTED),
         BorderRadius::MAX,
         FocusPolicy::Block,
+        // With a controller in hand the touch stick only clutters the picture, above
+        // all on a television or projector. The first touch brings it back.
+        if hud.device == crate::controls::Device::Pad {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        },
     ))
     .with_children(|pad| {
         pad.spawn((

@@ -3704,6 +3704,8 @@ fn finish_route(
         Job::Water => {
             day.restock(lot, 4);
             day.water += 2;
+            // The two jugs are spare ones, so a caravan can take them along.
+            day.caravan_water += 2;
         }
         Job::Welcome => invite_party(lots, day, lot, at, closing, island, WELCOME_GUESTS),
         Job::Shade => day.restock(lot, 5),
