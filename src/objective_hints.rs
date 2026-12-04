@@ -236,7 +236,7 @@ pub(super) fn hint(goal: Goal, chapter: &Chapter) -> String {
             let offer = order.special.label(order.shop);
             match order.special.flavor().filter(|_| order.favorite_only) {
                 Some(age) => format!(
-                    "Wähle morgens „{offer}“ {}. Es zählt, wenn {} es kaufen.",
+                    "Wähle morgens „{offer}“ {}. Kaufen {} es, zählt es doppelt.",
                     inside(order.shop),
                     age_plural(age)
                 ),
@@ -254,7 +254,7 @@ pub(super) fn hint(goal: Goal, chapter: &Chapter) -> String {
             age_dative(age)
         ),
         Goal::FavoriteMenu(age, count) => format!(
-            "Biete {} an einem Tag in {count} verschiedenen Läden ihr Lieblingsangebot an.",
+            "Biete {} an einem Tag {count} verschiedene Lieblingsangebote an.",
             age_dative(age)
         ),
         Goal::Rebuild(order) => format!(

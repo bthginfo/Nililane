@@ -89,6 +89,8 @@ pub fn poll(
         (KeyCode::Escape, B),
         (KeyCode::KeyX, X),
         (KeyCode::KeyY, Y),
+        // On a German keyboard the key labelled Y sits where Z is elsewhere.
+        (KeyCode::KeyZ, Y),
         (KeyCode::KeyP, START),
         (KeyCode::ArrowUp, UP),
         (KeyCode::ArrowDown, DOWN),
@@ -111,8 +113,10 @@ pub fn poll(
             input.pressed |= bit;
         }
     }
-    input.zoom =
-        f32::from(keyboard.pressed(KeyCode::Equal)) - f32::from(keyboard.pressed(KeyCode::Minus));
+    // Plus and minus on the main block of US and German keyboards and on the number pad.
+    let any = |keys: &[KeyCode]| f32::from(keys.iter().any(|&key| keyboard.pressed(key)));
+    input.zoom = any(&[KeyCode::Equal, KeyCode::BracketRight, KeyCode::NumpadAdd])
+        - any(&[KeyCode::Minus, KeyCode::Slash, KeyCode::NumpadSubtract]);
 
     for pad in &pads {
         for (button, bit) in [

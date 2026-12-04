@@ -313,14 +313,7 @@ impl Goal {
                 } else {
                     Assortment::Standard
                 };
-                if special && order.favorite_only {
-                    format!(
-                        "{} als Lieblingsangebot verkaufen",
-                        choice.label(order.shop)
-                    )
-                } else {
-                    format!("{} verkaufen", choice.label(order.shop))
-                }
+                format!("{} verkaufen", choice.label(order.shop))
             }
             Self::TradeUpgrade(order) => format!("{} ausbauen", order.shop.name()),
             Self::Dogs(_) => "Hunde streicheln".into(),
@@ -361,19 +354,21 @@ impl Goal {
             if n > most { most } else { n }
         }
         match self {
+            // A ship, a caravan and a bell go once a day, so their counts are days of
+            // waiting: three is the most a quest asks for.
             Self::Serve(service, n) => Self::Serve(service, at_most(n, 25)),
             Self::Produce(service, n) => Self::Produce(service, at_most(n, 20)),
             Self::Specials(n) => Self::Specials(at_most(n, 10)),
             Self::Renown(n) => Self::Renown(at_most(n, 40)),
             Self::Earn(n) => Self::Earn(at_most(n, 200)),
-            Self::CargoIncome(n) => Self::CargoIncome(at_most(n, 150)),
-            Self::CaravanIncome(n) => Self::CaravanIncome(at_most(n, 150)),
+            Self::CargoIncome(n) => Self::CargoIncome(at_most(n, 90)),
+            Self::CaravanIncome(n) => Self::CaravanIncome(at_most(n, 90)),
             Self::Help(n) => Self::Help(at_most(n, 4)),
             Self::Route(job, n) => Self::Route(job, at_most(n, 5)),
-            Self::Bell(n) => Self::Bell(at_most(n, 5)),
-            Self::Voyages(n) => Self::Voyages(at_most(n, 5)),
-            Self::Caravans(n) => Self::Caravans(at_most(n, 5)),
-            Self::SpiceRoutes(n) => Self::SpiceRoutes(at_most(n, 5)),
+            Self::Bell(n) => Self::Bell(at_most(n, 3)),
+            Self::Voyages(n) => Self::Voyages(at_most(n, 3)),
+            Self::Caravans(n) => Self::Caravans(at_most(n, 3)),
+            Self::SpiceRoutes(n) => Self::SpiceRoutes(at_most(n, 3)),
             goal => goal,
         }
     }

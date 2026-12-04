@@ -39,10 +39,14 @@ impl SalesProgress {
             }
         } else if building.assortment == order.special
             && building.level >= order.special.tier()
-            && (!order.favorite_only || order.special.flavor() == Some(age))
             && self.special < order.special_sales
         {
-            self.special += 1;
+            // Every sale of the special counts. Where the order asks for the guests'
+            // favourite, a guest of that age counts twice: who comes on which day is
+            // not in the player's hands, and whole weeks without such a guest made
+            // the quest a matter of luck.
+            let favorite = order.favorite_only && order.special.flavor() == Some(age);
+            self.special = (self.special + 1 + u32::from(favorite)).min(order.special_sales);
         }
     }
 }
@@ -312,11 +316,18 @@ mod tests {
             age,
         );
         assert_eq!((progress.basic, progress.special), (2, 0));
-        progress.sale(order, special, Age::Adult);
-        assert_eq!(progress.special, 0);
-        progress.sale(order, special, age);
-        progress.sale(order, special, age);
-        assert_eq!((progress.basic, progress.special), (2, 1));
+        // Any guest's purchase counts, the favourite age counts twice, up to the target.
+        let wide = TradeOrder {
+            special_sales: 5,
+            ..order
+        };
+        progress.sale(wide, special, Age::Adult);
+        assert_eq!(progress.special, 1);
+        progress.sale(wide, special, age);
+        assert_eq!(progress.special, 3);
+        progress.sale(wide, special, age);
+        progress.sale(wide, special, age);
+        assert_eq!((progress.basic, progress.special), (2, 5));
     }
 
     #[test]

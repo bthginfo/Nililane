@@ -2314,7 +2314,13 @@ impl Town {
             self.day.wrapping_mul(0x9e3779b9) ^ (self.chapter as u32).wrapping_mul(0x85ebca77);
         let seed = (seed ^ (seed >> 16)).wrapping_mul(0x45d9f3b);
         let stage = harbor_stage(self.chapter);
-        if stage >= 3 && self.day >= 2 && seed % 5 < 2 {
+        // A harbor whose quest asks for quick help gets an incident every other day
+        // until it is done, instead of waiting a week for the next one.
+        let rush_wanted = self.day.is_multiple_of(2)
+            && chapter
+                .objectives(self.chapter)
+                .any(|goal| matches!(goal, Goal::Rush(count) if self.totals.rushes < count));
+        if stage >= 3 && self.day >= 2 && (seed % 5 < 2 || rush_wanted) {
             let rough = matches!(
                 self.weather(chapter),
                 Weather::Wind | Weather::Rain | Weather::Storm

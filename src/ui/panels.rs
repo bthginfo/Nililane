@@ -2482,6 +2482,13 @@ fn campaign_goal(
         {
             "Nach dem Ausbau".to_owned()
         }
+        // The quest may ask for a shop the street does not have yet.
+        Goal::Sale(order, _) | Goal::TradeUpgrade(order) if town.count(order.shop) == 0 => {
+            format!("So geht’s: Baue zuerst: {}.", order.shop.name())
+        }
+        Goal::Upgrade(kind, _) if town.count(kind) == 0 => {
+            format!("So geht’s: Baue zuerst: {}.", kind.name())
+        }
         _ => format!("So geht’s: {}", task.hint(chapter)),
     };
     label(p, hud, how, 14.0, Face::Body, MUTED);
@@ -3617,7 +3624,7 @@ pub fn options(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign) {
             hud,
             Action::Beamer,
             &format!(
-                "Beamer-Übertragung  ·  {}",
+                "Bild im Browser zeigen  ·  {}",
                 if matches!(beamer, crate::beamer::Status::On(_)) {
                     "An"
                 } else {
@@ -3638,7 +3645,7 @@ pub fn options(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign) {
                 label(
                     page,
                     hud,
-                    format!("Am Beamer im Browser öffnen:  {address}"),
+                    format!("Adresse für den Browser:  {address}"),
                     18.0,
                     Face::Bold,
                     SAND,
@@ -3646,7 +3653,7 @@ pub fn options(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign) {
                 label(
                     page,
                     hud,
-                    "Beide Geräte brauchen dasselbe WLAN. Der Ton bleibt hier am Gerät.",
+                    "Dasselbe WLAN nötig, ohne Ton. Mit Ton: App „Emberwake Beamer“ am Beamer starten.",
                     16.0,
                     Face::Body,
                     MUTED,

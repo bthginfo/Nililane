@@ -35,12 +35,14 @@ case "$variant" in
             -e "s/android:versionName=\"[^\"]*\"/android:versionName=\"$version\"/" \
             -e 's/android:label="Nililane"/android:label="Nililane Handy"/' \
             -e 's/android:name=".GameActivity"/android:name="game.nililane.GameActivity"/' \
+            -e '/beamer-stream/d' \
             "$manifest" > "$out/AndroidManifest.xml"
         manifest="$out/AndroidManifest.xml"
         apk="$base/Nililane-$version-Handy.apk"
         ;;
     *) printf 'Unbekannte Android-Variante %s\n' "$variant" >&2; exit 1 ;;
 esac
+rm -rf "$out/classes"
 mkdir -p "$out/classes" "$out/native"
 if [[ ! -x "$tools/aapt2" || ! -f "$platform" || ! -x "$llvm/llvm-strip" ]]; then
     printf 'SDK Platform 36, Build Tools 36.0.0 und NDK r28c werden benötigt.\n' >&2
@@ -66,8 +68,8 @@ done
 "$tools/aapt2" compile --dir packaging/res -o "$out/resources.zip"
 "$tools/aapt2" link --manifest "$manifest" -I "$platform" -o "$out/linked.apk" "$out/resources.zip"
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -bootclasspath "$platform" \
-    -d "$out/classes" packaging/java/game/nililane/GameActivity.java
-"$tools/d8" --min-api 26 --lib "$platform" --output "$out" "$out/classes/game/nililane/GameActivity.class"
+    -classpath "$tools/core-lambda-stubs.jar" -d "$out/classes" packaging/java/game/nililane/*.java
+"$tools/d8" --min-api 26 --lib "$platform" --output "$out" "$out"/classes/game/nililane/*.class
 
 python3 - "$out" "${architectures[@]}" <<'PYRSA'
 import sys

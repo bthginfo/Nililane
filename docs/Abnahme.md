@@ -19,22 +19,37 @@
 - Alle 142 Rust-Tests sind bestanden, Formatprüfung und Clippy mit
   `-D warnings` sind sauber. Neue Tests: Nachwachsen der Rohstoffe, Bildgröße
   und Bildstrom der Übertragung; der Feuertest folgt der neuen Regel.
-- Nicht geprüft: echtes Gerät, Android-Paket, Übertragung über ein echtes
-  WLAN. Es gibt noch kein Paket mit diesen Änderungen.
+- Beamer wie in Emberwake: `StreamHost`, `StreamService` und
+  `StreamProtocol` stammen aus `emberwake-rpg` (Stand 9.8.3) und sprechen
+  dasselbe Protokoll (Dienst `_emberwake._tcp`, Port 47800, Version 2). Die
+  vorhandene App „Emberwake Beamer“ braucht keine Änderung. Abweichungen:
+  Der Host lauscht nur, solange Nililane vorn ist, versucht den Port alle
+  drei Sekunden erneut und läuft ab Android 12. Geprüft: Die Java-Quellen
+  übersetzen gegen Android 35, `d8` erzeugt die DEX-Datei, `aapt2` verlinkt
+  das Manifest für Tablet und Handy. Die Handy-Fassung enthält weder Dienst
+  noch Zusatzberechtigungen. Neue Berechtigungen am Tablet:
+  `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `RECORD_AUDIO`.
+- Zweite Runde: Lieblingsangebot-Quests, kürzere Wartequests, Zwischenfälle
+  für Eil-Quests, Hinweis auf fehlende Läden, Tragekraft der Bürger,
+  gesammelte HUD-Aktualisierung im Abenteuer, deutsche Tastatur. Der Testbot
+  schafft weiterhin alle 120 Häfen mit drei Sternen und alle 60 Inseln.
+- Nicht geprüft: echtes Gerät, Android-Paket, beide Übertragungen über ein
+  echtes WLAN und mit dem Beamer. Der Stream-Host lief hier nie; nur sein
+  Bau ist geprüft. Es gibt noch kein Paket mit diesen Änderungen.
 - Offen aus dem Review, bewusst nicht geändert:
   - Hafen: Lieblingsangebot-Quests hängen an einem verdeckten Gästeplan
     (etwa Skopelos, Tinos). Quests, die auf Wetter, Feste oder Zwischenfälle
-    warten, belegen einen der zwei offenen Plätze. Fahrten, Karawanen und
-    Glocken ×5 dauern mindestens fünf Tage. 69 Quests in 58 Häfen setzen
-    einen Laden voraus, den keine Bau-Quest verlangt. Ansehen wirkt nur in
-    vier Häfen. Ein angefangener Hafen lässt sich nicht neu beginnen.
+    warten, belegen einen der zwei offenen Plätze. Die Reihenfolge der
+    Quests ist unverändert, damit laufende Häfen ihre Kette behalten.
+    Ansehen wirkt nur in vier Häfen. Ein angefangener Hafen lässt sich nicht neu beginnen.
   - Abenteuer: Bürger tragen 6 Einheiten, Nili bis 20; auf späten Inseln
     bleibt das Schleppen an Nili hängen. Sammler werden bei vollem Lager
     entlassen. Jede Insel beginnt mit derselben Kette aus Sägewerk, Brunnen,
     Ziegelei und Schmiede.
   - Technik: Die Oberfläche wird bei jeder Änderung neu aufgebaut, im
     Abenteuer mehrmals pro Sekunde. Die Tastaturhinweise passen nicht zu
-    QWERTZ (Y und Z). Die Desktop-Fassung bettet 114 MB Musik ein. Die
+    QWERTZ (behoben in der zweiten Runde). Die Desktop-Fassung bettet 114 MB Musik ein. Die
     Zurück-Taste von Android verlässt das Hauptmenü nicht.
 
 ## Oberfläche auf allen Bildschirmen 3.8.1

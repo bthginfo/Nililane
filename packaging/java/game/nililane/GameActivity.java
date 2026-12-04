@@ -21,6 +21,8 @@ public final class GameActivity extends NativeActivity
 
     private InputManager input;
     private boolean phone;
+    /** Beamer stream (tablet edition, Android 12 and newer), see StreamHost. */
+    private StreamHost streamHost;
 
     @Override
     protected void onCreate(android.os.Bundle state) {
@@ -31,6 +33,43 @@ public final class GameActivity extends NativeActivity
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         input = (InputManager) getSystemService(Context.INPUT_SERVICE);
         getWindow().getDecorView().setOnApplyWindowInsetsListener(this);
+        try {
+            streamHost = StreamHost.maybeStart(this);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (streamHost != null) streamHost.setForeground(true);
+    }
+
+    @Override
+    protected void onStop() {
+        if (streamHost != null) streamHost.setForeground(false);
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (streamHost != null) {
+            streamHost.stop();
+            streamHost = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (streamHost != null) streamHost.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (streamHost != null) streamHost.onRequestPermissionsResult(requestCode);
     }
 
     @Override

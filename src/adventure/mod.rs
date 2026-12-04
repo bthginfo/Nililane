@@ -135,8 +135,14 @@ impl Default for Book {
     }
 }
 
+/// Seconds the walking HUD rests between two rebuilds the simulation asks for.
+const HUD_REST: f32 = 0.3;
+
 #[derive(Resource)]
 pub struct Adventure {
+    /// Seconds since the HUD was last rebuilt, and whether a change still waits.
+    hud_rest: f32,
+    hud_stale: bool,
     book: Book,
     practice: Option<Island>,
     pub screen: Screen,
@@ -276,6 +282,8 @@ impl Default for Adventure {
         let book = Book::load(&book_path());
         let selected = book.last.unwrap_or(0);
         Self {
+            hud_rest: 0.0,
+            hud_stale: false,
             book,
             practice: None,
             screen: Screen::Atlas,
@@ -1871,7 +1879,24 @@ pub fn step(
     let dt = dt.min(0.38);
     let was = adventure.screen;
     if window.focused {
+        let fresh = game.dirty;
         process_work(adventure, game, save, dt);
+        // Every unit a citizen brings home changes the HUD, and each change rebuilds
+        // it whole. While Nili walks, changes from the simulation are gathered and
+        // shown a few times a second; anything the player does still shows at once.
+        adventure.hud_rest += dt;
+        if adventure.screen == Screen::Walk && game.panel == Panel::None {
+            if game.dirty && !fresh && adventure.hud_rest < HUD_REST {
+                game.dirty = false;
+                adventure.hud_stale = true;
+            } else if adventure.hud_stale && adventure.hud_rest >= HUD_REST {
+                game.dirty = true;
+            }
+        }
+        if game.dirty {
+            adventure.hud_rest = 0.0;
+            adventure.hud_stale = false;
+        }
     }
     if was != adventure.screen || !window.focused {
         return;

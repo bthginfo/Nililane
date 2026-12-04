@@ -188,27 +188,59 @@ Du führst Nili selbst entlang der Spur.
 
 ## Auf dem Beamer zeigen
 
-Unter **Einstellungen → Beamer-Übertragung** sendet Nililane sein Bild ins
-WLAN. Die Einstellungen zeigen dann eine Adresse wie
-`http://192.168.1.23:8080`. Öffne sie im Browser eines Laptops oder
-Fernsehers, der am Beamer hängt, und klicke für das Vollbild ins Bild.
+**Mit der Beamer-App (Bild und Ton).** Die Tablet-Fassung überträgt genauso
+wie Emberwake: Das Tablet rechnet, die Controller bleiben am Tablet, der
+Beamer zeigt Bild und Ton. Auf dem Beamer läuft dafür die App **Emberwake
+Beamer** (`com.emberwake.beamer`). Sie zeigt das Spiel, das auf dem Tablet
+gerade offen ist, Emberwake oder Nililane.
 
-- Beide Geräte brauchen dasselbe WLAN. Bis zu vier Zuschauer sehen
-  gleichzeitig zu, mit etwa zwölf Bildern pro Sekunde.
-- Der Ton bleibt am Tablet oder Handy.
-- Die Übertragung ist nach jedem Start aus. Solange niemand zusieht, kostet
-  sie keine Leistung.
-- Mit einem Controller blendet das Spiel den Touch-Stick aus.
+1. Tablet und Beamer ins gleiche WLAN bringen, am besten 5 GHz.
+2. Nililane auf dem Tablet öffnen, dann am Beamer **Emberwake Beamer**
+   starten. Die App findet das Tablet von selbst.
+3. Auf dem Tablet die Bildschirmaufnahme erlauben und beim ersten Mal das
+   Mikrofon, damit der Ton mitkommt. Nililane nimmt nur den eigenen Spielton
+   auf.
+4. Beenden: **Zurück** an der Fernbedienung oder **Beenden** in der
+   Benachrichtigung auf dem Tablet.
 
-Für Ton und ein flüssigeres Bild eignen sich weiterhin ein
-USB-C-HDMI-Adapter oder die Bildschirmspiegelung von Android (Smart View,
-Chromecast).
+Beide Spiele nutzen denselben Anschluss im WLAN. Nililane gibt ihn frei,
+sobald es im Hintergrund liegt. Emberwake hält ihn, solange es läuft:
+Schließe Emberwake ganz, bevor du Nililane überträgst. Die Übertragung
+braucht Android 12 oder neuer und gibt es nur in der Tablet-Fassung.
+Technik und Hilfe stehen in Emberwakes `docs/BEAMER-STREAM.md`; das Protokoll
+(`packaging/java/game/nililane/StreamProtocol.java`) muss in beiden Spielen
+gleich bleiben.
+
+**Ohne App im Browser (nur Bild).** Unter **Einstellungen → Bild im Browser
+zeigen** sendet Nililane sein Bild ins WLAN. Die Einstellungen zeigen eine
+Adresse wie `http://192.168.1.23:8080` für den Browser eines Laptops oder
+Fernsehers. Etwa zwölf Bilder pro Sekunde, bis zu vier Zuschauer, kein Ton.
+Nach jedem Start ist das aus.
+
+Mit einem Controller blendet das Spiel den Touch-Stick aus.
 
 ## Noch nicht veröffentlicht
 
 Diese Änderungen stehen im Quellcode und kommen mit dem nächsten Paket.
 
-- **Beamer-Übertragung**, siehe oben.
+- **Beamer.** Übertragung an die App „Emberwake Beamer“ mit Bild und Ton
+  und das Bild im Browser, siehe oben.
+- **Lieblingsangebote im Hafen.** Bei Quests wie „Rosmarinbrot verkaufen“
+  zählt jeder Verkauf der Sorte, die Lieblingsgäste zählen doppelt. Vorher
+  zählten nur diese Gäste, und auf manchen Inseln kam tagelang keiner.
+- **Kürzere Wartequests.** Schiffe, Karawanen, Gewürzstraßen und Glocken
+  verlangen höchstens drei statt fünf, Fracht- und Karawaneneinnahmen
+  höchstens 90 statt 150.
+- **Zwischenfälle.** Verlangt eine Quest schnelle Hilfe, kommt bis dahin
+  jeden zweiten Tag ein Zwischenfall.
+- **Fehlender Laden.** Verlangt eine Quest einen Laden, den es in der Gasse
+  noch nicht gibt, sagt der Hinweis „Baue zuerst: …“.
+- **Bürger tragen mehr.** Jede Stufe des Speichers gibt Bürgern eine Einheit
+  mehr pro Gang, von 6 bis 12.
+- **Ruhigeres HUD im Abenteuer.** Änderungen aus der Siedlung werden
+  gesammelt und höchstens alle 0,3 Sekunden gezeichnet.
+- **Deutsche Tastatur.** Die Taste mit dem Y löst Y aus, Plus und Minus
+  zoomen, auch auf dem Ziffernblock.
 - **Rohstoffe wachsen nach.** Im Abenteuer kommt alle 40 Sekunden je ein
   abgeernteter Baum, Stein oder Acker pro Sorte zurück, und die Fischgründe
   füllen sich langsam. Vorher konnten Werkstätten einen Rohstoff aufbrauchen,

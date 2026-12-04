@@ -2,8 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="game.nililane" android:versionCode="25" android:versionName="3.8.1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
-    <!-- Only for the projector stream the player switches on in the settings. -->
+    <!-- For the picture in the browser the player switches on in the settings and for the beamer stream. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Beamer stream to the "Emberwake Beamer" app, tablet edition only; the phone build drops these lines. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" /><!-- beamer-stream -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><!-- beamer-stream -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" /><!-- beamer-stream -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" /><!-- beamer-stream -->
     <uses-feature android:name="android.hardware.vulkan.version"
         android:version="0x00401000" android:required="true" />
     <application android:label="Nililane" android:icon="@drawable/nililane"
@@ -19,5 +24,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service android:name=".StreamService" android:exported="false" android:foregroundServiceType="mediaProjection" /><!-- beamer-stream -->
     </application>
 </manifest>

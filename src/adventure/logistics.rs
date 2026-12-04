@@ -289,17 +289,27 @@ impl Island {
         }
     }
 
-    /// Nili carries more once the island has a storehouse with carrying frames.
-    pub fn capacity(&self) -> u16 {
-        let best = self
-            .lots
+    /// The tier of the island's best storehouse, 0 without one.
+    fn storehouse_tier(&self) -> u16 {
+        self.lots
             .iter()
             .flatten()
             .filter(|property| property.kind == Build::Harbor(Kind::Storehouse))
             .map(|property| u16::from(property.tier))
             .max()
-            .unwrap_or(0);
-        (NILI_CAPACITY + 2 * best).min(MAX_CAPACITY)
+            .unwrap_or(0)
+    }
+
+    /// Nili carries more once the island has a storehouse with carrying frames.
+    pub fn capacity(&self) -> u16 {
+        (NILI_CAPACITY + 2 * self.storehouse_tier()).min(MAX_CAPACITY)
+    }
+
+    /// Citizens get carrying frames from the storehouse too, one unit more per tier.
+    /// On the wide late islands their long walks would otherwise bring so little
+    /// that all the hauling stayed with Nili.
+    pub fn citizen_capacity(&self) -> u16 {
+        CITIZEN_CAPACITY + self.storehouse_tier().min(6)
     }
 
     pub(super) fn drop_load(&mut self, pile: DroppedLoad) {
@@ -432,7 +442,8 @@ impl Island {
                 haul.face(node.at);
                 haul.work += dt;
                 if haul.work >= node.kind.work_seconds() {
-                    haul.cargo = self.extract(map, site, CITIZEN_CAPACITY);
+                    let load = self.citizen_capacity();
+                    haul.cargo = self.extract(map, site, load);
                     haul.reset_site(None);
                     reserved[index] = None;
                     updated |= haul.cargo.is_some();
