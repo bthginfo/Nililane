@@ -1,5 +1,22 @@
 # Spielreview und Abnahme
 
+## Wettlauf, Nili und Licht (nach 3.8.1, noch ohne Paket)
+
+- Neu ist der Wettlauf (`Command::Race`): Eine geschaffte Insel startet als
+  ungespeicherte Kopie von vorn, die Stoppuhr läuft nur bei laufender
+  Simulation, die Bestzeit steht im Abenteuer-Spielstand (`best`). Geprüft
+  per Test und per Sichtprobe: Knopf auf der Inselkarte, Start, Uhr im HUD.
+  Nicht bis zum Ziel durchgespielt; die Auswertung am Ende ist nur gebaut
+  und übersetzt, die Ansicht fürs Telefon ebenso.
+- Nilis Modell `assets/models/hippo.glb` wurde im Dateikopf angepasst
+  (Augen, Lichtpunkte, Bäckchen, Farben), die Geometrie ist unverändert.
+  Gewänder haben Saum und Kragen. Sichtprobe in der Garderobe mit Meerblau,
+  Strohhut und Halstuch; die übrigen Gewänder wurden nicht einzeln geprüft.
+- Hafenlicht: Morgen- und Abendfarben der Sonne, farbiges Himmelslicht,
+  Sättigung 1,17. Sichtprobe nur am Tag auf Naxos, nicht bei Abend, Nacht
+  und Wetter.
+- 143 Rust-Tests bestanden, Formatprüfung und Clippy sauber.
+
 ## Review und Beamer-Übertragung (nach 3.8.1, noch ohne Paket)
 
 - Geprüft wurde der Code beider Kampagnen, der Oberfläche und der Eingabe,

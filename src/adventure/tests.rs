@@ -2849,3 +2849,33 @@ fn spent_nodes_grow_back_so_an_island_cannot_run_dry() {
         assert!(!deposit.rich() || island.remaining(&terrain, site) == 0);
     }
 }
+
+#[test]
+fn a_race_starts_from_nothing_keeps_the_settlement_and_remembers_the_best_time() {
+    let mut a = Adventure {
+        book: Book::default(),
+        ..Adventure::default()
+    };
+    let mut settled = Island::new(Level::at(3));
+    settled.completed = true;
+    a.book.islands[3] = Some(settled);
+    a.book.last = Some(3);
+    a.open_race(3);
+    assert!(a.practice() && a.race() == Some(0.0));
+    assert!(!a.active().unwrap().completed);
+    a.race = Some(310.0);
+    assert!(a.record_race());
+    assert_eq!(a.race_result(), Some((310.0, true)));
+    a.open_race(3);
+    a.race = Some(420.0);
+    assert!(!a.record_race());
+    assert_eq!(a.best(3), Some(310.0));
+    assert!(a.completed(3));
+    let saved = serde_json::to_string(&a.book).unwrap();
+    let book: Book = serde_json::from_str(&saved).unwrap();
+    assert_eq!(book.best.get(&3), Some(&310.0));
+    assert_eq!(stopwatch(310.0), "5:10");
+    // Books from before the race mode load without best times.
+    let old: Book = serde_json::from_str(r#"{"version":1,"last":null,"islands":[]}"#).unwrap();
+    assert!(old.best.is_empty());
+}

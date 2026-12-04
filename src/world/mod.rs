@@ -177,7 +177,7 @@ pub fn setup(
             // ACES flattens saturated low-poly colours a little; win them back.
             bevy::render::view::ColorGrading {
                 global: bevy::render::view::ColorGradingGlobal {
-                    post_saturation: 1.12,
+                    post_saturation: 1.17,
                     ..default()
                 },
                 ..default()
@@ -879,15 +879,27 @@ pub fn animate(
             sun.color = Color::srgb(0.57 + first_light * 0.33, 0.71 + first_light * 0.16, 1.0);
             sun.illuminance = (2_850.0 + first_light * 2_350.0) * (0.62 + bright * 0.38);
         } else {
-            sun.color = Color::srgb(1.0, 0.94 - sunset * 0.19, 0.83 - sunset * 0.25);
-            sun.illuminance = (12_400.0 - sunset * 4_500.0) * bright;
+            // The morning starts a little rosy, the evening ends in deep gold.
+            let dawn = ((0.27 - clock) * 7.0).clamp(0.0, 1.0);
+            sun.color = Color::srgb(
+                1.0,
+                0.94 - sunset * 0.25 - dawn * 0.06,
+                0.83 - sunset * 0.39 - dawn * 0.05,
+            );
+            sun.illuminance = (13_400.0 - sunset * 4_700.0 - dawn * 1_200.0) * bright;
         }
     }
     let exposure = 0.49 + bright * 0.51;
     ambient.color = if night {
         Color::srgb(0.68, 0.78, 1.0)
     } else {
-        Color::srgb_u8(231, 230, 252)
+        // Sky light turns from cool blue to a soft peach as the sun goes down, so the
+        // shadows stay coloured instead of grey.
+        Color::srgb(
+            0.86 + sunset * 0.14,
+            0.88 - sunset * 0.08,
+            1.0 - sunset * 0.22,
+        )
     };
     let backdrop = if night {
         Color::srgb_u8(44, 63, 92)
@@ -900,7 +912,7 @@ pub fn animate(
     ambient.brightness = if night {
         405.0 * exposure
     } else {
-        (510.0 - sunset * 146.0) * exposure
+        (455.0 - sunset * 120.0) * exposure
     };
     let cursor = if town.planning() || game.job.is_some() {
         Some(game.selected)

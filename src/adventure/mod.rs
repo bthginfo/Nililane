@@ -59,6 +59,8 @@ pub enum Command {
     Start,
     Atlas,
     Tutorial,
+    /// Plays a finished island again from nothing, against the clock.
+    Race,
     Close,
     Pause,
     Summary,
@@ -123,6 +125,9 @@ struct Book {
     version: u8,
     last: Option<usize>,
     islands: Vec<Option<Island>>,
+    /// Fastest race per island in seconds.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    best: std::collections::BTreeMap<usize, f32>,
 }
 
 impl Default for Book {
@@ -131,8 +136,15 @@ impl Default for Book {
             version: 1,
             last: None,
             islands: vec![None; LEVELS],
+            best: Default::default(),
         }
     }
+}
+
+/// A race time as minutes and seconds.
+pub fn stopwatch(seconds: f32) -> String {
+    let whole = seconds as u32;
+    format!("{}:{:02}", whole / 60, whole % 60)
 }
 
 /// Seconds the walking HUD rests between two rebuilds the simulation asks for.
@@ -145,6 +157,10 @@ pub struct Adventure {
     hud_stale: bool,
     book: Book,
     practice: Option<Island>,
+    /// Seconds on the stopwatch while a finished island is raced again.
+    race: Option<f32>,
+    /// The finished race: its time and whether it beat the best one.
+    race_result: Option<(f32, bool)>,
     pub screen: Screen,
     pub selected: usize,
     pub terrain: Option<Terrain>,
@@ -286,6 +302,8 @@ impl Default for Adventure {
             hud_stale: false,
             book,
             practice: None,
+            race: None,
+            race_result: None,
             screen: Screen::Atlas,
             selected,
             terrain: None,
@@ -357,10 +375,56 @@ impl Adventure {
         self.practice.is_some()
     }
 
+    /// The running stopwatch of a race in seconds.
+    pub fn race(&self) -> Option<f32> {
+        self.race
+    }
+
+    /// The finished race's time and whether it is a new best.
+    pub fn race_result(&self) -> Option<(f32, bool)> {
+        self.race_result
+    }
+
+    /// The fastest race on the island so far.
+    pub fn best(&self, index: usize) -> Option<f32> {
+        self.book.best.get(&index).copied()
+    }
+
+    /// Starts the finished island again from nothing, against the clock. The settlement
+    /// in the book stays as it is.
+    fn open_race(&mut self, index: usize) {
+        self.open(index, true);
+        self.race = Some(0.0);
+        self.walkthrough = false;
+    }
+
+    /// Stops the clock and keeps the time when it beats the best one.
+    fn finish_race(&mut self, game: &mut Game) {
+        if self.record_race() {
+            self.write_book(game);
+        }
+    }
+
+    /// Notes the finished race and says whether it is a new best time.
+    fn record_race(&mut self) -> bool {
+        let Some(time) = self.race else {
+            return false;
+        };
+        let index = self.selected;
+        let record = self.best(index).is_none_or(|best| time < best);
+        self.race_result = Some((time, record));
+        if record {
+            self.book.best.insert(index, time);
+        }
+        record
+    }
+
     pub fn open(&mut self, index: usize, practice: bool) {
         let level = Level::at(index);
         let terrain = Terrain::new(level);
         self.practice = practice.then(|| Island::new(level));
+        self.race = None;
+        self.race_result = None;
         if !practice {
             self.book.last = Some(index);
             self.book.islands[index].get_or_insert_with(|| Island::new(level));
@@ -391,6 +455,10 @@ impl Adventure {
         if self.practice() {
             return;
         }
+        self.write_book(game);
+    }
+
+    fn write_book(&mut self, game: &mut Game) {
         let result = (|| -> io::Result<()> {
             let path = book_path();
             if let Some(dir) = path.parent() {
@@ -862,6 +930,7 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
         Command::Atlas => {
             adventure.save(game);
             adventure.practice = None;
+            adventure.race = None;
             adventure.terrain = None;
             adventure.selected = adventure.book.last.unwrap_or(adventure.selected);
             close(game, adventure, Screen::Atlas);
@@ -869,6 +938,7 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
         Command::Home => {
             adventure.save(game);
             adventure.practice = None;
+            adventure.race = None;
             adventure.terrain = None;
             close(game, adventure, Screen::Atlas);
             game.transition(View::Title, Panel::None);
@@ -891,6 +961,16 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                 .unwrap_or((region as usize + 1) * CORE_HARBORS - 1);
             game.focus = Some(Action::Adventure(Command::Choose(adventure.selected)));
             game.dirty = true;
+        }
+        Command::Race => {
+            let index = adventure.selected;
+            if adventure.completed(index) {
+                // Leaving a running settlement for the race keeps it saved.
+                adventure.save(game);
+                adventure.open_race(index);
+                close(game, adventure, Screen::Walk);
+                game.adventure_notice("Wettlauf: Die Uhr läuft. Erfülle alle Aufträge!", true);
+            }
         }
         Command::Start | Command::Tutorial | Command::Next => {
             let practice = command == Command::Tutorial;
@@ -1683,6 +1763,7 @@ fn check_victory(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign
                 save.reward_adventure(level.index);
                 game.save(save);
             }
+            adventure.finish_race(game);
             // Let the moment land before the summary opens.
             adventure.finale = Some(FINALE_SECONDS);
             game.adventure_complete();
@@ -2097,6 +2178,14 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
     ) || game.panel != Panel::None
     {
         return;
+    }
+    if adventure.race_result.is_none()
+        && let Some(clock) = adventure.race.as_mut()
+    {
+        // The stopwatch on the HUD moves once a second.
+        let before = *clock as u32;
+        *clock += dt;
+        game.dirty |= *clock as u32 != before;
     }
     let building = adventure.building.filter(|&lot| {
         adventure.screen == Screen::Walk && adventure.close_enough(Target::Plot(lot))

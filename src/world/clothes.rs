@@ -707,27 +707,33 @@ fn kosode(b: &mut Batch, cloth: Tint, trim: Tint, formal: bool) {
 }
 
 fn garment(m: &mut Batch, color: Tint, edge: Tint, mantle: bool) {
+    // A flared hem at the bottom and a collar band at the neck frame the cloth.
     let rings = [
-        (0.44, 0.364, 0.352),
+        (0.405, 0.405, 0.388),
+        (0.455, 0.392, 0.374),
         (0.50, 0.407, 0.379),
         (0.72, 0.454, 0.389),
         (0.84, 0.456, 0.385),
         (0.935, 0.387, 0.329),
+        (0.972, 0.372, 0.316),
     ];
     let point = |ring: usize, i: usize| {
         let (y, rx, rz) = rings[ring];
         let a = i as f32 / 18.0 * TAU;
-        let fold = 0.013 * (a * 9.0).cos();
+        // The hem swings in deeper folds than the cloth at the shoulders.
+        let fold = [0.024, 0.016, 0.013, 0.013, 0.013, 0.008, 0.0][ring] * (a * 9.0).cos();
         let diagonal = a.cos() * if mantle { 0.064 } else { 0.021 };
         v(
             a.cos() * (rx + fold),
-            y + diagonal * (0.4 + ring as f32 * 0.19),
+            y + diagonal * (0.4 + ring.saturating_sub(1) as f32 * 0.19),
             a.sin() * (rz + fold) - 0.024,
         )
     };
     for ring in 0..rings.len() - 1 {
         for i in 0..18 {
-            let trim = ring == 0 || mantle && matches!(i, 3 | 4 | 13 | 14) && ring >= 2;
+            let trim = ring == 0
+                || ring == rings.len() - 2
+                || mantle && matches!(i, 3 | 4 | 13 | 14) && ring >= 3;
             m.face(
                 &[
                     point(ring, i),

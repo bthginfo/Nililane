@@ -7,7 +7,7 @@ use super::{
 
 pub fn hippo_limb(side: f32, leg: bool) -> (Vec3, Mesh) {
     let mut b = Batch::default();
-    let hide = [141, 130, 141];
+    let hide = [171, 152, 194];
     let pivot = if leg {
         v(side * 0.204, 0.44, 0.0)
     } else {

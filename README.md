@@ -223,6 +223,15 @@ Mit einem Controller blendet das Spiel den Touch-Stick aus.
 
 Diese Änderungen stehen im Quellcode und kommen mit dem nächsten Paket.
 
+- **Wettlauf.** Dritter Spielmodus auf der Inselkarte: Eine geschaffte
+  Insel beginnt von vorn und läuft gegen die Uhr. Die Siedlung bleibt
+  erhalten, die Bestzeit je Insel wird gespeichert. Sterne gibt es dafür
+  nicht.
+- **Nili und ihre Kleidung.** Größere Augen mit Lichtpunkten, kräftigere
+  Farben, rosige Bäckchen und Ohren; Arme und Beine haben die Farbe des
+  Körpers. Gewänder bekommen einen schwingenden Saum und einen Kragen.
+- **Licht im Hafen.** Rosiger Morgen, tiefgoldener Abend, farbige statt
+  graue Schatten, etwas sattere Farben.
 - **Beamer.** Übertragung an die App „Emberwake Beamer“ mit Bild und Ton
   und das Bild im Browser, siehe oben.
 - **Lieblingsangebote im Hafen.** Bei Quests wie „Rosmarinbrot verkaufen“

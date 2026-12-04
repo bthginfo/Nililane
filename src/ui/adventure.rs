@@ -456,6 +456,24 @@ fn atlas(root: &mut ChildSpawnerCommands, hud: &Hud, a: &Adventure) {
                     Style::Primary,
                     !a.unlocked(a.selected),
                 );
+                if a.completed(a.selected) {
+                    let race = match a.best(a.selected) {
+                        Some(best) => {
+                            format!("Wettlauf · Bestzeit {}", crate::adventure::stopwatch(best))
+                        }
+                        None => "Wettlauf gegen die Uhr".to_owned(),
+                    };
+                    action(
+                        r,
+                        hud,
+                        Command::Race,
+                        &race,
+                        "star",
+                        "",
+                        Style::Quiet,
+                        false,
+                    );
+                }
                 action(
                     r,
                     hud,
@@ -498,6 +516,19 @@ fn atlas(root: &mut ChildSpawnerCommands, hud: &Hud, a: &Adventure) {
 /// Width of the goals card in the top right corner of the island HUD.
 const TASKS_WIDTH: f32 = 384.0;
 
+/// The stopwatch of a race, with the time to beat.
+fn race_clock(p: &mut ChildSpawnerCommands, hud: &Hud, a: &Adventure) {
+    let Some(time) = a.race() else {
+        return;
+    };
+    let time = crate::adventure::stopwatch(time);
+    let line = match a.best(a.selected) {
+        Some(best) => format!("{time} · Bestzeit {}", crate::adventure::stopwatch(best)),
+        None => time,
+    };
+    panels::metric(p, hud, "star", line);
+}
+
 fn walk(
     root: &mut ChildSpawnerCommands,
     hud: &Hud,
@@ -508,6 +539,11 @@ fn walk(
 ) {
     if hud.phone {
         phone::expedition(root, hud, game, a, island, level, |lane| {
+            if a.race().is_some() {
+                let mut chip = frame_node(Val::Auto, 3.0, 8.0);
+                chip.align_self = AlignSelf::FlexStart;
+                card(lane, chip, INK).with_children(|c| race_clock(c, hud, a));
+            }
             if let Some(mut node) = guidance(hud, a) {
                 node.max_width = Val::Percent(100.0);
                 guidance_card(lane, hud, a, island, node);
@@ -537,6 +573,7 @@ fn walk(
                     };
                     icon(r, hud, light, 24.0);
                     panels::metric(r, hud, "adventure_labor", free_staff(island));
+                    race_clock(r, hud, a);
                 });
                 stock_row(p, hud, island, level);
             });
@@ -3424,7 +3461,9 @@ fn finish(
         hud,
         775.0,
         level.name,
-        if a.practice() {
+        if a.race().is_some() {
+            "Wettlauf geschafft"
+        } else if a.practice() {
             "Einführung geschafft"
         } else {
             "Deine Siedlung steht!"
@@ -3436,6 +3475,17 @@ fn finish(
                 label(r, hud, "Siedlungsbilanz", 23.0, Face::Bold, SAND);
                 if !a.practice() {
                     panels::metric(r, hud, "star", "2 Sterne verdient");
+                }
+                if let Some((time, record)) = a.race_result() {
+                    let time = crate::adventure::stopwatch(time);
+                    let line = match (record, a.best(level.index)) {
+                        (true, _) => format!("{time} · Neue Bestzeit!"),
+                        (false, Some(best)) => {
+                            format!("{time} · Bestzeit {}", crate::adventure::stopwatch(best))
+                        }
+                        (false, None) => time,
+                    };
+                    panels::metric(r, hud, "star", line);
                 }
             });
             let buildings = island.lots.iter().flatten().count();
@@ -3514,7 +3564,9 @@ fn finish(
                     r,
                     hud,
                     Command::Close,
-                    if a.practice() {
+                    if a.race().is_some() {
+                        "Weiter bauen"
+                    } else if a.practice() {
                         "Weiter üben"
                     } else {
                         "Bei Siedlung bleiben"
