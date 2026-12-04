@@ -130,7 +130,8 @@ impl Info {
         match self {
             Info::Harbor => [
                 format!("{currency} sind dein Geld. Damit baust du Läden und machst sie größer."),
-                "Ansehen bekommst du für zufriedene Gäste und für Hilfe am Kai.".into(),
+                "Ansehen gibt es für zufriedene Gäste und Hilfe am Kai. Abends bringt es Münzen."
+                    .into(),
                 "Die Aufträge darunter zeigen, was dir noch zu den Sternen fehlt.".into(),
             ],
             Info::Shop => [

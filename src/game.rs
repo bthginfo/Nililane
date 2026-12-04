@@ -84,6 +84,8 @@ pub enum Action {
     /// The − and + beside a volume control.
     VolumeStep(Channel, bool),
     LargeUi,
+    /// Starts the current harbor again from its first morning; asks once before.
+    RestartHarbor,
     /// Switches the projector stream on or off.
     Beamer,
     QuickMenu,
@@ -278,6 +280,8 @@ pub struct Game {
     pub phone: bool,
     /// Whether the projector stream is wanted, see [`crate::beamer`].
     pub beamer: bool,
+    /// The pause menu has asked whether the harbor should really start again.
+    pub restart_asked: bool,
     pub quick_menu: bool,
     pub phone_walked: bool,
     pub scroll_y: f32,
@@ -432,6 +436,7 @@ impl Default for Game {
             phone: !cfg!(target_os = "android")
                 && std::env::var_os("NILILANE_PHONE_PREVIEW").is_some(),
             beamer: false,
+            restart_asked: false,
             quick_menu: false,
             phone_walked: false,
             scroll_y: 0.0,
@@ -525,6 +530,7 @@ impl Game {
             self.return_to_guests = false;
         }
         self.panel = panel;
+        self.restart_asked = false;
         self.quick_menu = false;
         self.scroll_y = 0.0;
         self.lesson = None;
@@ -1600,6 +1606,24 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
         }
         Action::Chart => open_chart(game, save),
         Action::Title => game.transition(View::Title, Panel::None),
+        Action::RestartHarbor => {
+            let Some(chapter) = save
+                .town
+                .as_ref()
+                .filter(|_| !save.in_tutorial() && game.panel == Panel::Pause)
+                .map(|town| town.chapter)
+            else {
+                return;
+            };
+            if game.restart_asked {
+                // A fresh town replaces the running one; stars already won stay.
+                start(chapter, false, game, save);
+            } else {
+                game.restart_asked = true;
+                game.focus = Some(action);
+                game.dirty = true;
+            }
+        }
         Action::Tutorial => {
             if game.view == View::Chart && game.panel == Panel::None {
                 start(0, true, game, save);

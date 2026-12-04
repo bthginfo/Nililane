@@ -29,7 +29,7 @@ pub fn street_panel(
         Panel::Forecast => forecast(p, hud, game, town, chapter),
         Panel::Nili if hud.phone => phone::tours(p, hud, game, town, chapter),
         Panel::Nili => nili(p, hud, town, chapter),
-        Panel::Pause => pause(p, hud, tutorial),
+        Panel::Pause => pause(p, hud, tutorial, game.restart_asked),
         Panel::Demolish => demolish(p, hud, game, town),
         Panel::Report => {
             if let Phase::Report(report) = &town.phase {
@@ -3283,7 +3283,12 @@ fn evening(
             if tally.caravan_income > 0 {
                 sources.push(format!("{} von Karawanen", tally.caravan_income));
             }
-            let harbor_money = report.grant.saturating_sub(report.contract_bonus);
+            let harbor_money = report
+                .grant
+                .saturating_sub(report.contract_bonus + report.renown_bonus);
+            if report.renown_bonus > 0 {
+                sources.push(format!("{} für dein Ansehen", report.renown_bonus));
+            }
             if harbor_money > 0 {
                 sources.push(format!("{harbor_money} Hafengeld"));
             }
@@ -3530,7 +3535,7 @@ fn evening(
     );
 }
 
-fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool) {
+fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool, restart_asked: bool) {
     let heading = if tutorial { "TUTORIAL" } else { "" };
     modal(p, hud, 535.0, heading, "Ruhe am Hafen", "nili", |page| {
         button(
@@ -3573,6 +3578,22 @@ fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool) {
             Style::Quiet,
             false,
         );
+        if !tutorial {
+            button(
+                page,
+                hud,
+                Action::RestartHarbor,
+                if restart_asked {
+                    "Wirklich neu beginnen? Der Hafen startet bei Tag 1"
+                } else {
+                    "Hafen neu beginnen"
+                },
+                "",
+                "",
+                Style::Quiet,
+                false,
+            );
+        }
         button(
             page,
             hud,

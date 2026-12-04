@@ -614,10 +614,19 @@ pub(super) fn load_goods<'de, D: serde::Deserializer<'de>>(
 
 impl Island {
     pub fn new(level: Level) -> Self {
+        // From the third island of a region the town hall is handed over with a
+        // first stock of wood and stone: the opening steps are known by then, and
+        // the first house can go up at once instead of after the same errands.
+        let mut stores = [0; Good::ALL.len()];
+        if level.stage >= 2 {
+            let stage = level.stage as u16;
+            stores[Good::Wood as usize] = (6 + 2 * stage).min(24);
+            stores[Good::Stone as usize] = (4 + stage).min(14);
+        }
         Self {
             index: level.index,
             lots: vec![None; level.plots()],
-            stores: [0; Good::ALL.len()],
+            stores,
             overflow: [0; Good::ALL.len()],
             dropped: Vec::new(),
             encounters: Encounters::default(),

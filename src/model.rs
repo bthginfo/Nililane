@@ -1491,7 +1491,15 @@ pub struct Report {
     /// Day records broken today, one bit per [`DayRecord`].
     #[serde(default)]
     pub records: u8,
+    /// Coins today's reputation earned, part of `grant`.
+    #[serde(default)]
+    pub renown_bonus: u32,
 }
+
+/// So many points of reputation earned in a day pay one coin in the evening.
+/// Helping at the quay, petting the dog or a streak of happy guests thereby
+/// pays for the next building, in every harbor and not only where a quest counts it.
+pub const RENOWN_PER_COIN: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DayRecord {
@@ -3291,7 +3299,8 @@ impl Town {
                 0
             }
         });
-        let grant = 6 + u32::from(tally.served_total() == 0) * 3 + contract_bonus;
+        let renown_bonus = tally.reputation / RENOWN_PER_COIN;
+        let grant = 6 + u32::from(tally.served_total() == 0) * 3 + contract_bonus + renown_bonus;
         self.coins += tally.income + grant;
         self.phase = Phase::Report(Box::new(Report {
             tally,
@@ -3299,6 +3308,7 @@ impl Town {
             stars: 0,
             contract_bonus,
             records,
+            renown_bonus,
         }));
         if chapter
             .objectives(self.chapter)

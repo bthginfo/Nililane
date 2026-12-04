@@ -239,6 +239,14 @@ Diese Änderungen stehen im Quellcode und kommen mit dem nächsten Paket.
   mehr pro Gang, von 6 bis 12.
 - **Ruhigeres HUD im Abenteuer.** Änderungen aus der Siedlung werden
   gesammelt und höchstens alle 0,3 Sekunden gezeichnet.
+- **Ansehen zahlt sich aus.** Je drei Ansehen eines Tages gibt es abends
+  eine Münze, in jedem Hafen. Die Abendabrechnung weist sie aus.
+- **Hafen neu beginnen.** Im Pausenmenü, mit Rückfrage. Gewonnene Sterne
+  bleiben.
+- **Startvorrat.** Ab der dritten Insel eines Gebiets liegt im Rathaus
+  schon Holz und Stein für die ersten Bauten.
+- **Licht im Abenteuer.** Kräftigere Sonne, weniger Grundhelligkeit: Bäume,
+  Häuser und Gelände zeichnen sich deutlicher ab.
 - **Deutsche Tastatur.** Die Taste mit dem Y löst Y aus, Plus und Minus
   zoomen, auch auf dem Ziffernblock.
 - **Rohstoffe wachsen nach.** Im Abenteuer kommt alle 40 Sekunden je ein

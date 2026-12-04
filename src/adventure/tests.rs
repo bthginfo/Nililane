@@ -25,7 +25,7 @@ fn pre_masterwork_saves_keep_their_stock_and_in_progress_sites() {
         snapshot.as_object_mut().unwrap().remove(field);
     }
     let restored: Island = serde_json::from_value(snapshot).unwrap();
-    assert_eq!(restored.amount(Good::Wood), 11);
+    assert_eq!(restored.amount(Good::Wood), island.amount(Good::Wood));
     assert_eq!(restored.amount(Good::Masterwork), 0);
     assert_eq!(
         restored.site(0).unwrap().needed,

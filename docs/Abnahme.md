@@ -34,6 +34,10 @@
   für Eil-Quests, Hinweis auf fehlende Läden, Tragekraft der Bürger,
   gesammelte HUD-Aktualisierung im Abenteuer, deutsche Tastatur. Der Testbot
   schafft weiterhin alle 120 Häfen mit drei Sternen und alle 60 Inseln.
+- Dritte Runde: Münzen für Ansehen am Abend, „Hafen neu beginnen“ im
+  Pausenmenü, Startvorrat ab der dritten Insel eines Gebiets, kräftigeres
+  Licht im Abenteuer (Sichtprobe vorher und nachher auf Kleions Ufer). Der
+  Neustart-Knopf ist nur übersetzt, nicht durchgespielt.
 - Nicht geprüft: echtes Gerät, Android-Paket, beide Übertragungen über ein
   echtes WLAN und mit dem Beamer. Der Stream-Host lief hier nie; nur sein
   Bau ist geprüft. Es gibt noch kein Paket mit diesen Änderungen.
@@ -42,7 +46,7 @@
     (etwa Skopelos, Tinos). Quests, die auf Wetter, Feste oder Zwischenfälle
     warten, belegen einen der zwei offenen Plätze. Die Reihenfolge der
     Quests ist unverändert, damit laufende Häfen ihre Kette behalten.
-    Ansehen wirkt nur in vier Häfen. Ein angefangener Hafen lässt sich nicht neu beginnen.
+
   - Abenteuer: Bürger tragen 6 Einheiten, Nili bis 20; auf späten Inseln
     bleibt das Schleppen an Nili hängen. Sammler werden bei vollem Lager
     entlassen. Jede Insel beginnt mit derselben Kette aus Sägewerk, Brunnen,
