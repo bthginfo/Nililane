@@ -148,6 +148,7 @@ pub fn run() {
                     world::sync,
                     world::animate,
                     world::dress_nili,
+                    (world::mark_face, world::animate_face).chain(),
                     world::animate_people,
                     world::animate_work,
                     world::animate_bells,

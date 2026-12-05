@@ -98,6 +98,8 @@ pub(crate) struct Errand {
     offset: f32,
     /// Indoor workers vanish inside between their trips; outdoor ones stay in sight.
     inside: bool,
+    /// Without anything to work on outside, the worker only takes a breath of air.
+    resting: bool,
 }
 
 /// The space outside a building where its people work.
@@ -109,14 +111,12 @@ struct Area {
     scale: f32,
 }
 
-/// Where the worker looks while working: away from the door, towards the work.
-fn yard_target(spot: Vec3, door: Vec3) -> Vec3 {
-    spot - door
-}
-
 fn yard_face(direction: &Vec3) -> f32 {
     direction.x.atan2(direction.z)
 }
+
+/// How close a worker stands to the pile they work on.
+const PILE_REACH: f32 = 0.46;
 
 /// The rhythm of an errand: inside, out of the door, at work in the yard, back in.
 const ERRAND_PERIOD: f32 = 15.0;
@@ -165,7 +165,7 @@ fn harbor_spot(lot: usize, columns: usize) -> Transform {
     };
     Transform::from_xyz(center.x + 0.49, 0.092, front)
         .with_rotation(Quat::from_rotation_y(yaw))
-        .with_scale(Vec3::splat(0.78))
+        .with_scale(Vec3::splat(0.86))
 }
 
 pub(super) fn adventure_spot(
@@ -282,7 +282,7 @@ pub(crate) fn sync(
                 door: Vec3::new(0.0, 0.0, 1.0),
                 spot: Vec3::new(0.42, 0.0, 1.2),
                 pile: None,
-                scale: 0.78,
+                scale: 0.86,
             }),
             (_, Some(spot)) => {
                 let local = spot.translation - base;
@@ -456,14 +456,26 @@ pub(crate) fn sync(
                 }
                 // Somebody always does something: indoors they step out now and then,
                 // at an outdoor bench they go back and forth between bench and door.
+                // Everyone faces what they work on: the bench, the pile in the yard, or,
+                // with nothing outside, the street for a breath of air.
                 let walk = match (&outdoor_bench, area) {
-                    (Some((local, _, _, worker)), Some(area)) => {
-                        Some((area.door, *worker, false, local.scale.x))
+                    (Some((local, _, _, worker)), Some(area)) => Some((
+                        area.door,
+                        *worker,
+                        false,
+                        local.scale.x,
+                        Some(local.translation),
+                    )),
+                    (_, Some(area)) => {
+                        let spot = area.pile.map_or(area.spot, |pile| {
+                            pile + (area.spot - pile).normalize_or_zero() * PILE_REACH * area.scale
+                        });
+                        Some((area.door, spot, true, area.scale, area.pile))
                     }
-                    (_, Some(area)) => Some((area.door, area.spot, true, area.scale)),
                     _ => None,
                 };
-                if let Some((door, spot, inside, scale)) = walk {
+                if let Some((door, spot, inside, scale, work)) = walk {
+                    let facing = work.map_or(spot - door, |work| work - spot);
                     let gesture = errand_gesture(profile.craft, lot, inside);
                     let mut person = root.spawn((
                         Errand {
@@ -472,9 +484,10 @@ pub(crate) fn sync(
                             gesture,
                             door,
                             spot,
-                            face: yard_face(&yard_target(spot, door)),
+                            face: yard_face(&Vec3::new(facing.x, 0.0, facing.z)),
                             offset: lot as f32 * 3.7,
                             inside,
+                            resting: work.is_none(),
                         },
                         MeshMaterial3d(art.matte.clone()),
                         Transform::from_translation(door).with_scale(Vec3::splat(scale)),
@@ -774,7 +787,11 @@ pub(crate) fn animate(
             } else {
                 transform.translation = errand.spot;
                 transform.rotation = Quat::from_rotation_y(errand.face);
-                people::station_pose(&cast, errand.variant, region, errand.gesture, t)
+                if errand.resting {
+                    people::worker_pose(&cast, errand.variant, region, 0.0, 0.0, t, false)
+                } else {
+                    people::station_pose(&cast, errand.variant, region, errand.gesture, t)
+                }
             }
         } else {
             // At an outdoor bench: work there, fetch something from the door, come back.
@@ -788,7 +805,7 @@ pub(crate) fn animate(
             let t = (game.clock + errand.offset).rem_euclid(BENCH + FETCH + WALK * 2.0);
             if t < BENCH {
                 transform.translation = errand.spot;
-                transform.rotation = Quat::from_rotation_y(heading(path) + PI);
+                transform.rotation = Quat::from_rotation_y(errand.face);
                 people::station_pose(&cast, errand.variant, region, errand.gesture, t)
             } else if t < BENCH + WALK {
                 walking(1.0 - (t - BENCH) / WALK, -path, t, &mut transform)

@@ -1074,7 +1074,14 @@ struct Walk {
     motion: Motion,
     reacting_for: Option<f32>,
     effort: f32,
+    /// Shrinks to nothing while the guest is through the shop door.
+    size: f32,
 }
+
+/// Seconds a guest takes to step through a shop door, in or out.
+const DOOR_STEP: f32 = 0.42;
+/// How far behind the doorstep a guest disappears into the shop.
+const DOOR_DEPTH: f32 = 0.62;
 
 fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Option<Walk> {
     let age = seconds - visit.at;
@@ -1098,6 +1105,7 @@ fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Opti
                 ),
                 reacting_for: None,
                 effort: 0.0,
+                size: 1.0,
             });
         }
         origin = motion::stop(crate::errands::Stop::Pier, layout);
@@ -1110,6 +1118,7 @@ fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Opti
             motion: approach.sample(age + pre, pre, index as f32 * 0.127),
             reacting_for: None,
             effort: ((age + pre) * 5.0).clamp(0.0, 1.0),
+            size: 1.0,
         });
     }
 
@@ -1117,8 +1126,16 @@ fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Opti
         Some(Miss::Price | Miss::Empty) => visit.declined_at,
         _ => None,
     };
-    let goal = if let Some(lot) = visit.shop.or(companion).or(declined_at) {
+    let goal = if let Some(lot) = visit.shop.or(companion) {
         motion::entrance(usize::from(lot), layout)
+    } else if let Some(lot) = declined_at {
+        // Whoever turns away stops a step before the door, each at another spot.
+        let door = motion::entrance(usize::from(lot), layout);
+        door + v(
+            ((index % 3) as f32 - 1.0) * 0.34,
+            0.0,
+            -door.z.signum() * (0.22 + (index % 2) as f32 * 0.16),
+        )
     } else {
         let x = origin.x - origin.x.signum() * (1.0 + (index % 4) as f32 * 0.37);
         v(x, 0.072, lane + if lane >= 0.0 { 0.17 } else { -0.13 })
@@ -1143,6 +1160,7 @@ fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Opti
             motion: step,
             reacting_for: None,
             effort: 1.0,
+            size: 1.0,
         });
     }
     let pause = 1.62;
@@ -1151,12 +1169,38 @@ fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Opti
     let stop = towards.sample(travel, travel, start);
     let reacting_for = (wait < REACTION_TIME).then_some(wait);
     if wait < pause {
+        let leaving = exit.sample(0.0, 1.0, 0.0).yaw;
+        if visit.shop.is_some() && companion.is_none() {
+            // Shoppers go in through the door, stay a moment and come out again.
+            let inward = v(0.0, 0.0, goal.z.signum());
+            let depth = (wait / DOOR_STEP)
+                .min((pause - wait) / DOOR_STEP)
+                .clamp(0.0, 1.0);
+            let coming_out = wait > pause * 0.5;
+            let yaw = if coming_out {
+                motion::turn(inward.x.atan2(-inward.z), leaving, depth)
+            } else {
+                motion::turn(stop.yaw, inward.x.atan2(inward.z), wait / DOOR_STEP)
+            };
+            return Some(Walk {
+                motion: Motion {
+                    at: goal + inward * DOOR_DEPTH * (1.0 - depth),
+                    yaw,
+                    distance: stop.distance + wait * 1.4,
+                    moving: depth > 0.0,
+                },
+                reacting_for,
+                effort: if depth > 0.0 { 1.0 } else { 0.0 },
+                size: depth.sqrt(),
+            });
+        }
         let turn = (wait - 0.43).max(0.0) / (pause - 0.43);
-        let yaw = motion::turn(stop.yaw, exit.sample(0.0, 1.0, 0.0).yaw, turn);
+        let yaw = motion::turn(stop.yaw, leaving, turn);
         return Some(Walk {
             motion: Motion::still(goal, yaw, stop.distance),
             reacting_for,
             effort: (1.0 - wait * 4.0).max(0.0),
+            size: 1.0,
         });
     }
     let going = wait - pause;
@@ -1165,6 +1209,7 @@ fn visit_walk(visit: &Visit, index: usize, seconds: f32, layout: Layout) -> Opti
         motion: exit.sample(going, duration, stop.distance),
         reacting_for,
         effort: (going * 4.0).min((duration - going) * 5.0).clamp(0.0, 1.0),
+        size: 1.0,
     })
 }
 
@@ -1236,6 +1281,7 @@ pub fn animate(
                         motion,
                         reacting_for: None,
                         effort,
+                        size: 1.0,
                     },
                 ));
             }
@@ -1277,6 +1323,7 @@ pub fn animate(
                     motion: walk,
                     reacting_for: None,
                     effort: speed.abs().min(1.0),
+                    size: 1.0,
                 },
             ));
         }
@@ -1301,7 +1348,7 @@ pub fn animate(
         }
         transform.translation = walk.motion.at;
         transform.rotation = Quat::from_rotation_y(walk.motion.yaw);
-        transform.scale = Vec3::splat(person_scale(age, *i));
+        transform.scale = Vec3::splat(person_scale(age, *i) * walk.size);
         let reaction = walk.reacting_for.and_then(|age| {
             let visit = town.guest_history().get(*i)?;
             visit.verdict().map(|verdict| {
@@ -1329,9 +1376,9 @@ pub fn animate(
 
 fn person_scale(age: Age, index: usize) -> f32 {
     let base = match age {
-        Age::Child => 0.73,
-        Age::Adult => 1.01,
-        Age::Senior => 0.94,
+        Age::Child => 0.80,
+        Age::Adult => 1.11,
+        Age::Senior => 1.04,
     };
     base + (index % 4) as f32 * 0.034
 }

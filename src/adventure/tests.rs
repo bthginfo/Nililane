@@ -2879,3 +2879,32 @@ fn a_race_starts_from_nothing_keeps_the_settlement_and_remembers_the_best_time()
     let old: Book = serde_json::from_str(r#"{"version":1,"last":null,"islands":[]}"#).unwrap();
     assert!(old.best.is_empty());
 }
+
+#[test]
+fn gathering_by_hand_turns_up_a_find_now_and_then_but_not_on_the_first_island() {
+    let level = Level::at(5);
+    let mut island = Island::new(level);
+    let wood = island.amount(Good::Wood);
+    let stone = island.amount(Good::Stone);
+    let finds: Vec<_> = (0..60)
+        .filter_map(|_| island.lucky_find(level, Good::Wood))
+        .collect();
+    assert!((4..=20).contains(&finds.len()), "{}", finds.len());
+    assert!(
+        finds
+            .iter()
+            .all(|&(good, units)| good == Good::Stone && units >= 2)
+    );
+    assert_eq!(island.amount(Good::Wood), wood);
+    assert!(island.amount(Good::Stone) > stone);
+    assert_eq!(
+        island
+            .lucky_find(level, Good::Stone)
+            .map(|(good, _)| good)
+            .unwrap_or(Good::Wood),
+        Good::Wood
+    );
+    let first = Level::at(0);
+    let mut island = Island::new(first);
+    assert!((0..60).all(|_| island.lucky_find(first, Good::Wood).is_none()));
+}

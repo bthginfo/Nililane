@@ -2239,6 +2239,14 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
                     .filter(|&id| terrain.deposits[id].at.distance(here) <= RESOURCE_REACH + 0.9)
             });
         if let Some(load) = site.and_then(|site| island.carry_resource(terrain, site)) {
+            if let Some((good, units)) = island.lucky_find(terrain.level, kind) {
+                let found = good.name(terrain.level.region);
+                game.adventure_toast(
+                    format!("Fund am Wegesrand: +{units} {found} im Lager"),
+                    true,
+                );
+                game.play_later(Cue::Star, 0.1, Some(1.2));
+            }
             let carried = island.cargo.map_or(load.units, |cargo| cargo.units);
             let room = island.room_for(kind);
             let name = kind.name(terrain.level.region);

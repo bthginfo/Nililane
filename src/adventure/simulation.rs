@@ -575,6 +575,9 @@ pub struct Island {
     pub hauls: Vec<Haul>,
     #[serde(default)]
     pub orders_delivered: u8,
+    /// Loads Nili has gathered by hand; every few of them she finds something extra.
+    #[serde(default)]
+    pub gathered: u32,
     #[serde(default)]
     pub shipment: Option<u8>,
     #[serde(default)]
@@ -624,6 +627,7 @@ impl Island {
             stores[Good::Stone as usize] = (4 + stage).min(14);
         }
         Self {
+            gathered: 0,
             index: level.index,
             lots: vec![None; level.plots()],
             stores,
@@ -854,6 +858,25 @@ impl Island {
         self.shipment = None;
         self.orders_delivered += 1;
         true
+    }
+
+    /// Counts a load Nili gathered herself. Now and then she finds something beside
+    /// the node: the other basic material, stored at once. Returns what she found.
+    pub fn lucky_find(&mut self, level: Level, gathered: Good) -> Option<(Good, u16)> {
+        self.gathered += 1;
+        // Scrambled so finds do not come at a fixed beat, yet stay the same for a save.
+        let roll = (self.gathered ^ (level.index as u32 * 7919)).wrapping_mul(2_654_435_761) >> 16;
+        // The first island teaches the basics without surprises.
+        if level.stage == 0 || !roll.is_multiple_of(6) {
+            return None;
+        }
+        let good = if gathered == Good::Wood {
+            Good::Stone
+        } else {
+            Good::Wood
+        };
+        let stored = self.add(good, 2 + (level.stage as u16 / 3).min(3));
+        (stored > 0).then_some((good, stored))
     }
 
     pub fn add(&mut self, good: Good, units: u16) -> u16 {

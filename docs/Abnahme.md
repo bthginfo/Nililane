@@ -1,5 +1,19 @@
 # Spielreview und Abnahme
 
+## Menschen, Nili und kleine Belohnungen (nach 3.8.1, noch ohne Paket)
+
+- Arbeiter an Werkbänken standen mit dem Rücken zur Bank; sie schauen jetzt
+  auf Bank oder Stapel (`Errand.face`). Ohne Arbeit vor der Tür machen sie
+  nur eine Pause. Gäste treten durch die Tür (`visit_walk`, `Walk.size`).
+  Sichtprobe im Beispielhafen Kythnos bei Nacht; die Inseln und die übrigen
+  Regionen wurden danach nicht einzeln angesehen.
+- Nili: `src/world/face.rs` bewegt Augen, Ohren, Körper und Schwanz über
+  die Knotennamen des Modells. Sichtprobe nur als Standbild in der Garderobe.
+- Trinkgeld (`streak_tip`) und Funde (`Island::lucky_find`) sind getestet,
+  aber nicht im Spiel ausgelöst worden. Ob das den Spielspaß auf Dauer
+  trägt, ist offen; ein Langzeittest fehlt.
+- 146 Rust-Tests bestanden, Formatprüfung und Clippy sauber.
+
 ## Wettlauf, Nili und Licht (nach 3.8.1, noch ohne Paket)
 
 - Neu ist der Wettlauf (`Command::Race`): Eine geschaffte Insel startet als

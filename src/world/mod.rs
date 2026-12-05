@@ -17,6 +17,7 @@ mod clothes;
 mod construction;
 pub(crate) mod critters;
 mod encounter;
+mod face;
 pub(crate) mod glow;
 pub(crate) use encounter::{
     Scene as EncounterScene, animate as animate_encounters, sync as encounter_scene,
@@ -32,6 +33,7 @@ mod nordic;
 mod oasis;
 mod pets;
 pub use clothes::dress as dress_nili;
+pub use face::{animate as animate_face, mark as mark_face};
 pub(crate) use motion::stop as route_position;
 pub(crate) use work::animate as animate_work;
 mod people;

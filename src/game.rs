@@ -1412,7 +1412,13 @@ fn harbor_news(game: &mut Game, town: &Town, before: HarborPulse) {
         && game.note_left <= 0.0
     {
         game.message(
-            format!("Serie ×{} · +1 Ansehen", after.streak - after.streak % step),
+            match crate::model::streak_tip(after.streak - after.streak % step) {
+                0 => format!("Serie ×{} · +1 Ansehen", after.streak - after.streak % step),
+                tip => format!(
+                    "Serie ×{} · +1 Ansehen · +{tip} Trinkgeld",
+                    after.streak - after.streak % step
+                ),
+            },
             Cue::Aid,
         );
     }

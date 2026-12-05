@@ -223,6 +223,15 @@ Mit einem Controller blendet das Spiel den Touch-Stick aus.
 
 Diese Änderungen stehen im Quellcode und kommen mit dem nächsten Paket.
 
+- **Menschen an den Gebäuden.** Gäste gehen durch die Ladentür hinein und
+  kommen wieder heraus; wer abwinkt, bleibt ein Stück davor stehen statt
+  auf demselben Punkt. Arbeiter stehen hinter ihrer Werkbank und schauen
+  zur Straße oder auf ihren Stapel statt ins Leere. Alle sind etwas größer.
+- **Nili lebt.** Sie blinzelt, wackelt mit den Ohren und atmet; dazu
+  Wangenröte, Sommersprossen, größere Ohren, Bauchfleck und Schwänzchen.
+- **Trinkgeld und Funde.** Eine lange Serie zufriedener Gäste bringt ab
+  zehn in Folge wachsendes Trinkgeld. Beim Sammeln von Hand findet Nili ab
+  der zweiten Insel ab und zu Holz oder Stein am Wegesrand.
 - **Wettlauf.** Dritter Spielmodus auf der Inselkarte: Eine geschaffte
   Insel beginnt von vorn und läuft gegen die Uhr. Die Siedlung bleibt
   erhalten, die Bestzeit je Insel wird gespeichert. Sterne gibt es dafür

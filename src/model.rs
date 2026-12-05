@@ -1563,6 +1563,12 @@ pub const EVENT_GUESTS: usize = 3;
 /// Every this many happy guests in a row earn one point of reputation.
 pub const STREAK_STEP: u16 = 5;
 
+/// Coins a series of happy guests pays when it reaches `streak`: nothing at the first
+/// step, then one more per step, up to four.
+pub fn streak_tip(streak: u16) -> u32 {
+    u32::from((streak / STREAK_STEP).saturating_sub(1).min(4))
+}
+
 impl DayEvent {
     /// Every event, so the tests can check that each one turns up.
     #[cfg(test)]
@@ -3667,6 +3673,9 @@ fn resolve_visits(
                 if day.streak.is_multiple_of(STREAK_STEP) {
                     day.tally.reputation += 1;
                     day.tally.streak_bonus += 1;
+                    // A long series is worth keeping: from the second step on the
+                    // guests leave a growing tip.
+                    day.tally.income += streak_tip(day.streak);
                 }
             }
             Err(decline) => {
@@ -5817,6 +5826,14 @@ mod tests {
                 assert!(pairs.clone().all(|(wind, calm)| wind == calm));
             }
         }
+    }
+
+    #[test]
+    fn a_long_series_of_happy_guests_pays_a_growing_tip() {
+        assert_eq!(streak_tip(5), 0);
+        assert_eq!(streak_tip(10), 1);
+        assert_eq!(streak_tip(20), 3);
+        assert_eq!(streak_tip(200), 4);
     }
 
     #[test]
