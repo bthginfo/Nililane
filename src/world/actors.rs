@@ -5,61 +5,13 @@ use super::{
     mesh::{Batch, shift, v},
 };
 
-pub fn hippo_limb(side: f32, leg: bool) -> (Vec3, Mesh) {
-    let mut b = Batch::default();
-    let hide = [171, 152, 194];
-    let pivot = if leg {
+/// Where Nili's arm or leg turns: shoulder or hip.
+pub fn hippo_joint(side: f32, leg: bool) -> Vec3 {
+    if leg {
         v(side * 0.204, 0.44, 0.0)
     } else {
         v(side * 0.405, 0.89, 0.03)
-    };
-    let local = |x, y, z| v(x, y, z) - pivot;
-    if leg {
-        b.gem(
-            local(side * 0.204, 0.243, 0.0),
-            0.144,
-            0.277,
-            0.167,
-            side,
-            hide,
-        );
-        b.gem(
-            local(side * 0.21, 0.118, 0.085),
-            0.164,
-            0.107,
-            0.219,
-            side,
-            shift(hide, -7),
-        );
-        for i in 0..3 {
-            b.gem(
-                local(side * 0.21 + (i as f32 - 1.0) * 0.07, 0.099, 0.228),
-                0.039,
-                0.031,
-                0.049,
-                0.0,
-                [177, 154, 148],
-            );
-        }
-    } else {
-        b.gem(
-            local(side * 0.405, 0.737, 0.03),
-            0.131,
-            0.225,
-            0.13,
-            side,
-            hide,
-        );
-        b.gem(
-            local(side * 0.441, 0.598, 0.074),
-            0.118,
-            0.107,
-            0.129,
-            side,
-            shift(hide, 7),
-        );
     }
-    (pivot, b.mesh())
 }
 
 pub fn bird() -> Mesh {

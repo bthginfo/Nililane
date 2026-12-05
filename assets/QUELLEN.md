@@ -4,8 +4,9 @@ Nililane baut auf Hippogroves Nilpferd, Ägäis-Architektur, Musik und
 einzelnen UI-Klängen auf. Die Modelle von Kiefer und Stein kamen über
 Hippogrove aus Waldwinkel. [Hippogrove-Revision](https://github.com/bthginfo/Hippogrove/tree/37742c2ceec53c80b88902dac3c5ca7dad93a1a8) · [Waldwinkel](https://github.com/bthginfo/waldwinkel)
 
-- `models/hippo.glb` ist Nilis Körpermodell. Vier neu gebaute Gliedmaßen
-  und Bevy-Animationen bilden sein Laufspiel.
+- `models/hippo.glb` ist Nili. Körper, Kopf, Ohren, Arme und Beine sind für
+  Nililane neu modelliert und werden von `tools/build-nili.py` erzeugt; Tunika
+  und Halstuch stammen aus Hippogrove (`tools/nili-outfit.glb`).
 - `models/villages/aegean.glb` liefert Wohnhof und Lagergebäude.
   `models/works/aegean.glb` liefert den Leuchtturm.
 - Die 3D-Modelle für Backstube, Brunnen, Töpferei, Stoa, Hain, Taverne,

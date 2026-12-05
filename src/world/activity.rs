@@ -289,12 +289,17 @@ pub(crate) fn sync(
                 let out = Vec2::new(local.x, local.z).normalize_or(Vec2::Y);
                 let side = Vec2::new(out.y, -out.x);
                 let ground = local.y;
-                let door = Vec3::new(out.x * 1.15, ground, out.y * 1.15);
-                let spot_at = Vec3::new(local.x, ground, local.z);
+                // The house front: buildings fill the middle of their lot only.
+                let wall = 0.9 * spot.scale.x;
+                let door = Vec3::new(out.x * wall, ground, out.y * wall);
+                let along = Vec3::new(side.x, 0.0, side.y);
+                // Materials lie against the wall beside the door, and whoever works
+                // on them stands between door and pile: the work stays at the house
+                // instead of at a bench out on the street.
                 Some(Area {
                     door,
-                    spot: spot_at,
-                    pile: Some(spot_at + Vec3::new(side.x, 0.0, side.y) * 0.62),
+                    spot: door + along * 0.16 + Vec3::new(out.x, 0.0, out.y) * 0.2,
+                    pile: Some(door + along * 0.62 + Vec3::new(out.x, 0.0, out.y) * 0.2),
                     scale: spot.scale.x,
                 })
             }
@@ -317,33 +322,29 @@ pub(crate) fn sync(
             art.matte.clone()
         };
         let variant = (lot * 3 + workshop.tier as usize + profile.variation as usize) % 8;
-        let outdoor_bench = (!profile.indoors())
-            .then_some(station)
-            .flatten()
-            .map(|transform| {
-                let model = cache.models.entry((region, profile)).or_insert_with(|| {
-                    let station = assets::station(profile, region);
-                    Model {
-                        parts: station
-                            .parts
-                            .into_iter()
-                            .map(|part| (meshes.add(part.mesh), part.at, part.movement))
-                            .collect(),
-                        person: station.person,
-                        guest: station.visitor,
-                    }
-                });
-                let local = Transform {
-                    translation: transform.translation - base,
-                    ..transform
-                };
-                let worker = local.transform_point(model.person);
-                (local, model.parts.clone(), model.guest, worker)
+        // Nothing stands out on the street: every craft works at its building.
+        let outdoor_bench = false.then_some(station).flatten().map(|transform| {
+            let model = cache.models.entry((region, profile)).or_insert_with(|| {
+                let station = assets::station(profile, region);
+                Model {
+                    parts: station
+                        .parts
+                        .into_iter()
+                        .map(|part| (meshes.add(part.mesh), part.at, part.movement))
+                        .collect(),
+                    person: station.person,
+                    guest: station.visitor,
+                }
             });
-        let yard = profile
-            .indoors()
-            .then(|| area.and_then(|area| area.pile.map(|pile| (pile, area))))
-            .flatten()
+            let local = Transform {
+                translation: transform.translation - base,
+                ..transform
+            };
+            let worker = local.transform_point(model.person);
+            (local, model.parts.clone(), model.guest, worker)
+        });
+        let yard = area
+            .and_then(|area| area.pile.map(|pile| (pile, area)))
             .map(|(pile, area)| {
                 let yard = assets::yard(profile.craft, region);
                 let still = meshes.add(yard.still);
@@ -386,14 +387,15 @@ pub(crate) fn sync(
                     ));
                 }
                 if let Some((pile, area, still, hanging)) = yard {
-                    let out = area.spot - area.door;
+                    // The pile looks away from the house it leans against.
+                    let out = area.door;
                     let facing = Quat::from_rotation_y(out.x.atan2(out.z));
                     root.spawn((
                         Mesh3d(still),
                         MeshMaterial3d(art.matte.clone()),
                         Transform::from_translation(pile)
                             .with_rotation(facing)
-                            .with_scale(Vec3::splat(area.scale * 1.15)),
+                            .with_scale(Vec3::splat(area.scale * 0.8)),
                     ))
                     .with_children(|pile| {
                         for (i, (mesh, pivot)) in hanging.into_iter().enumerate() {

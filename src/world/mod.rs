@@ -327,10 +327,15 @@ pub fn setup(
             }
             for side in [-1.0, 1.0] {
                 for leg in [false, true] {
-                    let (pivot, geometry) = actors::hippo_limb(side, leg);
+                    // The limbs are the first four meshes of Nili's model, sculpted
+                    // around their joints: arms, then legs, left before right.
+                    let pivot = actors::hippo_joint(side, leg);
+                    let index = usize::from(leg) * 2 + usize::from(side > 0.0);
                     parent.spawn((
                         Limb { side, leg },
-                        Mesh3d(meshes.add(geometry)),
+                        Mesh3d(assets.load(format!(
+                            "embedded://models/hippo.glb#Mesh{index}/Primitive0"
+                        ))),
                         MeshMaterial3d(art.matte.clone()),
                         Transform::from_translation(pivot),
                     ));

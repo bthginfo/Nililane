@@ -223,10 +223,17 @@ Mit einem Controller blendet das Spiel den Touch-Stick aus.
 
 Diese Änderungen stehen im Quellcode und kommen mit dem nächsten Paket.
 
-- **Menschen an den Gebäuden.** Gäste gehen durch die Ladentür hinein und
-  kommen wieder heraus; wer abwinkt, bleibt ein Stück davor stehen statt
-  auf demselben Punkt. Arbeiter stehen hinter ihrer Werkbank und schauen
-  zur Straße oder auf ihren Stapel statt ins Leere. Alle sind etwas größer.
+- **Menschen an den Gebäuden.** Vor den Häusern stehen keine Werkbänke
+  und Tische mehr auf der Straße. Gearbeitet wird am Gebäude: Material
+  liegt an der Hauswand neben der Tür, wer arbeitet, kommt aus der Tür,
+  packt dort an und geht wieder hinein; Rauch und Feuerschein zeigen die
+  Arbeit drinnen. Gäste gehen durch die Ladentür hinein und kommen wieder
+  heraus; wer abwinkt, bleibt ein Stück davor stehen. Alle sind etwas
+  größer.
+- **Nili neu gebaut.** Ihr Modell ist von Grund auf neu: weiche Formen
+  statt zusammengesetzter Kugeln, eine richtige Nilpferd-Schnauze mit
+  Lächeln und Nüstern, Augenwülste, hohle Ohren, runde Arme und Beine mit
+  Zehen. `tools/build-nili.py` erzeugt es.
 - **Nili lebt.** Sie blinzelt, wackelt mit den Ohren und atmet; dazu
   Wangenröte, Sommersprossen, größere Ohren, Bauchfleck und Schwänzchen.
 - **Trinkgeld und Funde.** Eine lange Serie zufriedener Gäste bringt ab

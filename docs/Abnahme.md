@@ -1,5 +1,24 @@
 # Spielreview und Abnahme
 
+## Arbeit am Gebäude statt an der Straße (nach 3.8.1)
+
+- `world/activity.rs` stellt keine Werkbank und keinen Gästetisch mehr vor
+  die Häuser. Stapel und Arbeiter stehen an der Hauswand (`Area.door`,
+  `Area.pile`); die Hauswand wird aus der Größe des Bauplatzes geschätzt.
+- Sichtprobe: Beispielhafen Kythnos bei Nacht und Beispielinsel Salzgärten
+  am Tag. Nicht geprüft: große Gebäude, bei denen der Stapel in der Wand
+  stecken könnte, und die Regionen Rom, Japan, Norden und Oasen.
+- Die Gäste, die früher am Tisch vor Gasthaus und Stoa saßen, entfallen.
+
+## Nili neu modelliert (nach 3.8.1, noch ohne Paket)
+
+- `assets/models/hippo.glb` kommt jetzt aus `tools/build-nili.py` (rund
+  51 000 Dreiecke, 1,3 MiB; vorher rund 5 000). Arme und Beine sind die
+  ersten vier Meshes der Datei und ersetzen `actors::hippo_limb`.
+- Sichtprobe am Desktop: Garderobe mit und ohne Strohhut, Meerblau-Gewand,
+  ein Schritt im Hafen. Nicht geprüft: die übrigen Gewänder und Hüte am
+  neuen Kopf, die Inseln und die Bildrate auf dem Tablet.
+
 ## Menschen, Nili und kleine Belohnungen (nach 3.8.1, noch ohne Paket)
 
 - Arbeiter an Werkbänken standen mit dem Rücken zur Bank; sie schauen jetzt
