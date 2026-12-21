@@ -589,6 +589,9 @@ pub struct Island {
     pub batches: Vec<Option<Production>>,
     #[serde(default)]
     pub fish_left: Vec<u16>,
+    /// The treasure chests Nili has opened, one bit each.
+    #[serde(default)]
+    pub chests: u8,
     #[serde(default)]
     pub base_crafted: u16,
     #[serde(default)]
@@ -635,6 +638,7 @@ impl Island {
             building_load: None,
             batches: vec![None; level.plots()],
             fish_left: Vec::new(),
+            chests: 0,
             base_crafted: 0,
             masterwork_lots: Vec::new(),
             tally: Tally::default(),

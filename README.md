@@ -27,7 +27,7 @@ deinstalliere sie einmal vor dem Update. Was neu ist, steht unter
 
 ![Nili mit Bewohnern und dem ausgebauten Wohnhof in Naxos](docs/bilder/naxos.jpg)
 
-![Tempeldächer, Reisfelder und Holzfähren in Japan](docs/bilder/japan.jpg)
+![Tempeldächer, Reisfelder und Kirschbäume in Hakatajima](docs/bilder/japan.jpg)
 
 ## Auf dem Handy spielen
 
@@ -50,7 +50,7 @@ Naxos eine Bitte vom Kai ansteht, kannst du dort auf **Hilfe starten**
 tippen. Ab Amorgos wählst du zusätzlich eigene Touren. Tippe neben
 dem passenden Abholort und Ziel auf **Starten** und steuere Nili los.
 
-![Nili am Rathaus mit Holzbestand und Baumstumpf](docs/bilder/handy-abenteuer.jpg)
+![Nili vor einer Schatztruhe in den Salzgärten, in der Handy-Ansicht](docs/bilder/handy-abenteuer.jpg)
 
 ## Auf dem Tablet spielen
 
@@ -185,6 +185,36 @@ Du führst Nili selbst entlang der Spur.
 | Aufträge und Siedlungsbilanz | RB oder die gleichnamige Schaltfläche |
 | Weg in der Einführung ein- oder ausblenden | View oder „Weg anzeigen“ |
 | Pause | Start, B oder „Pause“ |
+
+## Neu im Quellcode
+
+Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
+
+**Modelle und Licht**
+
+- Gebäude, Schiffe, Bäume, Felsen und Figuren sind runder und haben mehr
+  Details. Fenster leuchten nachts, Flammen glühen, Blätter und Stoffe
+  bewegen sich im Wind.
+- Das Meer hat Dünung, Lichtnetze über dem Sand, Glitzern und eine Brandung,
+  die an die Küste läuft. Es reagiert auf Wind und Sturm.
+- Nachts trägt Nili ein warmes Licht. Auf dem Desktop kommen HDR und ein
+  sanfter Lichtschein dazu.
+
+**Mehr zu tun in der Gasse**
+
+- **Trinkgeld.** Zufriedene Gäste lassen Münzen in der Gasse liegen. Lauf
+  darüber, um sie einzusammeln. Jede fünfte Münze in Folge bringt einen Bonus.
+- **Glücksbringer.** Ab dem zweiten Tag wählst du morgens einen von drei, zum
+  Beispiel „Magnetmuschel“ oder „Flinke Füße“. Er wirkt bis zum Abend.
+- **Schwung.** Läuft Nili weiter geradeaus, geht es schneller voran.
+
+**Mehr zu tun auf den Inseln**
+
+- **Goldener Schlag.** Beim Sammeln läuft ein Balken. Triffst du das goldene
+  Feld, ist die Arbeit früher fertig und bringt mehr ein. Danach macht Nili
+  am nächsten Vorkommen in Reichweite von selbst weiter.
+- **Schatztruhen.** Auf jeder Insel sind Truhen mit Waren versteckt. Wer alle
+  findet, bekommt eine Belohnung.
 
 ## Neu in 3.8.1
 

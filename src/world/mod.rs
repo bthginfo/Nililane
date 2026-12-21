@@ -39,6 +39,7 @@ mod roman;
 mod ships;
 mod sky;
 pub(crate) mod surface;
+pub(crate) mod trinkets;
 mod upgrades;
 pub(crate) mod water;
 mod work;
@@ -153,6 +154,7 @@ impl Art {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -327,7 +329,17 @@ pub fn setup(
             Visibility::default(),
         ))
         .with_children(|parent| {
-            parent.spawn(SceneRoot(scene("embedded://models/hippo.glb", 0)));
+            // The body loads in the background; the legs wait for it.
+            parent
+                .spawn(SceneRoot(scene("embedded://models/hippo.glb", 0)))
+                .observe(
+                    |_: Trigger<bevy::scene::SceneInstanceReady>,
+                     mut limbs: Query<&mut Visibility, With<Limb>>| {
+                        for mut shown in &mut limbs {
+                            *shown = Visibility::Inherited;
+                        }
+                    },
+                );
             clothes::spawn(parent, &mut meshes, &art.live);
             for job in Job::ALL {
                 parent.spawn((
@@ -347,6 +359,7 @@ pub fn setup(
                         Mesh3d(meshes.add(geometry)),
                         MeshMaterial3d(art.live.clone()),
                         Transform::from_translation(pivot),
+                        Visibility::Hidden,
                     ));
                 }
             }

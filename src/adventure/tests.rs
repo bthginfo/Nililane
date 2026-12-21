@@ -2809,3 +2809,112 @@ fn advice_leads_to_busy_workshops_urgent_visitors_the_golden_vein_and_explains_w
             .contains(&Good::Ore)
     );
 }
+
+#[test]
+fn every_island_hides_reachable_treasure_chests() {
+    for index in 0..LEVELS {
+        let map = Terrain::new(Level::at(index));
+        let name = map.level.name;
+        assert!(
+            (3..=8).contains(&map.chests.len()),
+            "{name}: {}",
+            map.chests.len()
+        );
+        for &at in &map.chests {
+            assert!(map.walkable(at, &[]), "{name}: {at}");
+            assert!(
+                map.route(terrain::HALL_DOOR, at, 1.2, &[]).is_some(),
+                "{name}: {at} ist nicht erreichbar"
+            );
+        }
+        let again = Terrain::new(Level::at(index));
+        assert_eq!(map.chests, again.chests);
+    }
+}
+
+#[test]
+fn a_chest_pays_once_and_the_last_one_adds_a_reward() {
+    let mut a = Adventure::default();
+    a.open(0, true);
+    a.screen = Screen::Walk;
+    let mut game = Game::default();
+    game.view = View::Adventure;
+    let map = a.terrain.clone().unwrap();
+    let total = |a: &Adventure| -> u32 {
+        a.active()
+            .unwrap()
+            .stores
+            .iter()
+            .map(|&n| u32::from(n))
+            .sum()
+    };
+    open_chests(&mut a, &mut game);
+    assert_eq!(a.treasure(), (0, map.chests.len()));
+    let mut last = 0;
+    for (n, &at) in map.chests.iter().enumerate() {
+        a.active_mut().unwrap().position = at.to_array();
+        let before = total(&a);
+        open_chests(&mut a, &mut game);
+        last = total(&a) - before;
+        assert!(last > 0);
+        open_chests(&mut a, &mut game);
+        assert_eq!(total(&a), before + last, "paid twice");
+        assert_eq!(a.treasure().0, n as u32 + 1);
+    }
+    let plain: u16 = treasure(map.level, map.chests.len() - 1)
+        .iter()
+        .map(|g| g.1)
+        .sum();
+    assert!(last > u32::from(plain));
+    // Islands saved before the chests existed start with all of them closed.
+    let mut saved = serde_json::to_value(a.active().unwrap()).unwrap();
+    saved.as_object_mut().unwrap().remove("chests");
+    let island: Island = serde_json::from_value(saved).unwrap();
+    assert_eq!(island.chests, 0);
+}
+
+#[test]
+fn a_golden_blow_ends_the_work_early_and_pays_extra() {
+    let mut a = Adventure::default();
+    a.open(0, true);
+    a.screen = Screen::Walk;
+    let mut game = Game::default();
+    game.view = View::Adventure;
+    let mut save = Campaign::default();
+    let target = Target::Deposit(0);
+    let at = a.target_position(target).unwrap() + Vec2::X;
+    a.active_mut().unwrap().position = at.to_array();
+    act(Command::Use(target), &mut a, &mut game, &mut save);
+    // Too early: nothing is lost but the rhythm, and there is no second try.
+    act(Command::Strike, &mut a, &mut game, &mut save);
+    assert_eq!(a.harvesting.unwrap().strike, Strike::Missed);
+    while a.harvesting.unwrap().progress() <= a.harvesting.unwrap().gold {
+        process_work(&mut a, &mut game, &mut save, 0.05);
+    }
+    act(Command::Strike, &mut a, &mut game, &mut save);
+    assert_eq!(a.harvesting.unwrap().strike, Strike::Missed);
+    a.harvesting = None;
+    a.active_mut().unwrap().cargo = None;
+    act(Command::Use(target), &mut a, &mut game, &mut save);
+    while !a.harvesting.unwrap().golden() {
+        process_work(&mut a, &mut game, &mut save, 0.05);
+    }
+    act(Command::Strike, &mut a, &mut game, &mut save);
+    assert_eq!(a.rhythm, 1);
+    process_work(&mut a, &mut game, &mut save, 0.1);
+    let island = a.active().unwrap();
+    assert!(island.cargo.unwrap().units > 0);
+    assert_eq!(island.amount(Good::Wood), golden_bonus(1));
+    // A steady rhythm shortens the work and raises the bonus.
+    let slow = Harvest::new(Good::Wood, 0, 0, 1);
+    let quick = Harvest::new(Good::Wood, 0, 5, 1);
+    assert!(quick.duration < slow.duration);
+    assert!(golden_bonus(6) > golden_bonus(1));
+    for kind in Good::RAW {
+        for seed in 0..40 {
+            let work = Harvest::new(kind, 0, 9, seed);
+            assert!(work.gold - work.margin() > 0.15 && work.gold + work.margin() < 1.0);
+            assert!(2.0 * work.margin() * work.duration >= 0.4);
+        }
+    }
+}

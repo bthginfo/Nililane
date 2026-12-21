@@ -12,6 +12,7 @@ mod model;
 mod quest_mix;
 mod save;
 mod street;
+mod tips;
 mod trade;
 mod ui;
 mod world;
@@ -121,6 +122,7 @@ pub fn run() {
                 world::setup,
                 world::setup_weather,
                 world::setup_pets,
+                world::trinkets::setup.after(world::setup),
             ),
         )
         .add_systems(Last, ui::audit)
@@ -174,6 +176,13 @@ pub fn run() {
                     world::critters::animate,
                     world::animate_confetti,
                     world::adventure_fireworks,
+                    (
+                        world::trinkets::animate_coins,
+                        world::trinkets::animate_dust,
+                        world::trinkets::animate_lantern,
+                        world::trinkets::animate_treasure,
+                        ui::animate_pops,
+                    ),
                     world::haze,
                     world::surface::adopt,
                     world::surface::shade,

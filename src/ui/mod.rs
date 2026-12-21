@@ -7,6 +7,7 @@ mod guests;
 mod lessons;
 mod panels;
 mod phone;
+mod pops;
 mod prompts;
 mod screens;
 mod steering;
@@ -17,6 +18,7 @@ pub(crate) use adventure::project as project_adventure;
 pub(crate) use audit::audit;
 pub(crate) use feel::{animate_overlays, animate_report, animate_toast, press};
 pub(crate) use panels::GUIDE_PAGES;
+pub(crate) use pops::animate_pops;
 pub use steering::{WalkPad, WalkPointer, animate_walk_pad, walk_input};
 pub(crate) use touch::{PanelTouch, scroll_hint};
 
@@ -227,6 +229,7 @@ pub fn setup(mut commands: Commands, mut hud: ResMut<Hud>, assets: Res<AssetServ
         assets.load("embedded://fonts/DMSans-Bold.ttf"),
         assets.load("embedded://fonts/DMSerifText-Regular.ttf"),
     ];
+    pops::spawn(&mut commands, &hud);
     let icons = "house well bakery grove potter stoa taverna inn bread olive meze bed coin star sun water wind ferry fire chart book guide hammer lock check nili title_fade storehouse press shrine aqueduct baths forum villa mood cloud rain storm guest_book guest_down guest_empty guest_happy guest_mixed guest_steps guest_wait pad_dpad pad_view sunset pause budget age_child age_adult age_senior cat dog leaves scraps herb_garden machiya temple temple_bell rice_paddy rice_kitchen rice_bowl tea_garden tea_house tea_cup paper_workshop lampion longhouse fishery smokehouse woodlot boatyard sea_trade weaver feast_hall smoked_fish woven_cloth hearth_bowl moon apiary dyer ferry_office mill scribe garden_court market_garden ceramic_studio silk_shop sheepfold cooperage signal_tower oasis_home cistern date_garden spice_bazaar caravanserai qanat glassworks perfumer moon_garden carpet_hall caravan adventure adventure_wood adventure_stone adventure_clay adventure_ore adventure_food adventure_boards adventure_bricks adventure_tools adventure_blueprint adventure_labor adventure_hill adventure_craft adventure_cloth adventure_meals adventure_sawmill adventure_brickyard adventure_forge phone_menu phone_close phone_camera";
     for key in icons
         .split_whitespace()
@@ -354,12 +357,18 @@ pub fn draw(
                         }
                     }
                 }
-                let top = if game.phone { 12.0 } else { 28.0 };
+                // On an island the messages stay clear of the stock and the guidance card.
+                let (top, left) = match (game.view == View::Adventure, game.phone) {
+                    (true, true) => (84.0, 300.0),
+                    (true, false) => (160.0, 0.0),
+                    (false, true) => (12.0, 0.0),
+                    (false, false) => (28.0, 0.0),
+                };
                 base.spawn((
                     ToastSlot(top),
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(0.0),
+                        left: Val::Px(left),
                         right: Val::Px(0.0),
                         top: Val::Px(top),
                         justify_content: JustifyContent::Center,
@@ -450,6 +459,9 @@ fn first(game: &Game, save: &Campaign) -> Option<Action> {
         (View::Adventure, _) => return None,
         (View::Chart, _) => Action::Choose(game.chart),
         (View::Street, Panel::None) => return None,
+        (View::Street, Panel::Charm) => {
+            Action::Charm(crate::tips::Charm::offer(save.active_town()?)[0])
+        }
         (View::Street, Panel::Pause) => Action::Back,
         (View::Street, Panel::Nili) => {
             let town = save.active_town()?;

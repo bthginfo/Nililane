@@ -557,6 +557,16 @@ pub(super) fn expedition(
                         GOLD,
                     );
                 }
+                let (found, hidden) = a.treasure();
+                icon(r, hud, "wear_basket", 22.0);
+                label(
+                    r,
+                    hud,
+                    format!("{found}/{hidden} Truhen"),
+                    19.0,
+                    Face::Bold,
+                    SAND,
+                );
             });
             // The phone shows the stock too, so nobody has to open the map to count wood.
             super::adventure::stock_row(status, hud, island, level);
@@ -623,6 +633,11 @@ pub(super) fn help(p: &mut ChildSpawnerCommands, hud: &Hud, back: Action) {
             "hammer",
             "Etwas tun",
             "Tippe auf das Ziel oder auf die Aktion unten rechts.",
+        ),
+        (
+            "coin",
+            "Mehr herausholen",
+            "Lauf über Münzen und zu Schatztruhen. Tippe beim Sammeln auf „Jetzt!“, wenn der Balken das goldene Feld erreicht.",
         ),
         (
             "phone_menu",

@@ -24,6 +24,7 @@ use crate::{
     },
     save::{self, Campaign, Channel},
     street::{self, Activity},
+    tips::{self, Charm, Pops, Stride, Tips},
     trade::SailingRoute,
     ui::{self, Hud},
     world::{StreetCamera, motion},
@@ -43,6 +44,8 @@ pub enum Panel {
     #[default]
     None,
     Brief,
+    /// The three lucky charms of the morning.
+    Charm,
     Build,
     Details,
     Goals,
@@ -111,6 +114,7 @@ pub enum Action {
     Demolish,
     ConfirmDemolish,
     Open,
+    Charm(Charm),
     Aid,
     AidAt(usize),
     RingBell(usize),
@@ -143,6 +147,8 @@ pub(crate) enum Cue {
     TempleBell,
     CastOff,
     Harvest(crate::adventure::Good),
+    /// A tip picked up in the street.
+    Tip,
     /// Focus moved to another button.
     Tick,
     /// One star of the evening report.
@@ -176,6 +182,7 @@ impl Cue {
             }
             Cue::Harvest(_) => "embedded://audio/abenteuer/forage.wav",
             Cue::Tick => "embedded://audio/ui_tick.wav",
+            Cue::Tip => "embedded://audio/ui_star.wav",
             Cue::Star => "embedded://audio/ui_star.wav",
             Cue::Goal => "embedded://audio/ui_goal.wav",
         }
@@ -185,7 +192,7 @@ impl Cue {
     fn volume(self) -> f32 {
         match self {
             Cue::Tick => 0.16,
-            Cue::Sale => 0.24,
+            Cue::Sale | Cue::Tip => 0.24,
             Cue::Confirm | Cue::Back => 0.31,
             Cue::Blocked => 0.33,
             Cue::Harvest(_) | Cue::Street(_) => 0.34,
@@ -201,7 +208,7 @@ impl Cue {
     fn varies(self) -> bool {
         !matches!(
             self,
-            Cue::Star | Cue::Goal | Cue::Earned | Cue::TempleBell | Cue::Ferry
+            Cue::Star | Cue::Goal | Cue::Earned | Cue::TempleBell | Cue::Ferry | Cue::Tip
         )
     }
 
@@ -307,6 +314,9 @@ pub struct Game {
     /// The action of the last pressed button (with a counter), so a rebuilt
     /// button can still show its press.
     pub pressed: Option<(Action, u32)>,
+    pub tips: Tips,
+    pub stride: Stride,
+    pub pops: Pops,
 }
 
 impl Default for Game {
@@ -450,6 +460,9 @@ impl Default for Game {
             note_failed: false,
             note_serial: 0,
             pressed: None,
+            tips: Tips::default(),
+            stride: Stride::default(),
+            pops: Pops::default(),
         }
     }
 }
@@ -502,6 +515,9 @@ impl Game {
     pub(crate) fn transition(&mut self, view: View, panel: Panel) {
         if view != self.view {
             self.world_version += 1;
+            self.tips = Tips::default();
+            self.stride.rest();
+            self.pops.0.clear();
             self.delivered = None;
             self.job = None;
             self.nearby = None;
@@ -684,6 +700,7 @@ pub fn frame(
     if finished {
         game.world_version += 1;
     }
+    game.pops.tick(real_dt.min(0.1));
     // A loading hitch must not swallow the toast.
     game.note_left = (game.note_left - real_dt.min(0.1)).max(0.0);
     if game.view != View::Adventure {
@@ -830,6 +847,7 @@ pub fn frame(
         }
         if let Some(town) = save.active_town() {
             goal_news(&mut game, town);
+            game.tips.sow(town);
         }
         if after.is_some() {
             game.checkpoint += real_dt;
@@ -858,6 +876,9 @@ pub fn frame(
         let touch = ui::walk_input(&walk_pad, &window, &touches, &mouse, &mut game.walk_pointer);
         game.phone_walk(touch);
         let axis = (touch + controls.walk).clamp_length_max(1.0);
+        if let Some(town) = save.active_town_mut() {
+            gather_tips(&mut game, town, real_dt.min(0.1));
+        }
         if save.active_town().and_then(active_route).is_some() {
             if controls.got(controls::B) || pressed == Some(Action::CancelErrand) {
                 apply(Action::CancelErrand, &mut game, &mut save);
@@ -1189,16 +1210,46 @@ fn steer(
     axis: Vec2,
     dt: f32,
     layout: crate::layout::Layout,
+    quick: bool,
 ) {
     game.walk_axis = axis;
-    let amount = motion::walk(nili, axis * (4.55 * dt.min(0.25)), layout);
+    let dt = dt.min(0.25);
+    let pace = game.stride.pace(axis, dt, quick);
+    let amount = motion::walk(nili, axis * (4.55 * pace * dt), layout);
     game.walk_distance += amount;
     game.walking = amount > 0.0001;
+}
+
+/// Picks up the tips around Nili, with a rising chime for each coin of a chain.
+fn gather_tips(game: &mut Game, town: &mut Town, dt: f32) {
+    let Phase::Open(day) = &town.phase else {
+        return;
+    };
+    let Some(nili) = day.nili else { return };
+    let catches = game
+        .tips
+        .gather(Vec2::from_array(nili.position), town.charm, dt);
+    for (n, catch) in catches.into_iter().enumerate() {
+        town.tip(catch.value + catch.bonus);
+        let at = Vec3::new(catch.at.x, 0.75, catch.at.y);
+        if catch.bonus > 0 {
+            game.pops.push(
+                at,
+                format!("Serie ×{} · +{}", catch.combo, catch.value + catch.bonus),
+                true,
+            );
+            game.play_later(Cue::Goal, 0.08, Some(1.12));
+        } else {
+            game.pops.push(at, format!("+{}", catch.value), false);
+        }
+        game.play_later(Cue::Tip, n as f32 * 0.05, Some(tips::chime(catch.combo)));
+    }
 }
 
 fn walk_day(game: &mut Game, town: &mut Town, axis: Vec2, dt: f32) {
     let chapter = &CHAPTERS[town.chapter];
     take_control(town, game, true);
+    let quick = town.charm == Some(Charm::Hooves);
     let Phase::Open(day) = &mut town.phase else {
         return;
     };
@@ -1209,7 +1260,7 @@ fn walk_day(game: &mut Game, town: &mut Town, axis: Vec2, dt: f32) {
         .street_action
         .is_some_and(|(_, _, since)| game.clock - since < 0.50)
     {
-        steer(game, nili, axis, dt, chapter.layout);
+        steer(game, nili, axis, dt, chapter.layout, quick);
     }
     let position = nili.position;
     let lot = motion::nearby_lot(town, position, chapter.layout);
@@ -1240,6 +1291,7 @@ fn drive_errand(game: &mut Game, save: &mut Campaign, axis: Vec2, dt: f32, work:
         return;
     };
     let chapter = &CHAPTERS[town.chapter];
+    let quick = town.charm == Some(Charm::Hooves);
     let Phase::Open(day) = &mut town.phase else {
         return;
     };
@@ -1253,7 +1305,7 @@ fn drive_errand(game: &mut Game, save: &mut Campaign, axis: Vec2, dt: f32, work:
     let mut checkpoint = false;
     match nili.stage {
         ManualStage::Pickup | ManualStage::Delivery => {
-            steer(game, nili, axis, dt, layout);
+            steer(game, nili, axis, dt, layout, quick);
             if work {
                 if motion::can_work(*nili, route, layout) {
                     let point = motion::stop(nili.target(route), layout).xz();
@@ -1871,7 +1923,7 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 game.nearby = None;
                 game.dirty = true;
                 game.message(
-                    format!("+{} Ansehen bei Tagesende", activity.reward()),
+                    format!("+{} Ansehen bei Tagesende", activity.reward(town.charm)),
                     Cue::Street(activity),
                 );
                 game.save(save);
@@ -1961,6 +2013,18 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                     game.save(save);
                 }
                 Err(reason) => game.message(reason.label(), Cue::Blocked),
+            }
+        }
+        Action::Open if save.active_town().is_some_and(Charm::waiting) && !save.in_tutorial() => {
+            game.show(Panel::Charm);
+        }
+        Action::Charm(charm) => {
+            if let Some(town) = save.active_town_mut()
+                && Charm::waiting(town)
+                && Charm::offer(town).contains(&charm)
+            {
+                town.charm = Some(charm);
+                apply(Action::Open, game, save);
             }
         }
         Action::Nili => {

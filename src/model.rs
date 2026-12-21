@@ -6,6 +6,7 @@ use crate::{
     errands::{
         Blocked, JOB_TYPES, Job, ManualStage, NiliControl, Route, RouteStage, Stop, WELCOME_GUESTS,
     },
+    tips::Charm,
     trade::Voyage,
 };
 
@@ -1216,6 +1217,9 @@ pub struct Tally {
     pub best_mood: u32,
     #[serde(default)]
     pub street_bonus: u32,
+    /// Coins Nili picked up in the street; part of the income.
+    #[serde(default)]
+    pub tips: u32,
     #[serde(default)]
     pub specialties: [u32; 3],
     #[serde(default)]
@@ -1326,6 +1330,7 @@ impl Tally {
         self.best_ferry_day = self.best_ferry_day.max(other.best_ferry_day);
         self.best_mood = self.best_mood.max(other.best_mood);
         self.street_bonus += other.street_bonus;
+        self.tips += other.tips;
         self.specialty_income += other.specialty_income;
         self.caravans += other.caravans;
         self.caravan_income += other.caravan_income;
@@ -1895,6 +1900,9 @@ pub struct Town {
     /// For each running-total quest that has come up: its key and the total at that moment.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub quest_base: Vec<(u32, u32)>,
+    /// Today's lucky charm, picked in the morning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub charm: Option<Charm>,
 }
 
 /// How many quests of the chain are open at the same time.
@@ -2178,6 +2186,7 @@ impl Town {
             cargo_today: 0,
             quest_chain: true,
             quest_base: Vec::new(),
+            charm: None,
         }
     }
 
@@ -3306,6 +3315,14 @@ impl Town {
         true
     }
 
+    /// Books coins that Nili picked up in the street.
+    pub fn tip(&mut self, coins: u32) {
+        if let Phase::Open(day) = &mut self.phase {
+            day.tally.income += coins;
+            day.tally.tips += coins;
+        }
+    }
+
     pub fn finish_controlled(&mut self, chapter: &Chapter) -> Option<Route> {
         let rush = self.rush_deadline(chapter);
         let Phase::Open(day) = &mut self.phase else {
@@ -3332,8 +3349,13 @@ impl Town {
         let Phase::Open(day) = &self.phase else {
             return None;
         };
+        let patience = if self.charm == Some(Charm::Haste) {
+            2.0
+        } else {
+            1.0
+        };
         (day.favor.incident() && day.favor_at.is_none())
-            .then(|| self.favor_ready_at(chapter, day.favor) + RUSH_SECONDS)
+            .then(|| self.favor_ready_at(chapter, day.favor) + RUSH_SECONDS * patience)
     }
 
     pub fn advance(&mut self) -> bool {
@@ -3342,6 +3364,7 @@ impl Town {
         }
         self.day += 1;
         self.phase = Phase::Plan;
+        self.charm = None;
         self.harbor = HarborPlan::Regular;
         self.collect_voyage(&crate::campaign::CHAPTERS[self.chapter]);
         true

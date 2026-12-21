@@ -3,7 +3,8 @@ use crate::{
     adventure::{
         Adventure, Build, BuildingSite, Command, EncounterStatus, Event, Export, Good,
         HALL_STORAGE, IMPORT_PRICE, IMPORT_UNITS, Island, LANDMARK_REACH, Level, MAX_BUILD_CREW,
-        Objective, PLAN_PRICE, Quest, Screen, Target, Task, Terrain, landmark_bonus, monument_name,
+        Objective, PLAN_PRICE, Quest, Screen, Strike, Target, Task, Terrain, landmark_bonus,
+        monument_name,
     },
     campaign::{CORE_HARBORS, Region},
     world::StreetCamera,
@@ -527,6 +528,8 @@ fn walk(
                     };
                     icon(r, hud, light, 24.0);
                     panels::metric(r, hud, "adventure_labor", free_staff(island));
+                    let (found, hidden) = a.treasure();
+                    panels::metric(r, hud, "wear_basket", format!("Truhen {found}/{hidden}"));
                 });
                 stock_row(p, hud, island, level);
             });
@@ -638,16 +641,39 @@ fn walk(
         }
         if let Some(harvest) = a.harvesting {
             let kind = a.terrain.as_ref().unwrap().deposits[harvest.site].kind;
-            let node = frame_node(Val::Px(258.0), 6.0, 10.0);
+            let node = frame_node(Val::Px(330.0), 7.0, 10.0);
             card(corner, node, INK).with_children(|chip| {
-                panels::metric(chip, hud, kind.icon(level.region), "Nili arbeitet …");
+                chip.spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..row(8.0)
+                })
+                .with_children(|line| {
+                    let words = match harvest.strike {
+                        Strike::Hit => "Goldtreffer!",
+                        _ if a.rhythm > 1 => "Im Takt …",
+                        _ => "Nili arbeitet …",
+                    };
+                    panels::metric(line, hud, kind.icon(level.region), words);
+                    action(
+                        line,
+                        hud,
+                        Command::Strike,
+                        "Jetzt!",
+                        "",
+                        "A",
+                        Style::Primary,
+                        harvest.strike != Strike::Waiting,
+                    );
+                });
                 chip.spawn((
                     Node {
-                        height: Val::Px(6.0),
+                        height: Val::Px(14.0),
                         width: Val::Percent(100.0),
+                        overflow: Overflow::clip(),
                         ..default()
                     },
                     BackgroundColor(CARD),
+                    BorderRadius::all(Val::Px(5.0)),
                 ))
                 .with_children(|bar| {
                     bar.spawn((
@@ -656,7 +682,18 @@ fn walk(
                             height: Val::Percent(100.0),
                             ..default()
                         },
-                        BackgroundColor(GOLD),
+                        BackgroundColor(MUTED),
+                    ));
+                    // The golden moment: press when the bar reaches it.
+                    bar.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent((harvest.gold - harvest.margin()) * 100.0),
+                            width: Val::Percent(harvest.margin() * 200.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(GOLD.with_alpha(0.82)),
                     ));
                 });
             });

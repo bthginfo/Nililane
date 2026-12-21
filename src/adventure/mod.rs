@@ -33,7 +33,7 @@ pub(crate) use port_trade::{Export, IMPORT_PRICE, IMPORT_UNITS, PLAN_PRICE, monu
 pub(crate) use simulation::{
     Build, Good, HALL_STORAGE, Island, LANDMARK_REACH, Property, Quest, Task, landmark_bonus,
 };
-pub(crate) use terrain::Terrain;
+pub(crate) use terrain::{Terrain, unit};
 pub(crate) use twists::Twist;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +70,8 @@ pub enum Command {
     SetRoute(Target),
     ClearRoute,
     CameraView,
+    /// The well-timed blow while Nili gathers.
+    Strike,
     Use(Target),
     Deliveries,
     PackOrder,
@@ -152,9 +154,13 @@ pub struct Adventure {
     pub gait: f32,
     pub work_swing: f32,
     pub harvesting: Option<Harvest>,
+    /// Golden blows in a row.
+    pub rhythm: u32,
     pub building: Option<usize>,
     pub walkthrough: bool,
     hand_clock: f32,
+    /// Counts the pieces of work, so the golden moment moves each time.
+    strokes: u32,
     save_clock: f32,
     pointer: Option<ui::WalkPointer>,
     supply_for: Option<usize>,
@@ -173,6 +179,46 @@ pub struct Harvest {
     pub site: usize,
     pub left: f32,
     pub duration: f32,
+    /// Where on the way from 0 to 1 the golden moment lies.
+    pub gold: f32,
+    pub strike: Strike,
+    /// The stick was at rest since the work began, so moving it now stops the work.
+    pub settled: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strike {
+    Waiting,
+    Hit,
+    Missed,
+}
+
+impl Harvest {
+    fn new(kind: Good, site: usize, rhythm: u32, seed: u32) -> Self {
+        // A good rhythm makes the next piece of work a little shorter.
+        let duration = kind.work_seconds() * (1.0 - 0.06 * rhythm.min(5) as f32);
+        Self {
+            site,
+            left: duration,
+            duration,
+            gold: 0.46 + unit(seed) * 0.32,
+            strike: Strike::Waiting,
+            settled: false,
+        }
+    }
+
+    pub fn progress(&self) -> f32 {
+        1.0 - self.left / self.duration
+    }
+
+    /// Half the width of the golden moment; never shorter than a relaxed reaction.
+    pub fn margin(&self) -> f32 {
+        (0.24 / self.duration).max(0.09)
+    }
+
+    pub fn golden(&self) -> bool {
+        self.strike == Strike::Waiting && (self.progress() - self.gold).abs() <= self.margin()
+    }
 }
 
 const BOOK_FILE: &str = "nililane-abenteuer-v1.json";
@@ -291,9 +337,11 @@ impl Default for Adventure {
             gait: 0.0,
             work_swing: 0.0,
             harvesting: None,
+            rhythm: 0,
             building: None,
             walkthrough: true,
             hand_clock: 0.0,
+            strokes: 0,
             save_clock: 0.0,
             pointer: None,
             supply_for: None,
@@ -550,6 +598,20 @@ impl Adventure {
         self.supply_for
             .filter(|&lot| island.site_supply(lot).is_some())
             .or_else(|| (0..island.lots.len()).find(|&lot| island.site_supply(lot).is_some()))
+    }
+
+    fn start_harvest(&mut self, kind: Good, site: usize) {
+        self.strokes = self.strokes.wrapping_add(1);
+        let seed = site as u32 * 53 + self.strokes * 977;
+        self.harvesting = Some(Harvest::new(kind, site, self.rhythm, seed));
+    }
+
+    /// Chests opened and hidden on this island.
+    pub fn treasure(&self) -> (u32, usize) {
+        (
+            self.active().map_or(0, |island| island.chests.count_ones()),
+            self.terrain.as_ref().map_or(0, |map| map.chests.len()),
+        )
     }
 
     fn candidate(&self) -> Option<Target> {
@@ -850,6 +912,7 @@ fn close(game: &mut Game, adventure: &mut Adventure, screen: Screen) {
 fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut Campaign) {
     match command {
         Command::Enter => {}
+        Command::Strike => strike(adventure, game),
         Command::Atlas => {
             adventure.save(game);
             adventure.practice = None;
@@ -1134,12 +1197,7 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                 if focus.length_squared() > 0.01 {
                     adventure.heading = focus.x.atan2(focus.y);
                 }
-                let duration = kind.work_seconds();
-                adventure.harvesting = Some(Harvest {
-                    site,
-                    left: duration,
-                    duration,
-                });
+                adventure.start_harvest(kind, site);
                 adventure.building = None;
                 if adventure.screen == Screen::Walk {
                     adventure.moved = false;
@@ -1962,20 +2020,31 @@ pub fn step(
     if controls.got(controls::LB) {
         adventure.map_zoom = 0.0;
     }
-    if adventure.harvesting.is_some() {
-        game.walk_axis = Vec2::ZERO;
-        adventure.moved = false;
-        return;
-    }
     let touch = ui::walk_input(pad, window, touches, mouse, &mut adventure.pointer);
     game.phone_walk(touch);
     let axis = (controls.walk + touch).clamp_length_max(1.0);
+    if let Some(harvest) = &mut adventure.harvesting {
+        harvest.settled |= axis.length_squared() < 0.02;
+        if harvest.settled && axis.length_squared() > 0.2 {
+            // Walking off is always possible; nothing is gathered yet.
+            adventure.harvesting = None;
+            game.dirty = true;
+        } else {
+            game.walk_axis = Vec2::ZERO;
+            game.stride.rest();
+            adventure.moved = false;
+            if controls.got(controls::A) {
+                act(Command::Strike, adventure, game, save);
+            }
+            return;
+        }
+    }
     game.walk_axis = axis;
     if axis.length_squared() > 0.02 && adventure.building.take().is_some() {
         game.dirty = true;
     }
     let carrying = adventure.active().is_some_and(Island::has_cargo);
-    let speed = if carrying { 4.75 } else { 5.4 };
+    let speed = if carrying { 4.75 } else { 5.4 } * game.stride.pace(axis, dt, false);
     let delta = Vec2::new(axis.x + axis.y * 0.115, axis.y - axis.x * 0.115) * speed * dt;
     adventure.moved = false;
     if axis.length_squared() > 0.02
@@ -1993,6 +2062,7 @@ pub fn step(
             adventure.gait += distance * 5.9;
         }
     }
+    open_chests(adventure, game);
     let target = adventure.candidate();
     if adventure.target != target {
         adventure.target = target;
@@ -2035,6 +2105,94 @@ pub fn step(
     }
 }
 
+/// Extra units for a golden blow; a longer rhythm pays more.
+fn golden_bonus(rhythm: u32) -> u16 {
+    1 + (rhythm / 3).min(2) as u16
+}
+
+/// The blow either lands in the golden moment or simply does nothing.
+fn strike(adventure: &mut Adventure, game: &mut Game) {
+    let Some(harvest) = &mut adventure.harvesting else {
+        return;
+    };
+    if harvest.strike != Strike::Waiting {
+        return;
+    }
+    game.dirty = true;
+    if harvest.golden() {
+        harvest.strike = Strike::Hit;
+        harvest.left = harvest.left.min(0.08);
+        adventure.rhythm += 1;
+        game.play_later(
+            crate::game::Cue::Goal,
+            0.0,
+            Some(0.9 + 0.06 * adventure.rhythm.min(8) as f32),
+        );
+    } else {
+        harvest.strike = Strike::Missed;
+        adventure.rhythm = 0;
+        game.play_later(crate::game::Cue::Tick, 0.0, Some(0.6));
+    }
+}
+
+/// What the chest `index` holds. Later islands pay more.
+fn treasure(level: Level, index: usize) -> [(Good, u16); 2] {
+    let more = level.stage as u16 / 2;
+    match (level.index + index) % 4 {
+        0 => [(Good::Boards, 6 + more), (Good::Bricks, 4 + more)],
+        1 => [(Good::Tools, 3 + more / 2), (Good::Boards, 4 + more)],
+        2 => [(Good::Bricks, 6 + more), (Good::Meals, 4 + more)],
+        _ => [(Good::Craft, 4 + more), (Good::Tools, 2 + more / 2)],
+    }
+}
+
+/// Opens a treasure chest as soon as Nili stands beside it.
+fn open_chests(adventure: &mut Adventure, game: &mut Game) {
+    let Some(terrain) = adventure.terrain.as_ref() else {
+        return;
+    };
+    let Some(island) = adventure.active() else {
+        return;
+    };
+    let here = Vec2::from_array(island.position);
+    let Some(index) = (0..terrain.chests.len()).find(|&index| {
+        island.chests & 1 << index == 0 && terrain.chests[index].distance(here) < 1.35
+    }) else {
+        return;
+    };
+    let level = terrain.level;
+    let at = crate::world::adventure_position(terrain, terrain.chests[index]) + Vec3::Y * 1.1;
+    let total = terrain.chests.len();
+    let island = adventure.active_mut().unwrap();
+    island.chests |= 1 << index;
+    let all = island.chests.count_ones() as usize == total;
+    let mut gains: Vec<_> = treasure(level, index).into();
+    if all {
+        // The last chest of an island pays the finder's reward on top.
+        gains.push((Good::Craft, 6 + level.stage as u16));
+    }
+    let gains: Vec<_> = gains
+        .into_iter()
+        .map(|(good, units)| {
+            let units = island.add(good, units);
+            format!("+{units} {}", good.name(level.region))
+        })
+        .collect();
+    game.pops.push(at, "Schatztruhe!", true);
+    game.adventure_toast(
+        if all {
+            format!("Alle Truhen gefunden! {}", gains.join(" · "))
+        } else {
+            format!("Schatztruhe · {}", gains.join(" · "))
+        },
+        true,
+    );
+    game.play_later(crate::game::Cue::Goal, 0.0, None);
+    game.play_later(crate::game::Cue::Star, 0.18, None);
+    game.dirty = true;
+    adventure.save(game);
+}
+
 fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign, dt: f32) {
     if !matches!(
         adventure.screen,
@@ -2070,6 +2228,8 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
         false
     };
     let harvested = finished.then(|| adventure.harvesting.take().unwrap());
+    let rhythm = adventure.rhythm;
+    let mut follow_up = None;
     let Some(terrain) = adventure.terrain.as_ref() else {
         return;
     };
@@ -2102,6 +2262,18 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
             });
         if let Some(load) = site.and_then(|site| island.carry_resource(terrain, site)) {
             let carried = island.cargo.map_or(load.units, |cargo| cargo.units);
+            let above = crate::world::adventure_position(terrain, here) + Vec3::Y * 1.7;
+            if harvest.strike == Strike::Hit {
+                let extra = island.add(kind, golden_bonus(rhythm));
+                let words = match (extra, rhythm) {
+                    (0, _) => "Goldtreffer!".to_owned(),
+                    (extra, 0 | 1) => format!("Goldtreffer! +{extra}"),
+                    (extra, _) => format!("Goldtreffer ×{rhythm}! +{extra}"),
+                };
+                game.pops.push(above, words, true);
+            } else {
+                game.pops.push(above, format!("+{}", load.units), false);
+            }
             let room = island.room_for(kind);
             let name = kind.name(terrain.level.region);
             let building = (0..island.lots.len()).find(|&lot| {
@@ -2118,6 +2290,10 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
                 .filter(|&id| terrain.deposits[id].at.distance(here) <= 8.0);
             if let Some(next) = more {
                 adventure.waypoint = Some(Target::Deposit(next));
+                // The next one within reach follows without another press.
+                if terrain.deposits[next].at.distance(here) <= RESOURCE_REACH {
+                    follow_up = Some((kind, next, terrain.deposits[next].at - here));
+                }
                 game.adventure_notice(format!("{carried} {name} · Platz für {room}"), true);
             } else {
                 adventure.waypoint = Some(building.map_or(Target::Hall, Target::Plot));
@@ -2133,6 +2309,7 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
             game.adventure_notice("Diese Rohstoffstelle ist erschöpft.", false);
         }
     }
+    let follow_up = follow_up.filter(|_| adventure.screen == Screen::Walk);
     let outside_before = island.overflow_total();
     game.dirty |= island.tick_hauling(terrain, dt);
     let overflowed = island.overflow_total() > outside_before;
@@ -2237,6 +2414,11 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
     if before != island.stores || delivered || !completed.is_empty() {
         game.dirty = true;
         check_victory(adventure, game, save);
+    }
+    if let Some((kind, next, toward)) = follow_up {
+        adventure.heading = toward.x.atan2(toward.y);
+        adventure.start_harvest(kind, next);
+        game.harvest(kind);
     }
     if market_or_encounters_changed
         || overflowed

@@ -1,6 +1,7 @@
 use crate::{
     campaign::{Chapter, harbor_stage},
     model::{Phase, Town, Weather},
+    tips::Charm,
 };
 
 pub const SPOTS: usize = 3;
@@ -47,8 +48,13 @@ impl Activity {
         }
     }
 
-    pub fn reward(self) -> u32 {
-        if self.animal() { 2 } else { 1 }
+    pub fn reward(self, charm: Option<Charm>) -> u32 {
+        let base = if self.animal() { 2 } else { 1 };
+        if charm == Some(Charm::Heart) {
+            2 * base
+        } else {
+            base
+        }
     }
 }
 
@@ -168,7 +174,7 @@ pub fn help(town: &mut Town, chapter: &Chapter, index: usize) -> Option<Activity
         return None;
     }
     day.street_claims |= 1 << index;
-    day.tally.street_bonus += spot.activity.reward();
+    day.tally.street_bonus += spot.activity.reward(town.charm);
     match spot.activity {
         Activity::Dog => day.tally.dogs += 1,
         Activity::Leaves | Activity::Scraps => day.tally.cleaned += 1,

@@ -150,7 +150,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let torn = noise(p * 2.3 + vec2<f32>(t * 0.16, -t * 0.11));
     let sweep = noise(p * 0.42 + 7.0);
     let edge = out + (torn - 0.5) * 0.42;
-    let seam = 1.0 - smoothstep(0.10, 0.34, edge - 0.10 * sin(t * 0.85 + sweep * 9.0));
+    // Flat bays, where the distance runs out before the sand does, stay clear water with
+    // a few torn patches instead of turning into one white sheet.
+    let wash = 0.10 * sin(t * 0.85 + sweep * 9.0);
+    let bay = mix(0.34 * smoothstep(0.52, 0.78, torn), 1.0, smoothstep(0.0, 0.14, out));
+    let seam = (1.0 - smoothstep(0.10, 0.34, edge - wash)) * bay;
     let roll = fract(out * 0.44 + t * 0.10 + sweep * 1.4);
     let line = smoothstep(0.0, 0.05, roll) * (1.0 - smoothstep(0.07, 0.20, roll))
         * (1.0 - smoothstep(0.9, 3.1, out)) * smoothstep(0.30, 0.55, torn);

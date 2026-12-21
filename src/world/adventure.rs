@@ -23,7 +23,7 @@ use super::{
     upgrades::{crate_box, rail},
 };
 
-const ORIGIN: Vec3 = Vec3::new(236.0, 0.0, 0.0);
+pub(super) const ORIGIN: Vec3 = Vec3::new(236.0, 0.0, 0.0);
 
 #[derive(Component)]
 pub(crate) struct Ground;
@@ -208,6 +208,7 @@ pub(crate) fn sync(
                         MeshMaterial3d(art.island_sea.clone()),
                         NotShadowCaster,
                     ));
+                    super::trinkets::hide_chests(root, terrain, &art.glow, &mut meshes, &art.matte);
                     if !terrain.fishing.is_empty() {
                         let boat = meshes.add(workboat());
                         let fish = meshes.add(school_model());

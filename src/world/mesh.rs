@@ -167,10 +167,10 @@ impl Batch {
         }
         if bevel < 0.004 {
             // Too thin to see a bevel; close the hairline gaps with the face corners.
-            for corner in 0..8_usize {
+            for (corner, indices) in corners.iter().enumerate() {
                 let sign = |bit: usize| if corner >> bit & 1 == 1 { 1.0 } else { -1.0 };
                 let point = origin + tilt * (half * v(sign(0), sign(1), sign(2)));
-                for index in corners[corner] {
+                for &index in indices {
                     self.positions[index as usize] = point.to_array();
                 }
             }

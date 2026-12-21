@@ -617,6 +617,13 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                 });
             });
         }
+        if let Some(charm) = town.charm {
+            let mut chip = frame_node(Val::Auto, 5.0, 8.0);
+            chip.align_self = AlignSelf::FlexStart;
+            card(stack, chip, INK).with_children(|today| {
+                panels::metric(today, hud, charm.icon(), charm.name());
+            });
+        }
         if let Some(voyage) = town.voyage {
             card(stack, frame_node(Val::Auto, 5.0, 8.0), INK).with_children(|ship| {
                 panels::metric(
@@ -644,8 +651,10 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
     }
 
     let walking = matches!(town.phase, Phase::Open(_));
-    // A little wider on short screens, where the two links share one row.
-    let rail_width = if hud.short() { 342.0 } else { 317.0 };
+    // The two links share one row on short screens and during the day, when the guests'
+    // verdict and the speed button need the height. The column is a little wider then.
+    let paired = hud.short() || walking;
+    let rail_width = if paired { 342.0 } else { 317.0 };
     // The goals at the top and the buttons at the bottom share one column, so a
     // long goal list pushes against the buttons instead of covering them.
     p.spawn((
@@ -718,8 +727,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                     MUTED,
                 );
             }
-            // Short screens show two quests and put the two links side by side;
-            // the goals dialog lists them all.
+            // Short screens show two quests; the goals dialog lists them all.
             let visible = if hud.short() { 2 } else { 3 };
             for &(g, _) in open.chain(next).take(visible) {
                 goal(rail, hud, town, g);
@@ -729,7 +737,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                 (Action::Goals, "Aufträge", "book", "X"),
                 (Action::Forecast, "Tagesplan", "ferry", "RB"),
             ];
-            if hud.short() {
+            if paired {
                 rail.spawn(row(8.0)).with_children(|pair| {
                     for (action, title, _, key) in links {
                         pair.spawn(Node {

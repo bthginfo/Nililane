@@ -1,5 +1,28 @@
 # Spielreview und Abnahme
 
+## Modelle, Licht und Spielablauf (Quellcode nach 3.8.1)
+
+- Neu sind Modelle, Oberflächen, Meer und Licht sowie Trinkgeld,
+  Glücksbringer, Schwung, goldener Schlag und Schatztruhen.
+- 151 Rust-Tests sind bestanden, zwei Fixture-Tests für Sichtproben sind
+  ausgeklammert. Formatprüfung und Clippy mit `-D warnings` sind sauber.
+- Neue Tests prüfen unter anderem, dass alle Grundformen nach außen zeigen,
+  dass Münzen immer erreichbar liegen, dass jede der 60 Inseln erreichbare
+  Truhen hat und dass jede Truhe nur einmal zahlt.
+- Vorher schlug ein Test wegen eines Zahlenüberlaufs beim Aufbau der Inseln
+  fehl. Das ist behoben.
+- Gespielt und auf Bildern geprüft wurden Häfen in vier Regionen bei Tag,
+  Nacht, Regen, Wind und Sturm, dazu das Abenteuer bei Tag und Nacht, Titel,
+  Kampagnenkarte, Einstellungen und Garderobe.
+- Dabei gefunden und behoben:
+  - „Menü“ war bei 1280 × 800 unten abgeschnitten, wenn Ziele und
+    Gästestimmen viel Platz brauchten,
+  - Meldungen auf der Insel verdeckten die Vorratsleiste,
+  - flache Buchten wurden zu einer weißen Schaumfläche,
+  - Münzen lagen halb unter den Dächern der vorderen Häuserreihe.
+- Alles lief auf einem Software-Renderer unter Linux. Auf einem echten Gerät
+  ist dieser Stand nicht geprüft, auch nicht die Bildrate.
+
 ## Oberfläche auf allen Bildschirmen 3.8.1
 
 - 3.8.1 enthält die Quest-Kette aus 3.8.0 und die Korrekturen an der

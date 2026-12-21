@@ -10,6 +10,7 @@ use crate::{
         Assortment, Building, Calling, HarborPlan, MAX_LEVEL, Price, Production, Report, SERVICES,
         Town,
     },
+    tips::Charm,
     trade::SailingRoute,
 };
 
@@ -23,6 +24,7 @@ pub fn street_panel(
     let chapter = &CHAPTERS[town.chapter];
     match game.panel {
         Panel::Brief => brief(p, hud, town, chapter, tutorial),
+        Panel::Charm => charms(p, hud, town),
         Panel::Build => build(p, hud, game, town, chapter),
         Panel::Details => details(p, hud, game, town, chapter),
         Panel::Goals => goals(p, hud, town, chapter),
@@ -197,6 +199,70 @@ pub(super) fn explained_modal(
             });
         });
     });
+}
+
+/// The morning pick: one of three lucky charms for the day.
+fn charms(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town) {
+    let heading = format!("TAG {}", town.day);
+    modal(
+        p,
+        hud,
+        860.0,
+        &heading,
+        "Glücksbringer für heute",
+        "wear_amulet",
+        |page| {
+            label(
+                page,
+                hud,
+                "Such dir einen aus. Er wirkt bis zum Abend.",
+                18.0,
+                Face::Body,
+                SAND,
+            );
+            page.spawn(Node {
+                align_items: AlignItems::Stretch,
+                ..row(12.0)
+            })
+            .with_children(|cards| {
+                for charm in Charm::offer(town) {
+                    button_shell(
+                        cards,
+                        Action::Charm(charm),
+                        Style::Quiet,
+                        false,
+                        Node {
+                            flex_grow: 1.0,
+                            flex_basis: Val::Px(0.0),
+                            min_width: Val::Px(0.0),
+                            align_items: AlignItems::Center,
+                            padding: UiRect::all(Val::Px(if hud.phone { 9.0 } else { 16.0 })),
+                            ..column(8.0)
+                        },
+                    )
+                    .with_children(|tile| {
+                        icon(tile, hud, charm.icon(), if hud.phone { 62.0 } else { 92.0 });
+                        for (words, size, face, tint) in [
+                            (charm.name(), 22.0, Face::Bold, GOLD),
+                            (charm.effect(), 17.0, Face::Body, SAND),
+                        ] {
+                            tile.spawn((
+                                Text::new(words),
+                                TextFont {
+                                    font: hud.fonts[face as usize].clone(),
+                                    font_size: size,
+                                    ..default()
+                                },
+                                TextColor(tint),
+                                TextLayout::new_with_justify(JustifyText::Center),
+                                FocusPolicy::Pass,
+                            ));
+                        }
+                    });
+                }
+            });
+        },
+    );
 }
 
 fn brief(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter, tutorial: bool) {
@@ -3263,15 +3329,19 @@ fn evening(
             let currency = Region::of(town.chapter).currency();
             let tally = &report.tally;
             let mut sources = Vec::new();
-            if tally.income > 0 {
+            let sales = tally.income - tally.tips;
+            if sales > 0 {
                 sources.push(if tally.specialty_income > 0 {
                     format!(
                         "{} aus Verkäufen (davon {} für Lieblingsangebote)",
-                        tally.income, tally.specialty_income
+                        sales, tally.specialty_income
                     )
                 } else {
-                    format!("{} aus Verkäufen", tally.income)
+                    format!("{sales} aus Verkäufen")
                 });
+            }
+            if tally.tips > 0 {
+                sources.push(format!("{} Trinkgeld", tally.tips));
             }
             if tally.caravan_income > 0 {
                 sources.push(format!("{} von Karawanen", tally.caravan_income));
@@ -3900,6 +3970,18 @@ pub fn guide(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game) {
                         "coin",
                         "Abends kommt Geld in die Kasse",
                         "Du bekommst die Einnahmen und 6 Münzen vom Hafen.",
+                    ),
+                    (
+                        "coin",
+                        "nili",
+                        "Trinkgeld einsammeln",
+                        "Zufriedene Gäste lassen Münzen in der Gasse liegen. Schnell hintereinander gesammelt gibt es einen Bonus.",
+                    ),
+                    (
+                        "wear_amulet",
+                        "sun",
+                        "Ein Glücksbringer für den Tag",
+                        "Ab dem zweiten Tag wählst du morgens einen von dreien. Läuft Nili weiter geradeaus, kommt Schwung auf.",
                     ),
                 ],
                 2 => &[

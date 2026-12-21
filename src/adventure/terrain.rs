@@ -31,6 +31,9 @@ pub struct FishingGround {
     pub lot: usize,
 }
 
+/// Treasure chests on the first islands of a region; later ones hide a few more.
+const CHESTS: usize = 3;
+
 #[derive(Clone)]
 pub struct Terrain {
     pub level: Level,
@@ -43,6 +46,8 @@ pub struct Terrain {
     pub outpost: Vec2,
     pub events: [Vec2; SLOTS],
     pub finds: [Vec2; SLOTS],
+    /// Hidden treasure chests.
+    pub chests: Vec<Vec2>,
     pub shore_intake: Vec2,
     pub trade_pier: Vec2,
     pub radius: f32,
@@ -110,6 +115,7 @@ impl Terrain {
             outpost: Vec2::ZERO,
             events: [Vec2::ZERO; SLOTS],
             finds: [Vec2::ZERO; SLOTS],
+            chests: Vec::new(),
             shore_intake: Vec2::ZERO,
             trade_pier: Vec2::ZERO,
             radius,
@@ -178,6 +184,7 @@ impl Terrain {
         map.fill_resources();
         map.enrich();
         map.place_encounters();
+        map.hide_chests();
         map
     }
 
@@ -280,6 +287,45 @@ impl Terrain {
                         && self.plots.iter().all(|p| p.distance(at) > 5.4)
                 })
                 .unwrap_or_else(|| Vec2::from_angle(far_side) * (self.radius_at(far_side) - 2.6));
+        }
+    }
+
+    /// Hides the treasure chests far apart and away from the settlement.
+    fn hide_chests(&mut self) {
+        let seed = self.level.index as u32 * 5_147 + 77;
+        let wanted = CHESTS + self.level.stage / 5;
+        for attempt in 0..600 {
+            if self.chests.len() == wanted {
+                break;
+            }
+            let key = seed + attempt * 3;
+            let angle = unit(key) * std::f32::consts::TAU;
+            let at =
+                Vec2::from_angle(angle) * self.radius_at(angle) * (0.45 + unit(key + 1) * 0.45);
+            let clear = |other: Vec2, gap: f32| other.distance(at) > gap;
+            if self.shore(at) > 2.6
+                && self.height(at) < 4.5
+                && at.length() > 11.0
+                && self.plots.iter().all(|&plot| clear(plot, 5.0))
+                && self.deposits.iter().all(|deposit| clear(deposit.at, 1.7))
+                && self
+                    .events
+                    .iter()
+                    .chain(&self.finds)
+                    .all(|&p| clear(p, 3.0))
+                && self.chests.iter().all(|&chest| clear(chest, 12.0))
+                && [
+                    self.shrine,
+                    self.relic,
+                    self.outpost,
+                    self.shore_intake,
+                    self.trade_pier,
+                ]
+                .into_iter()
+                .all(|p| clear(p, 4.0))
+            {
+                self.chests.push(at);
+            }
         }
     }
 
