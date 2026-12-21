@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use super::{
     architecture::{panel_roof, plinth, stoop, tank},
     buildings::{amphora, flowerpot},
-    mesh::{Batch, Grain, Tint, shift, v},
+    mesh::{Batch, Finish, Grain, Tint, shift, v},
     upgrades::{bench, crate_box},
 };
 use crate::{campaign::harbor_stage, model::Kind};
@@ -118,23 +118,21 @@ fn slab_roof(b: &mut Batch, at: Vec3, width: f32, depth: f32, border: Tint) {
 fn dome(b: &mut Batch, at: Vec3, radius: f32, tint: Tint) {
     let contours = [
         (0.0, 0.86),
-        (0.17, 1.04),
-        (0.42, 0.94),
-        (0.69, 0.65),
-        (0.91, 0.25),
+        (0.08, 0.99),
+        (0.20, 1.04),
+        (0.34, 1.00),
+        (0.50, 0.87),
+        (0.66, 0.68),
+        (0.80, 0.45),
+        (0.91, 0.24),
         (0.99, 0.09),
     ];
-    for pair in contours.windows(2) {
-        let [(a, ra), (c, rc)] = [pair[0], pair[1]];
-        b.frustum(
-            at + Vec3::Y * (a * radius),
-            radius * ra,
-            radius * rc,
-            radius * (c - a),
-            16,
-            shift(tint, (a * 28.0) as i16),
-        );
-    }
+    b.lathe(
+        at,
+        &contours.map(|(y, r)| (y * radius, r * radius)),
+        20,
+        |up| shift(tint, (up * 26.0) as i16 - 4),
+    );
     for (y, r) in [(0.99, 0.085), (1.15, 0.060)] {
         b.frustum(
             at + Vec3::Y * (y * radius),
@@ -148,7 +146,9 @@ fn dome(b: &mut Batch, at: Vec3, radius: f32, tint: Tint) {
 }
 
 fn screen(b: &mut Batch, at: Vec3, width: f32, height: f32, tint: Tint) {
-    b.slab(at, v(width, height, 0.055), shift(WOOD, -22));
+    b.with(Finish::Window, |b| {
+        b.slab(at, v(width, height, 0.055), shift(WOOD, -22));
+    });
     for y in [-height * 0.45, 0.0, height * 0.45] {
         b.slab(at + v(0.0, y, 0.031), v(width, 0.040, 0.039), tint);
     }
@@ -279,28 +279,46 @@ pub(super) fn palm(b: &mut Batch, at: Vec3, scale: f32, seed: f32) {
             shift(SHALE, i as i16 * 5 - 12),
         );
     }
-    for leaf in 0..8 {
-        let angle = leaf as f32 * std::f32::consts::TAU / 8.0 + seed;
-        let wind = v(angle.cos(), 0.0, angle.sin());
-        let cross = v(-wind.z, 0.0, wind.x);
-        let tip =
-            head + wind * (0.83 + (leaf % 3) as f32 * 0.07) * scale + v(0.0, -0.33, 0.0) * scale;
-        for (start, end, wide) in [
-            (head, head + (wind * 0.32 + Vec3::Y * 0.29) * scale, 0.14),
-            (head + (wind * 0.32 + Vec3::Y * 0.29) * scale, tip, 0.12),
-        ] {
-            for side in [-1.0, 1.0] {
-                let wing = (start + end) * 0.5 + cross * (wide * side * scale) - Vec3::Y * 0.033;
-                let face = [start, wing, end];
-                let tint = shift(
-                    [88, 138, 82],
-                    (leaf * 13 % 39) as i16 + if side < 0.0 { 14 } else { 0 },
-                );
-                b.face(&face, tint);
-                b.face(&[face[2], face[1], face[0]], shift(tint, -12));
+    // Arched fronds: every leaf hangs in four steps and narrows towards its tip.
+    b.with(Finish::Sway(0.55), |b| {
+        for leaf in 0..10 {
+            let angle = leaf as f32 * std::f32::consts::TAU / 10.0 + seed;
+            let out = v(angle.cos(), 0.0, angle.sin());
+            let cross = v(-out.z, 0.0, out.x);
+            let reach = 0.86 + (leaf % 3) as f32 * 0.08;
+            let lift = if leaf % 2 == 0 { 0.34 } else { 0.18 };
+            let spine = |t: f32| {
+                let drop = lift * (t * 2.6 - t * t * 3.4) - 0.10 * t * t;
+                head + (out * (reach * t * (1.0 - 0.10 * t)) + Vec3::Y * drop) * scale
+            };
+            let tint = shift([92, 142, 80], (leaf * 13 % 34) as i16 - 6);
+            let widths = [0.05, 0.155, 0.150, 0.095, 0.0];
+            for step in 0..4 {
+                let (a, c) = (spine(step as f32 * 0.25), spine((step + 1) as f32 * 0.25));
+                for side in [-1.0, 1.0] {
+                    let wing = |w: f32| cross * (w * side * scale) - Vec3::Y * (w * 0.55 * scale);
+                    let mut quad = [a, a + wing(widths[step]), c + wing(widths[step + 1]), c];
+                    if side > 0.0 {
+                        quad.reverse();
+                    }
+                    let shade = if side < 0.0 { 13 } else { -5 } + step as i16 * 4;
+                    if step == 3 {
+                        let mut tip = [a, a + wing(widths[3]), c];
+                        if side > 0.0 {
+                            tip.reverse();
+                        }
+                        b.face(&tip, shift(tint, shade));
+                        tip.reverse();
+                        b.face(&tip, shift(tint, shade - 26));
+                        continue;
+                    }
+                    b.face(&quad, shift(tint, shade));
+                    quad.reverse();
+                    b.face(&quad, shift(tint, shade - 26));
+                }
             }
         }
-    }
+    });
     for i in 0..4 {
         let x = (i as f32 - 1.5) * 0.073;
         b.gem(
@@ -603,14 +621,16 @@ fn glassworks(b: &mut Batch, level: u8) {
         v(0.24, 0.22, 0.049),
         WOOD,
     );
-    b.gem(
-        work + v(0.0, 0.28, diameter + 0.028),
-        0.082,
-        0.093,
-        0.038,
-        0.0,
-        SUN,
-    );
+    b.with(Finish::Flame, |b| {
+        b.gem(
+            work + v(0.0, 0.28, diameter + 0.028),
+            0.082,
+            0.093,
+            0.038,
+            0.0,
+            SUN,
+        )
+    });
     if level >= 2 {
         tank(b, v(0.55, 0.15, 0.91), 0.63, 0.54, 0.19, STUCCO, WATER);
     }
@@ -834,7 +854,7 @@ pub(super) fn garden(b: &mut Batch, at: Vec3, chapter: usize, grain: &mut Grain)
     let cap = 0.24 + grain.span(0.04, 0.12);
     for i in 0..3 {
         let p = at + v(i as f32 * 0.18 - 0.16, 0.0, grain.span(-0.21, 0.22));
-        b.gem(
+        b.leaves(
             p + Vec3::Y * 0.085,
             cap * 0.70,
             cap * 0.55,
@@ -921,7 +941,7 @@ pub(super) fn distant(chapter: usize) -> Mesh {
         let x = -53.0 + n as f32 * 9.7;
         let z = -21.5 - grain.span(0.0, 8.2);
         let y = grain.span(1.8, 4.9);
-        b.gem(
+        b.rock(
             v(x, -1.18, z),
             grain.span(6.0, 10.8),
             y,

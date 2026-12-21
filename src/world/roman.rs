@@ -6,7 +6,7 @@ use super::{
         BLUE, GOLD, MARBLE, OAK, TEAL, amphora, awning, cypress, flowerpot, olive, oven, roof,
         shelf,
     },
-    mesh::{Batch, Grain, Tint, shift, v},
+    mesh::{Batch, Finish, Grain, Tint, shift, v},
     upgrades::{bench, crane, crate_box, rail},
 };
 use crate::model::Kind;
@@ -130,7 +130,9 @@ pub(super) fn arch(
 }
 
 fn window(b: &mut Batch, p: Vec3, width: f32, height: f32) {
-    b.slab(p, v(width, height, 0.043), [65, 59, 55]);
+    b.with(Finish::Window, |b| {
+        b.slab(p, v(width, height, 0.043), [72, 84, 88]);
+    });
     b.slab(
         p + v(0.0, -height * 0.50, 0.025),
         v(width + 0.12, 0.075, 0.107),
@@ -728,7 +730,7 @@ fn garden(b: &mut Batch, level: u8) {
         let y = if level >= 5 { 1.90 } else { 1.68 };
         for i in 0..9 {
             let x = -1.04 + i as f32 * 0.26;
-            b.gem(
+            b.leaves(
                 v(x, y, 0.19),
                 0.23,
                 0.133,
@@ -886,7 +888,7 @@ pub fn far_bank(chapter: usize) -> Mesh {
         );
         let depth = grain.span(-3.0, -1.2);
         if i % 3 == 0 {
-            b.gem(
+            b.leaves(
                 v(x, 1.05, z + depth),
                 0.39,
                 1.06,

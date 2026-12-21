@@ -4,7 +4,8 @@ use super::{
     LOT_STEP,
     glow::{Glow, halo},
     landscape,
-    mesh::{Batch, Tint, v},
+    mesh::{Batch, Finish, Tint, v},
+    surface::Matte,
 };
 use crate::{campaign::Region, layout::Layout};
 
@@ -18,8 +19,7 @@ struct Lamp {
 pub(super) fn place(
     parent: &mut ChildSpawnerCommands,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
-    matte: &Handle<StandardMaterial>,
+    matte: &Handle<Matte>,
     glow: &Glow,
     layout: Layout,
     region: Region,
@@ -36,10 +36,6 @@ pub(super) fn place(
     let mut lamps = 0.0;
     let fixture = meshes.add(fixture);
     let flame = meshes.add(flame);
-    let light = materials.add(StandardMaterial {
-        unlit: true,
-        ..default()
-    });
     let edge = (layout.width() as f32 - 1.0) * LOT_STEP * 0.5;
     let mut row = |x: f32, y: f32, z: f32, side: f32| {
         parent
@@ -51,7 +47,7 @@ pub(super) fn place(
             .with_children(|post| {
                 post.spawn((
                     Mesh3d(flame.clone()),
-                    MeshMaterial3d(light.clone()),
+                    MeshMaterial3d(matte.clone()),
                     NotShadowCaster,
                 ));
                 lamps += 1.37;
@@ -127,8 +123,12 @@ fn lamp(region: Region) -> Lamp {
             work.beam(v(-0.09, 1.58, -0.02), v(-0.012, 1.78, 0.15), 0.038, cedar);
             work.beam(v(0.0, 1.79, 0.19), v(0.0, 1.60, 0.19), 0.021, iron);
             let paper = [255, 200, 137];
-            glow.frustum(v(0.0, 1.21, 0.19), 0.098, 0.153, 0.17, 12, paper);
-            glow.frustum(v(0.0, 1.38, 0.19), 0.153, 0.10, 0.18, 12, [255, 218, 165]);
+            glow.with(Finish::Flame, |glow| {
+                glow.frustum(v(0.0, 1.21, 0.19), 0.098, 0.153, 0.17, 12, paper)
+            });
+            glow.with(Finish::Flame, |glow| {
+                glow.frustum(v(0.0, 1.38, 0.19), 0.153, 0.10, 0.18, 12, [255, 218, 165])
+            });
             for (bottom, radius) in [
                 (1.21, 0.106),
                 (1.29, 0.127),
@@ -166,7 +166,9 @@ fn lamp(region: Region) -> Lamp {
             work.frustum(Vec3::ZERO, 0.23, 0.16, 0.14, 8, limestone);
             work.frustum(v(0.0, 0.14, 0.0), 0.092, 0.067, 1.01, 8, bronze);
             work.frustum(v(0.0, 1.13, 0.0), 0.084, 0.18, 0.12, 8, bronze);
-            glow.frustum(v(0.0, 1.23, 0.0), 0.165, 0.16, 0.26, 8, [255, 183, 111]);
+            glow.with(Finish::Flame, |glow| {
+                glow.frustum(v(0.0, 1.23, 0.0), 0.165, 0.16, 0.26, 8, [255, 183, 111])
+            });
             work.frustum(v(0.0, 1.48, 0.0), 0.18, 0.115, 0.078, 8, bronze);
             work.frustum(v(0.0, 1.55, 0.0), 0.115, 0.022, 0.14, 8, [79, 119, 105]);
             for i in 0..8 {
@@ -209,7 +211,9 @@ pub(super) fn doorway(region: Region) -> Mesh {
         }
         Region::Japan | Region::Oasis => {
             b.frustum(Vec3::ZERO, 0.11, 0.13, 0.05, 9, brass);
-            b.frustum(v(0.0, 0.05, 0.0), 0.10, 0.117, 0.15, 9, light);
+            b.with(Finish::Flame, |b| {
+                b.frustum(v(0.0, 0.05, 0.0), 0.10, 0.117, 0.15, 9, light);
+            });
             b.frustum(v(0.0, 0.20, 0.0), 0.118, 0.028, 0.09, 9, brass);
             b.beam(v(0.06, 0.05, 0.084), v(0.06, 0.20, 0.101), 0.020, brass);
         }
@@ -224,20 +228,22 @@ pub(super) fn doorway(region: Region) -> Mesh {
 }
 
 fn fire(b: &mut Batch, at: Vec3, scale: f32, amber: Tint) {
-    b.gem(
-        at + v(0.0, 0.063, 0.0) * scale,
-        0.087 * scale,
-        0.11 * scale,
-        0.075 * scale,
-        0.1,
-        amber,
-    );
-    b.gem(
-        at + v(0.029, 0.123, 0.01) * scale,
-        0.049 * scale,
-        0.114 * scale,
-        0.047 * scale,
-        0.8,
-        [255, 220, 138],
-    );
+    b.with(Finish::Flame, |b| {
+        b.gem(
+            at + v(0.0, 0.063, 0.0) * scale,
+            0.087 * scale,
+            0.11 * scale,
+            0.075 * scale,
+            0.1,
+            amber,
+        );
+        b.gem(
+            at + v(0.029, 0.123, 0.01) * scale,
+            0.049 * scale,
+            0.114 * scale,
+            0.047 * scale,
+            0.8,
+            [255, 220, 138],
+        );
+    });
 }

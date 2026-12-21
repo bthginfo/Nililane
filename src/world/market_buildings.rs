@@ -7,7 +7,7 @@ use super::{
         olive, window,
     },
     japan,
-    mesh::{Batch, shift, v},
+    mesh::{Batch, Finish, shift, v},
     nordic, roman,
     upgrades::{bench, crate_box, rail},
 };
@@ -352,7 +352,7 @@ pub(super) fn roman(b: &mut Batch, kind: Kind, level: u8) {
             if level >= 6 {
                 for i in 0..10 {
                     let x = -1.04 + i as f32 * 0.23;
-                    b.gem(
+                    b.leaves(
                         v(x, 2.00, -0.22),
                         0.20,
                         0.11,
@@ -397,7 +397,7 @@ pub(super) fn japan(b: &mut Batch, kind: Kind, level: u8) {
                 for n in 0..if i == 3 { 3 } else { 6 } {
                     let dz = (n as f32 / if i == 3 { 2.0 } else { 5.0 } - 0.5) * (depth - 0.26);
                     let at = v(x + (n % 2) as f32 * 0.11 - 0.055, 0.27 + h, z + dz);
-                    b.gem(
+                    b.leaves(
                         at,
                         0.145,
                         0.14 + f32::from(level) * 0.014,
@@ -426,7 +426,7 @@ pub(super) fn japan(b: &mut Batch, kind: Kind, level: u8) {
                 for i in 0..9 {
                     let x = -1.12 + i as f32 * 0.28;
                     b.beam(v(x, 1.31, -0.96), v(x, 1.31, -0.44), 0.039, cedar);
-                    b.gem(
+                    b.leaves(
                         v(x, 1.38, -0.65),
                         0.22,
                         0.124,
@@ -470,7 +470,9 @@ pub(super) fn japan(b: &mut Batch, kind: Kind, level: u8) {
                 charcoal,
             );
             b.slab(kiln + v(0.0, 0.27, 0.367), v(0.26, 0.19, 0.05), cedar);
-            b.gem(kiln + v(0.0, 0.25, 0.404), 0.09, 0.068, 0.022, 0.1, GOLD);
+            b.with(Finish::Flame, |b| {
+                b.gem(kiln + v(0.0, 0.25, 0.404), 0.09, 0.068, 0.022, 0.1, GOLD)
+            });
             let count = usize::from(level.min(4)) + 2;
             b.slab(v(-0.53, 0.48, 0.70), v(1.40, 0.11, 0.55), cedar);
             for i in 0..count {
@@ -752,22 +754,26 @@ pub(super) fn nordic(b: &mut Batch, kind: Kind, level: u8) {
             let crown = v(0.0, height + 0.12, -0.12);
             b.frustum(crown, 0.19, 0.35, 0.24, 12, iron);
             b.frustum(crown + Vec3::Y * 0.23, 0.35, 0.36, 0.05, 12, [98, 106, 104]);
-            b.gem(
-                crown + Vec3::Y * 0.35,
-                0.22,
-                0.21,
-                0.20,
-                0.24,
-                [234, 129, 54],
-            );
-            b.gem(
-                crown + v(0.05, 0.47, 0.026),
-                0.103,
-                0.18,
-                0.091,
-                0.5,
-                [254, 189, 87],
-            );
+            b.with(Finish::Flame, |b| {
+                b.gem(
+                    crown + Vec3::Y * 0.35,
+                    0.22,
+                    0.21,
+                    0.20,
+                    0.24,
+                    [234, 129, 54],
+                )
+            });
+            b.with(Finish::Flame, |b| {
+                b.gem(
+                    crown + v(0.05, 0.47, 0.026),
+                    0.103,
+                    0.18,
+                    0.091,
+                    0.5,
+                    [254, 189, 87],
+                )
+            });
             for x in [-0.17, 0.17] {
                 b.beam(v(x, 0.15, 1.05), v(x, height - 0.013, 0.49), 0.06, fir);
             }

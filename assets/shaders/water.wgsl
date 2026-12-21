@@ -1,9 +1,8 @@
-// Stylized low-poly sea for Nililane.
+// Painted sea for Nililane.
 //
-// Every triangle of the sea takes its facet normal from an exaggerated copy of the
-// swell (screen-space derivatives of a "relief" height), so the faceted water catches
-// the light like hammered glass while the surface itself only swells a few centimetres. Sparkles, a soft depth tint from the vertex colours
-// and the scene fog finish the look. Works on desktop and on Android Vulkan 1.1.
+// Soft travelling swells tilt a per-pixel normal, thin bright lines dance over the
+// shallows, and surf rolls in along every coast. The vertex colour holds the depth
+// tint, its alpha the distance to the shore. Works on desktop and Android Vulkan 1.1.
 
 #import bevy_pbr::{
     mesh_functions,
@@ -22,7 +21,7 @@ struct WaterSettings {
     tint: vec4<f32>,
     // rgb: colour of sun glints and sparkles, a: glint strength
     glint: vec4<f32>,
-    // x: facet tilt, y: animation speed, z: sparkle amount, w: swell height
+    // x: roughness, y: animation speed, z: sparkle amount, w: swell height
     motion: vec4<f32>,
 };
 
@@ -38,7 +37,6 @@ struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) world_position: vec3<f32>,
     @location(1) color: vec4<f32>,
-    @location(2) relief: f32,
 };
 
 fn wave(p: vec2<f32>, t: f32, direction: vec2<f32>, number: f32, speed: f32, height: f32) -> vec3<f32> {
@@ -68,7 +66,6 @@ fn vertex(vertex: Vertex) -> VertexOutput {
     out.world_position = world;
     out.clip_position = position_world_to_clip(world);
     out.color = vertex.color;
-    out.relief = s.x * water.motion.x * 1.35;
     return out;
 }
 
@@ -80,14 +77,37 @@ fn hash(p: vec2<f32>) -> f32 {
     return f32((h >> 22u) ^ h) / 4294967295.0;
 }
 
+fn noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let s = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash(i), hash(i + vec2<f32>(1.0, 0.0)), s.x),
+        mix(hash(i + vec2<f32>(0.0, 1.0)), hash(i + vec2<f32>(1.0, 1.0)), s.x),
+        s.y
+    );
+}
+
+// Must match `SHORE_REACH` in `src/world/landscape.rs`.
+const SHORE_REACH: f32 = 8.0;
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
-    // The relief is linear across each triangle, so its derivatives give one normal per facet.
-    let relief = vec3<f32>(in.world_position.x, in.relief, in.world_position.z);
-    var n = normalize(cross(dpdy(relief), dpdx(relief)));
-    if n.y < 0.0 {
-        n = -n;
-    }
+    let p = in.world_position.xz;
+    let t = globals.time * water.motion.y;
+    let rough = water.motion.x;
+    let out = in.color.a * SHORE_REACH;
+    let shallow = 1.0 - smoothstep(0.4, 6.5, out);
+
+    // Three swells plus a small chop that wanders across them.
+    let warp = noise(p * 0.21 + vec2<f32>(t * 0.05, -t * 0.03)) - 0.5;
+    let swells = swell(p + warp * 2.6, t * 0.62);
+    let chop_a = noise(p * vec2<f32>(1.15, 1.9) + vec2<f32>(t * 0.42, t * 0.21));
+    let chop_b = noise(p * vec2<f32>(1.7, 1.25) - vec2<f32>(t * 0.24, t * 0.37) + 19.0);
+    let tilt = swells.yz * rough * 0.42
+        + (vec2<f32>(chop_a, chop_b) - 0.5) * rough * 1.7;
+    let n = normalize(vec3<f32>(-tilt.x, 1.0, -tilt.y));
+
     var to_sun = normalize(vec3<f32>(0.35, 0.80, 0.45));
     var sun_hue = vec3<f32>(1.0);
     if lights.n_directional_lights > 0u {
@@ -98,26 +118,47 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Orthographic camera: the view direction is the same for every fragment.
     let to_eye = normalize(view.world_from_view[2].xyz);
 
-    let light = 0.82 + 0.30 * clamp(dot(n, to_sun), 0.0, 1.0);
+    // Broad currents keep the open sea from being one flat colour.
+    let current = noise(p * 0.085 + vec2<f32>(t * 0.012, 3.0)) * 0.7 + warp * 0.6;
+    let light = 0.80 + 0.30 * clamp(dot(n, to_sun), 0.0, 1.0) + (current - 0.35) * 0.16;
     var color = in.color.rgb * water.tint.rgb * light;
 
-    // A sky reflection lifts facets that tilt towards the viewer.
+    // Sky on the slopes that lean away from the viewer.
     let fresnel = pow(1.0 - clamp(dot(n, to_eye), 0.0, 1.0), 3.0);
-    color += vec3<f32>(0.07, 0.11, 0.14) * fresnel * water.tint.a;
+    color += vec3<f32>(0.10, 0.17, 0.22) * fresnel * water.tint.a;
 
-    // Glitter: the top-down camera never sees the real sun's mirror image, so only
-    // the facets that tilt towards the sun's side flash, the calm ones stay dark.
+    // Thin threads of light: a net on the sandy ground, single streaks further out.
+    let net_a = 1.0 - abs(chop_a * 2.0 - 1.0);
+    let net_b = 1.0 - abs(chop_b * 2.0 - 1.0);
+    let thread = pow(net_a * net_b, mix(9.0, 4.5, shallow));
+    color += water.glint.rgb * (in.color.rgb * 0.6 + 0.12) * thread * mix(0.16, 0.50, shallow)
+        * water.glint.a * water.tint.rgb;
+
+    // Glitter on the side of the sun or moon.
     var sun_side = vec3<f32>(to_sun.x, 0.0, to_sun.z);
     if dot(sun_side, sun_side) < 1e-4 {
         sun_side = vec3<f32>(1.0, 0.0, 0.0);
     }
-    let half_vector = normalize(vec3<f32>(0.0, 1.0, 0.0) + normalize(sun_side) * 0.34);
+    let half_vector = normalize(vec3<f32>(0.0, 1.0, 0.0) + normalize(sun_side) * 0.40);
     let mirror = clamp(dot(n, half_vector), 0.0, 1.0);
-    let glitter = pow(mirror, 220.0) * 0.5 + pow(mirror, 36.0) * 0.05;
-    color += water.glint.rgb * sun_hue * glitter * water.glint.a;
+    color += water.glint.rgb * sun_hue * pow(mirror, 90.0) * 0.16 * water.glint.a;
+
+    // Whitecaps when the wind picks up.
+    let gale = clamp((rough - 0.21) * 5.5, 0.0, 1.0);
+    let crest = smoothstep(0.62, 0.86, chop_a * 0.55 + (swells.x * 0.26 + 0.5) * 0.45);
+    // Surf: a seam that breathes along the coast and waves that roll in and fade.
+    let torn = noise(p * 2.3 + vec2<f32>(t * 0.16, -t * 0.11));
+    let sweep = noise(p * 0.42 + 7.0);
+    let edge = out + (torn - 0.5) * 0.42;
+    let seam = 1.0 - smoothstep(0.10, 0.34, edge - 0.10 * sin(t * 0.85 + sweep * 9.0));
+    let roll = fract(out * 0.44 + t * 0.10 + sweep * 1.4);
+    let line = smoothstep(0.0, 0.05, roll) * (1.0 - smoothstep(0.07, 0.20, roll))
+        * (1.0 - smoothstep(0.9, 3.1, out)) * smoothstep(0.30, 0.55, torn);
+    let foam = clamp(seam * 0.90 + line * 0.62 + crest * gale * 0.55, 0.0, 1.0);
+    color = mix(color, vec3<f32>(0.78, 0.90, 0.88) * (0.25 + 0.75 * water.tint.rgb), foam);
 
     // Tiny twinkles that come and go across the surface.
-    let q = in.world_position.xz * 0.95;
+    let q = p * 0.95;
     let cell = floor(q);
     let seed = hash(cell);
     let offset = vec2<f32>(hash(cell + vec2<f32>(17.0, 3.0)), hash(cell + vec2<f32>(5.0, 29.0)));

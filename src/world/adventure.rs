@@ -19,7 +19,7 @@ use super::{
     Art, Hippo, Limb, StreetCamera, Sun,
     architecture::{gable, panel_roof, plinth},
     buildings::{amphora, flowerpot},
-    mesh::{Batch, Tint, shift, v},
+    mesh::{Batch, Tint, mix, rgba, shift, v},
     upgrades::{crate_box, rail},
 };
 
@@ -208,11 +208,6 @@ pub(crate) fn sync(
                         MeshMaterial3d(art.island_sea.clone()),
                         NotShadowCaster,
                     ));
-                    root.spawn((
-                        Mesh3d(meshes.add(surf(terrain))),
-                        MeshMaterial3d(art.island_sea.clone()),
-                        NotShadowCaster,
-                    ));
                     if !terrain.fishing.is_empty() {
                         let boat = meshes.add(workboat());
                         let fish = meshes.add(school_model());
@@ -263,7 +258,7 @@ pub(crate) fn sync(
                     for patch in woods(terrain, earth) {
                         root.spawn((Mesh3d(meshes.add(patch)), MeshMaterial3d(art.matte.clone())));
                     }
-                    let hall = super::mesh::occlude(civic(region), 0.75, 0.3);
+                    let hall = super::mesh::bake_shade(civic(region), 0.72, true);
                     root.spawn((
                         Mesh3d(meshes.add(hall)),
                         MeshMaterial3d(art.matte.clone()),
@@ -653,10 +648,10 @@ pub(crate) fn sync(
                                 }) {
                                     entry.3.clone()
                                 } else {
-                                    let handle = meshes.add(super::mesh::occlude(
+                                    let handle = meshes.add(super::mesh::bake_shade(
                                         workshop(region, kind, property.tier),
-                                        0.9,
-                                        0.3,
+                                        0.72,
+                                        true,
                                     ));
                                     scene.workshops.push((
                                         region,
@@ -755,7 +750,7 @@ pub(crate) fn sync(
                             }
                             model.spawn((
                                 Mesh3d(lantern.clone()),
-                                MeshMaterial3d(art.lantern_material.clone()),
+                                MeshMaterial3d(art.matte.clone()),
                                 Transform::from_xyz(1.34, 0.08, 1.27),
                                 NotShadowCaster,
                             ));
@@ -1120,6 +1115,7 @@ pub(crate) fn animate(
     mut civic_lights: Query<&mut PointLight, With<CivicLight>>,
     mut sun: Query<(&mut Transform, &mut DirectionalLight), With<Sun>>,
     art: Res<Art>,
+    mut mood: ResMut<super::surface::Mood>,
     mut waters: ResMut<Assets<super::water::Water>>,
     mut civic_glow: Query<&mut super::glow::Halo, With<CivicGlow>>,
     mut scene: ParamSet<(
@@ -1368,25 +1364,39 @@ pub(crate) fn animate(
         building.scale.y = 0.075 + ease * 0.925;
         building.translation.y = lift.base - (1.0 - ease) * 0.10;
     }
+    let dusk = night / 0.86;
+    // The low sun of morning and evening, between full day and full night.
+    let sunset = (1.0 - (dusk - 0.30).abs() / 0.34).clamp(0.0, 1.0);
+    *mood = super::surface::Mood {
+        night: dusk,
+        sunset,
+        bright: 1.0,
+        wind: 0.42,
+    };
     if let Ok((mut sun, mut light)) = sun.single_mut() {
-        sun.rotation = Quat::from_euler(EulerRot::YXZ, -0.65 + phase.sin() * 0.38, -0.81, 0.0);
-        light.illuminance = 11_200.0 - night * 8_900.0;
-        light.color = Color::srgb(1.0 - night * 0.50, 0.93 - night * 0.28, 0.79 + night * 0.21);
+        sun.rotation = Quat::from_euler(
+            EulerRot::YXZ,
+            -0.65 + phase.sin() * 0.38,
+            -0.86 + sunset * 0.26,
+            0.0,
+        );
+        light.illuminance = 10_600.0 - night * 8_700.0 - sunset * 900.0;
+        let day = v(1.0, 0.94, 0.82).lerp(v(1.0, 0.68, 0.44), sunset);
+        let color = day.lerp(v(0.54, 0.70, 1.0), (dusk * 1.3 - 0.3).clamp(0.0, 1.0));
+        light.color = Color::srgb(color.x, color.y, color.z);
     }
-    ambient.brightness = 360.0 - night * 70.0;
-    ambient.color = Color::srgb(0.94 - night * 0.38, 0.93 - night * 0.22, 1.0);
-    clear.0 = Color::srgb(
-        0.40 - night * 0.24,
-        0.61 - night * 0.32,
-        0.67 - night * 0.21,
-    );
+    ambient.brightness = 340.0 + dusk * 70.0;
+    ambient.color = Color::srgb(0.94 - dusk * 0.30, 0.93 - dusk * 0.16, 1.0);
+    let sky = v(0.40, 0.66, 0.72)
+        .lerp(v(0.72, 0.52, 0.46), sunset * 0.7)
+        .lerp(v(0.12, 0.21, 0.36), dusk);
+    clear.0 = Color::srgb(sky.x, sky.y, sky.z);
     for mut lamp in &mut civic_lights {
         lamp.intensity = night * 9800.0;
     }
     for mut halo in &mut civic_glow {
         halo.strength = ((night - 0.25) / 0.45).clamp(0.0, 1.0);
     }
-    let dusk = night / 0.86;
     let sea = super::water::Settings::calm(Vec3::ONE.lerp(v(0.44, 0.58, 0.80), dusk), 0.05)
         .weather((Weather::Clear, Weather::Clear, 1.0), dusk);
     if waters
@@ -1462,7 +1472,7 @@ fn palette(region: Region) -> Palette {
 }
 
 /// Smooth value noise in 0..1, identical on every platform.
-fn value_noise(p: Vec2, seed: u32) -> f32 {
+pub(super) fn value_noise(p: Vec2, seed: u32) -> f32 {
     let cell = p.floor();
     let f = p - cell;
     let s = f * f * (Vec2::splat(3.0) - 2.0 * f);
@@ -1474,11 +1484,6 @@ fn value_noise(p: Vec2, seed: u32) -> f32 {
     let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * s.x;
     let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * s.x;
     top + (bottom - top) * s.y
-}
-
-fn mix(a: Tint, b: Tint, t: f32) -> Tint {
-    let t = t.clamp(0.0, 1.0);
-    std::array::from_fn(|i| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * t) as u8)
 }
 
 /// The walkways between the plots: the broad yard in front of the hall and the lanes.
@@ -1526,12 +1531,16 @@ impl Lanes {
     }
 }
 
+fn seed_of(terrain: &Terrain) -> u32 {
+    terrain.level.index as u32 * 7_919 + 3_571
+}
+
 fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
     let mut b = Batch::default();
-    let step = if terrain.level.stage < 5 { 1.68 } else { 2.01 };
+    let step = if terrain.level.stage < 5 { 1.05 } else { 1.30 };
     let span = (terrain.radius * 1.18 / step).ceil() as i32;
     let lanes = Lanes::new(terrain);
-    let seed = terrain.level.index as u32 * 7_919 + 3_571;
+    let seed = seed_of(terrain);
     // Lush hollows and sun-dried slopes keep the grass from looking like one carpet.
     let lush = shift(mix(colors.turf, colors.leaves, 0.45), -10);
     let dry = mix(colors.turf, colors.coast, 0.42);
@@ -1575,42 +1584,57 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
         );
         shift(tint, ((detail - 0.5) * 16.0) as i16)
     };
-    for row in -span..span {
-        for col in -span..span {
-            let at = Vec2::new(col as f32, row as f32) * step;
-            if terrain.shore(at) < -1.6 * step {
-                continue;
-            }
-            let corner = |dx, dz| {
-                let x = (col + dx + 112) as u32;
-                let z = (row + dz + 112) as u32;
-                let seed = x * 2543 + z * 1531 + terrain.level.index as u32 * 121;
-                let p = at
-                    + (Vec2::new(dx as f32, dz as f32)
-                        + (Vec2::new(unit(seed), unit(seed + 304)) - Vec2::splat(0.5)) * 0.47)
-                        * step;
-                v(p.x, terrain.height(p), p.y)
-            };
-            let [a, c, d, e] = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
-            let height = (a.y + d.y) * 0.5;
-            let t = unit(
-                (row + 92) as u32 * 2389
-                    + (col + 92) as u32 * 337
-                    + terrain.level.index as u32 * 57,
-            );
-            let sweep = (at.x * 0.23 + at.y * 0.14).sin() * (at.y * 0.18).cos();
-            let shade = (sweep * 7.0 + (t - 0.50) * 9.0) as i16;
-            let centre = |p: Vec3, q: Vec3, r: Vec3| {
-                let m = (p + q + r) / 3.0;
-                Vec2::new(m.x, m.z)
-            };
-            b.face(&[a, e, d], shift(ground(centre(a, e, d), height, t), shade));
-            b.face(
-                &[a, d, c],
-                shift(ground(centre(a, d, c), height, t), shade - 5),
-            );
+    // Meadows and beaches flow softly; steep slopes break into facets of bare rock.
+    let columns = (span * 2 + 1) as usize;
+    let mut corners = Vec::with_capacity(columns * columns);
+    for row in -span..=span {
+        for col in -span..=span {
+            let seed = (col + 112) as u32 * 2543
+                + (row + 112) as u32 * 1531
+                + terrain.level.index as u32 * 121;
+            let p = (Vec2::new(col as f32, row as f32)
+                + (Vec2::new(unit(seed), unit(seed + 304)) - Vec2::splat(0.5)) * 0.42)
+                * step;
+            let y = terrain.height(p);
+            let t = value_noise(p * 0.42, seed_of(terrain));
+            let sweep = (p.x * 0.23 + p.y * 0.14).sin() * (p.y * 0.18).cos();
+            let shade = (sweep * 6.0 + (t - 0.5) * 8.0) as i16;
+            corners.push((v(p.x, y, p.y), shift(ground(p, y, t), shade)));
         }
     }
+    let mut soft = Vec::new();
+    for row in 0..columns - 1 {
+        for col in 0..columns - 1 {
+            let at = |dx: usize, dz: usize| ((row + dz) * columns + col + dx) as u32;
+            let middle = Vec2::new(
+                (col as f32 + 0.5 - span as f32) * step,
+                (row as f32 + 0.5 - span as f32) * step,
+            );
+            if terrain.shore(middle) < -2.7 {
+                continue;
+            }
+            for triangle in [
+                [at(0, 0), at(0, 1), at(1, 1)],
+                [at(0, 0), at(1, 1), at(1, 0)],
+            ] {
+                let [a, c, d] = triangle.map(|i| corners[i as usize].0);
+                let slope = (c - a).cross(d - a).normalize_or(Vec3::Y);
+                let top = a.y.max(c.y).max(d.y);
+                if top < 0.35 || slope.y > 0.80 && top < 3.0 {
+                    soft.push(triangle);
+                    continue;
+                }
+                let base = corners[triangle[0] as usize].1;
+                let tone = unit(triangle[0] * 7 + triangle[2]) * 20.0 - 10.0;
+                b.face(&[a, c, d], shift(mix(base, colors.rock, 0.62), tone as i16));
+            }
+        }
+    }
+    let corners: Vec<_> = corners
+        .into_iter()
+        .map(|(point, tint)| (point, rgba(tint, 1.0)))
+        .collect();
+    b.smooth(&corners, &soft);
     // Flagstones laid along the yard and the lanes; the earth shows between them.
     let flag = |b: &mut Batch, p: Vec2, size: Vec2, n: u32| {
         let spin = (unit(n) - 0.5) * 0.36;
@@ -1719,86 +1743,71 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
     b.mesh()
 }
 
+/// The sea around the island. Like in the harbour, the vertex alpha carries the distance
+/// to the shore, from which the shader draws the surf.
 fn sea(terrain: &Terrain) -> Mesh {
-    const CELL: f32 = 2.4;
-    const SHALLOW: [f32; 3] = [102.0, 198.0, 194.0];
-    const DEEP: [f32; 3] = [36.0, 108.0, 142.0];
+    const LEVEL: f32 = -1.18;
+    let (shallow, deep): (Tint, Tint) = match terrain.level.region {
+        Region::Greece => ([92, 206, 196], [22, 100, 142]),
+        Region::Rome => ([116, 198, 178], [32, 102, 130]),
+        Region::Japan => ([100, 194, 184], [28, 94, 134]),
+        Region::Nordic => ([112, 176, 182], [32, 78, 118]),
+        Region::Oasis => ([100, 206, 186], [18, 100, 126]),
+    };
+    let reach = super::landscape::SHORE_REACH;
     let mut b = Batch::default();
-    let span = (terrain.radius * 2.2 / CELL).ceil() as i32;
-    let tint = |q: Vec2, seed: u32| -> Tint {
-        // Turquoise over the sand, darker blue where the shelf drops away.
-        let depth = (-terrain.shore(q) / 15.0).clamp(0.0, 1.0).powf(0.7);
-        let jitter = (unit(seed) - 0.5) * 9.0;
-        std::array::from_fn(|i| (SHALLOW[i] + (DEEP[i] - SHALLOW[i]) * depth + jitter) as u8)
+    let mut corners = Vec::new();
+    let mut triangles = Vec::new();
+    let mut known = std::collections::HashMap::new();
+    let mut quad = |p: Vec2, size: f32| {
+        let ring = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)].map(|(dx, dz)| {
+            let q = p + Vec2::new(dx, dz) * size;
+            // Neighbouring cells share their corners.
+            let key = ((q.x * 10.0).round() as i32, (q.y * 10.0).round() as i32);
+            if let Some(&index) = known.get(&key) {
+                return index;
+            }
+            // The beach dips under the sea a hand's breadth inside the shore.
+            let out = 0.21 - terrain.shore(q);
+            let banks = (value_noise(q * 0.11, 40) - 0.5) * 4.0 * (out / 5.0).clamp(0.0, 1.0);
+            let depth = ((out + banks) / 17.0).clamp(0.0, 1.0).powf(0.62);
+            corners.push((
+                v(q.x, LEVEL, q.y),
+                rgba(mix(shallow, deep, depth), (out / reach).clamp(0.0, 1.0)),
+            ));
+            let index = corners.len() as u32 - 1;
+            known.insert(key, index);
+            index
+        });
+        triangles.push([ring[0], ring[1], ring[2]]);
+        triangles.push([ring[0], ring[2], ring[3]]);
     };
-    // Fine facets along the coast, broad ones on the open sea where they read the same.
-    let quad = |b: &mut Batch, p: Vec2, size: f32, seed: u32| {
-        let corner = |dx: f32, dz: f32| v(p.x + dx * size, -1.18, p.y + dz * size);
-        b.face(
-            &[corner(0.0, 0.0), corner(0.0, 1.0), corner(1.0, 1.0)],
-            tint(p + Vec2::new(0.33, 0.66) * size, seed),
-        );
-        b.face(
-            &[corner(0.0, 0.0), corner(1.0, 1.0), corner(1.0, 0.0)],
-            tint(p + Vec2::new(0.66, 0.33) * size, seed + 1),
-        );
-    };
-    let blocks = span / 3 + 1;
+    // Fine cells along the coast, broad ones on the open sea where they read the same.
+    const CELL: f32 = 7.2;
+    let blocks = (terrain.radius * 2.2 / CELL).ceil() as i32 + 1;
     for row in -blocks..blocks {
         for col in -blocks..blocks {
-            let corner = Vec2::new(col as f32, row as f32) * CELL * 3.0;
-            let seed = (row + 400) as u32 * 7919 + (col + 400) as u32 * 104_729;
-            if terrain.shore(corner + Vec2::splat(CELL * 1.5)) < -(CELL * 2.2 + 13.0) {
-                quad(&mut b, corner, CELL * 3.0, seed);
+            let corner = Vec2::new(col as f32, row as f32) * CELL;
+            let shore = terrain.shore(corner + Vec2::splat(CELL * 0.5));
+            let parts = if shore > CELL {
                 continue;
-            }
-            for k in 0..9 {
-                let p = corner + Vec2::new((k % 3) as f32, (k / 3) as f32) * CELL;
-                if terrain.shore(p + Vec2::splat(CELL * 0.5)) > CELL * 1.2 {
-                    continue;
+            } else if shore < -CELL - 13.0 {
+                1
+            } else if shore < -CELL - 2.0 {
+                3
+            } else {
+                6
+            };
+            let size = CELL / parts as f32;
+            for k in 0..parts * parts {
+                let p = corner + Vec2::new((k % parts) as f32, (k / parts) as f32) * size;
+                if terrain.shore(p + Vec2::splat(size * 0.5)) < 4.5 {
+                    quad(p, size);
                 }
-                quad(&mut b, p, CELL, seed + k * 2);
             }
         }
     }
-    b.mesh()
-}
-
-/// Two bands of surf that follow the coastline and ride on the swell.
-fn surf(terrain: &Terrain) -> Mesh {
-    let mut b = Batch::default();
-    let steps = (terrain.radius * 4.2) as usize;
-    let rim = |angle: f32, inset: f32| {
-        let direction = Vec2::from_angle(angle);
-        let radius = terrain.shore(direction) + 1.0;
-        let p = direction * (radius - inset);
-        (p, direction)
-    };
-    for (lane, inset, width, tint, y) in [
-        (0_u32, 0.85, 0.62, [226, 244, 236], -1.145),
-        (1, -0.15, 0.24, [176, 228, 220], -1.152),
-    ] {
-        for i in 0..steps {
-            let seed = i as u32 * 31 + lane * 977 + terrain.level.index as u32 * 13;
-            if lane == 1 && unit(seed) < 0.38 {
-                continue;
-            }
-            let a0 = i as f32 / steps as f32 * std::f32::consts::TAU;
-            let a1 = (i + 1) as f32 / steps as f32 * std::f32::consts::TAU;
-            let wobble = |s: u32| (unit(s) - 0.5) * 0.16;
-            let (p0, d0) = rim(a0, inset + wobble(seed));
-            let (p1, d1) = rim(a1, inset + wobble(seed + 1));
-            let half = width * (0.75 + unit(seed + 2) * 0.5) * 0.5;
-            let quad = [
-                p0 - d0 * half,
-                p1 - d1 * half,
-                p1 + d1 * half,
-                p0 + d0 * half,
-            ]
-            .map(|q| v(q.x, y, q.y));
-            b.face(&quad, shift(tint, (unit(seed + 3) * 10.0) as i16 - 5));
-        }
-    }
+    b.smooth(&corners, &triangles);
     b.mesh()
 }
 
@@ -1820,7 +1829,7 @@ fn woods(terrain: &Terrain, colors: Palette) -> impl Iterator<Item = Mesh> {
         let b = &mut patches[patch(p)];
         let at = v(p.x, height, p.y);
         for j in 0..3 {
-            b.gem(
+            b.leaves(
                 at + v(j as f32 * 0.17, size * 0.18, (j % 2) as f32 * 0.23),
                 size * 0.27,
                 size * 0.26,
@@ -1878,7 +1887,7 @@ fn woods(terrain: &Terrain, colors: Palette) -> impl Iterator<Item = Mesh> {
         [226, 146, 168],
     ];
     for i in 0..(560 + terrain.level.stage as u32 * 36) {
-        let n = seed ^ (i * 2_654_435_761);
+        let n = seed ^ i.wrapping_mul(2_654_435_761);
         let near = unit(n) < 0.62;
         let p = if near {
             let a = unit(n + 1) * std::f32::consts::TAU;
@@ -1974,7 +1983,7 @@ fn scenery_model(
     let mut b = Batch::default();
     let at = Vec3::ZERO;
     if kind == Good::Stone {
-        b.gem(
+        b.rock(
             Vec3::Y * size * 0.14,
             size * 0.62,
             size * 0.37,
@@ -2195,7 +2204,7 @@ fn spent_model(region: Region, kind: Good) -> Mesh {
             .into_iter()
             .enumerate()
             {
-                mesh.gem(
+                mesh.rock(
                     v(x, size * 0.24, z),
                     size,
                     size * 0.46,
@@ -2226,7 +2235,7 @@ fn spent_model(region: Region, kind: Good) -> Mesh {
         Good::Local if region == Region::Nordic => {
             mesh.frustum(Vec3::ZERO, 0.64, 0.53, 0.045, 8, [135, 123, 104]);
             for (x, z) in [(-0.43, 0.19), (0.42, 0.22), (0.2, -0.43)] {
-                mesh.gem(v(x, 0.055, z), 0.12, 0.069, 0.093, z, [112, 116, 110]);
+                mesh.rock(v(x, 0.055, z), 0.12, 0.069, 0.093, z, [112, 116, 110]);
             }
         }
         _ => {
@@ -2256,22 +2265,20 @@ fn conifer(b: &mut Batch, at: Vec3, s: f32, color: Palette, snow: bool) {
         .into_iter()
         .enumerate()
     {
-        b.frustum(
+        b.tier(
             at + Vec3::Y * s * y,
-            r * s,
-            0.012,
+            r * s * 1.12,
             h * s,
-            7,
-            shift(color.leaves, i as i16 * 9 - 11),
+            at.x + s * 9.0 + i as f32 * 1.3,
+            shift(color.leaves, i as i16 * 8 - 16),
         );
         if snow {
-            b.frustum(
-                at + Vec3::Y * s * (y + h * 0.25),
-                r * s * 0.77,
-                0.015,
-                h * s * 0.77,
-                7,
-                [205, 222, 212],
+            b.tier(
+                at + Vec3::Y * s * (y + h * 0.24),
+                r * s * 0.88,
+                h * s * 0.80,
+                at.x + s * 9.0 + i as f32 * 1.3,
+                [210, 224, 222],
             );
         }
     }
@@ -2697,7 +2704,7 @@ mod tests {
             let colors = palette(terrain.level.region);
             let ground = landscape(&terrain, colors).count_vertices();
             let plants: usize = woods(&terrain, colors).map(|m| m.count_vertices()).sum();
-            let water = sea(&terrain).count_vertices() + surf(&terrain).count_vertices();
+            let water = sea(&terrain).count_vertices();
             let total = ground + plants + water;
             assert!(
                 total < 200_000,

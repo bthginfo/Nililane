@@ -1,4 +1,5 @@
 use crate::{
+    adventure::terrain::unit,
     campaign::Region,
     layout::{Layout, Shore, lot_id},
 };
@@ -6,34 +7,30 @@ use bevy::prelude::*;
 
 use super::{
     LOT_STEP,
+    adventure::value_noise,
     buildings::{
         BLUE, CREAM, GOLD, IVORY, MARBLE, OAK, TEAL, amphora, column, cypress, flowerpot, olive,
     },
     lot_position,
-    mesh::{Batch, Grain, Tint, shift, v},
+    mesh::{Batch, Grain, Tint, mix, rgba, shift, v},
 };
 
 const LANDING_CENTER: f32 = 6.95;
 const LANDING_DEPTH: f32 = 0.65;
 pub(super) const LANDING_EDGE: f32 = LANDING_CENTER + LANDING_DEPTH * 0.5;
 pub(super) const WATER_LEVEL: f32 = -0.442;
+/// The sea shader knows the shore up to this distance; must match `water.wgsl`.
+pub(super) const SHORE_REACH: f32 = 8.0;
 pub(super) const WAKE_LEVEL: f32 = WATER_LEVEL + 0.025;
 
 pub fn quay(layout: Layout) -> f32 {
     lot_position(layout.dock(), layout.width()).x + 1.78
 }
 
-pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
-    let columns = layout.width();
-    let mut b = Batch::default();
-    let region = Region::of(chapter);
-    let roman = region == Region::Rome;
-    let japan = region == Region::Japan;
-    let nordic = region == Region::Nordic;
-    let oasis = region == Region::Oasis;
-    let mut grain = Grain::new(401 + chapter as u32 * 4051);
-    let wide = columns as f32 * LOT_STEP * 0.5 + 2.6;
-    let coast = [
+/// The corners of the harbour island, clockwise from above.
+fn coast(layout: Layout, grain: &mut Grain) -> [Vec2; 12] {
+    let wide = layout.width() as f32 * LOT_STEP * 0.5 + 2.6;
+    [
         (-wide - 0.7, -3.4),
         (-wide + 0.6, -5.6),
         (-wide * 0.53, -6.8),
@@ -63,7 +60,55 @@ pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
             x + grain.span(-0.23, 0.24),
             z + waterfront + grain.span(-0.16, 0.19),
         )
-    });
+    })
+    .map(|(x, z)| Vec2::new(x, z))
+}
+
+/// Rounds the corners off into small bays and points.
+fn shoreline(corners: &[Vec2; 12]) -> Vec<Vec2> {
+    const STEPS: usize = 7;
+    let n = corners.len();
+    (0..n * STEPS)
+        .map(|i| {
+            let (corner, t) = (i / STEPS, (i % STEPS) as f32 / STEPS as f32);
+            let [a, b, c, d] = [n - 1, 0, 1, 2].map(|k| corners[(corner + k) % n]);
+            let smooth = 0.5
+                * (2.0 * b
+                    + (c - a) * t
+                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t
+                    + (3.0 * b - a - 3.0 * c + d) * t * t * t);
+            let nook = value_noise(smooth * 0.9, 77) - 0.5;
+            smooth * (1.0 + nook * 0.022)
+        })
+        .collect()
+}
+
+/// Distance from the shoreline, positive on the water.
+fn offshore(shore: &[Vec2], p: Vec2) -> f32 {
+    let mut inside = false;
+    let mut near = f32::MAX;
+    for (i, &a) in shore.iter().enumerate() {
+        let b = shore[(i + 1) % shore.len()];
+        let along = ((p - a).dot(b - a) / (b - a).length_squared().max(1e-6)).clamp(0.0, 1.0);
+        near = near.min(p.distance_squared(a + (b - a) * along));
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            inside = !inside;
+        }
+    }
+    near.sqrt() * if inside { -1.0 } else { 1.0 }
+}
+
+pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
+    let columns = layout.width();
+    let mut b = Batch::default();
+    let region = Region::of(chapter);
+    let roman = region == Region::Rome;
+    let japan = region == Region::Japan;
+    let nordic = region == Region::Nordic;
+    let oasis = region == Region::Oasis;
+    let mut grain = Grain::new(401 + chapter as u32 * 4051);
+    let wide = columns as f32 * LOT_STEP * 0.5 + 2.6;
+    let coast = shoreline(&coast(layout, &mut grain));
     let (earth, edge) = if oasis {
         let earth = super::oasis::paving(2, 1, chapter);
         (shift(earth, -13), shift(earth, -46))
@@ -96,17 +141,14 @@ pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
         ][chapter % 8];
         (earth, shift(earth, -39))
     };
-    island(&mut b, &coast, earth, edge, 0.0, -0.60);
-    let shore = coast.map(|(x, z)| (x * 1.032, z * 1.065));
-    island(
-        &mut b,
-        &shore,
-        [196, 191, 145],
-        [133, 161, 138],
-        -0.28,
-        -0.64,
-    );
-
+    let grass = match region {
+        Region::Greece => [146, 160, 98],
+        Region::Rome => [139, 157, 97],
+        Region::Japan => [121, 153, 103],
+        Region::Nordic => [119, 146, 107],
+        Region::Oasis => [184, 162, 104],
+    };
+    island(&mut b, &coast, earth, grass, edge, chapter as u32);
     let ramp = lot_position(0, columns).x - 2.25;
     let steps = ((wide - ramp) / 0.52) as usize;
     for i in 0..steps {
@@ -235,24 +277,92 @@ pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
     b.mesh()
 }
 
-fn island(b: &mut Batch, outline: &[(f32, f32)], upper: Tint, cliff: Tint, y: f32, water: f32) {
-    // Outline is clockwise from above, so top triangles face the sky.
-    for i in 0..outline.len() {
-        let (x1, z1) = outline[i];
-        let (x2, z2) = outline[(i + 1) % outline.len()];
-        let a = v(x1, y, z1);
-        let c = v(x2, y, z2);
-        b.face(&[Vec3::Y * y, c, a], shift(upper, (i * 7 % 12) as i16 - 4));
-        b.face(
-            &[
-                a,
-                c,
-                v(x2 * 1.025, water, z2 * 1.025),
-                v(x1 * 1.025, water, z1 * 1.025),
-            ],
-            shift(cliff, (i * 13 % 21) as i16 - 8),
-        );
+fn island(b: &mut Batch, shore: &[Vec2], earth: Tint, grass: Tint, cliff: Tint, seed: u32) {
+    const RINGS: [f32; 10] = [0.0, 0.28, 0.46, 0.58, 0.68, 0.77, 0.85, 0.92, 0.97, 1.0];
+    let n = shore.len();
+    let mut corners = Vec::with_capacity(n * RINGS.len());
+    let mut triangles = Vec::new();
+    for (ring, &t) in RINGS.iter().enumerate() {
+        for (i, &edge) in shore.iter().enumerate() {
+            let p = edge * t;
+            // Grass gathers behind the houses and at the ends of the street.
+            let away =
+                ((p.y.abs() - 3.3) * 0.9).max((edge.length() * t - edge.length() + 1.6) * 0.8);
+            let patch = value_noise(p * 0.55, seed * 31 + 5) * 0.75
+                + value_noise(p * 1.7, seed * 17 + 9) * 0.25;
+            let green = ((patch - 0.40) * 3.2).clamp(0.0, 1.0) * away.clamp(0.0, 1.0);
+            let tone = (value_noise(p * 1.1, seed + 3) - 0.5) * 15.0;
+            let worn = if ring + 1 == RINGS.len() { -12.0 } else { 0.0 };
+            let tint = shift(mix(earth, grass, green * 0.92), (tone + worn) as i16);
+            corners.push((v(p.x, 0.0, p.y), rgba(tint, 1.0)));
+            if ring + 1 < RINGS.len() {
+                let at = |ring: usize, i: usize| (ring * n + i % n) as u32;
+                // The shoreline runs clockwise from above, so these face the sky.
+                triangles.push([at(ring, i), at(ring + 1, i + 1), at(ring + 1, i)]);
+                if ring > 0 {
+                    triangles.push([at(ring, i), at(ring, i + 1), at(ring + 1, i + 1)]);
+                }
+            }
+        }
     }
+    b.smooth(&corners, &triangles);
+    // Layered rock below the lawn, with uneven courses.
+    let layers = [
+        (1.0, 0.0),
+        (1.006, -0.07),
+        (0.997, -0.21),
+        (1.013, -0.34),
+        (1.020, -0.66),
+    ];
+    let point = |i: usize, layer: usize| {
+        let (out, y) = layers[layer];
+        let edge = shore[i % n];
+        let rough = if layer == 0 {
+            0.0
+        } else {
+            unit((i % n) as u32 * 131 + layer as u32 * 977 + seed) - 0.5
+        };
+        let p = edge * (out + rough * 0.012);
+        v(p.x, y + rough * 0.05, p.y)
+    };
+    for i in 0..n {
+        for layer in 0..layers.len() - 1 {
+            let tone = [14, -4, -15, -29][layer] + (i * 13 + layer * 7) as i16 % 11 - 5;
+            b.face(
+                &[
+                    point(i, layer),
+                    point(i + 1, layer),
+                    point(i + 1, layer + 1),
+                    point(i, layer + 1),
+                ],
+                shift(cliff, tone),
+            );
+        }
+    }
+    // A narrow beach that runs out under the water.
+    let mut sand = Vec::with_capacity(n * 3);
+    let mut faces = Vec::new();
+    for (row, y, tint) in [
+        (0, -0.30, [214, 198, 152]),
+        (1, -0.385, [206, 190, 146]),
+        (2, -0.50, [158, 160, 128]),
+    ] {
+        for i in 0..n {
+            let edge = shore[i];
+            let along = shore[(i + 1) % n] - shore[(i + n - 1) % n];
+            let out = Vec2::new(along.y, -along.x).normalize_or_zero();
+            let out = if out.dot(edge) < 0.0 { -out } else { out };
+            let width = 0.34 + value_noise(edge * 0.42, seed + 11) * 0.42;
+            let p = edge * 0.985 + out * (width * row as f32 * 0.5 + 0.12);
+            sand.push((v(p.x, y, p.y), rgba(tint, 1.0)));
+            if row < 2 {
+                let at = |row: usize, i: usize| (row * n + i % n) as u32;
+                faces.push([at(row, i), at(row, i + 1), at(row + 1, i + 1)]);
+                faces.push([at(row, i), at(row + 1, i + 1), at(row + 1, i)]);
+            }
+        }
+    }
+    b.smooth(&sand, &faces);
 }
 
 fn meadow(b: &mut Batch, center: Vec3, size: f32, grain: &mut Grain) {
@@ -318,7 +428,7 @@ fn sculpt_terraces(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) 
         let x = -wide + 0.35 + n as f32 * (wide * 2.0 - 0.9) / 17.0;
         let z = grain.span(-5.72, -4.85);
         let rise = grain.span(0.38, 0.89);
-        b.gem(
+        b.rock(
             v(x, 0.13, z),
             grain.span(0.93, 1.63),
             rise,
@@ -494,38 +604,58 @@ fn market_rope(b: &mut Batch, x1: f32, z1: f32, x2: f32, z2: f32) {
     }
 }
 
-pub fn water(columns: usize, region: Region) -> Mesh {
-    let mut b = Batch::default();
-    let wide = columns as f32 * LOT_STEP * 0.5 + 2.6;
-    let mut grain = Grain::new(59);
-    const CELL: f32 = 2.0;
-    for zi in -32..=31 {
-        for xi in -35..=34 {
-            let z = zi as f32 * CELL;
-            let x = xi as f32 * CELL;
-            let depth = ((x.abs() - wide + 1.0).max(0.0) + (z.abs() - 2.8).max(0.0)) / 16.0;
-            let depth = depth.clamp(0.0, 1.0);
-            let mix = |shallow: f32, deep: f32| (shallow + (deep - shallow) * depth) as u8;
-            let tint = match region {
-                Region::Greece => [mix(100.0, 36.0), mix(177.0, 112.0), mix(166.0, 142.0)],
-                Region::Rome => [mix(125.0, 49.0), mix(170.0, 111.0), mix(151.0, 124.0)],
-                Region::Japan => [mix(109.0, 43.0), mix(172.0, 103.0), mix(159.0, 133.0)],
-                Region::Nordic => [mix(110.0, 48.0), mix(151.0, 82.0), mix(156.0, 112.0)],
-                Region::Oasis => [mix(97.0, 29.0), mix(160.0, 105.0), mix(142.0, 112.0)],
-            };
-            let point = |x, z| v(x, WATER_LEVEL, z);
-            let a = point(x, z);
-            let c = point(x + CELL, z + CELL);
-            b.face(
-                &[a, point(x, z + CELL), c],
-                shift(tint, grain.span(-3.5, 3.5) as i16),
-            );
-            b.face(
-                &[a, c, point(x + CELL, z)],
-                shift(tint, grain.span(-3.5, 3.5) as i16),
+/// The open sea with the shallows painted around the island. The vertex alpha carries
+/// the distance to the shore, see [`SHORE_REACH`].
+pub fn water(layout: Layout, chapter: usize) -> Mesh {
+    let region = Region::of(chapter);
+    let shore = shoreline(&coast(layout, &mut Grain::new(401 + chapter as u32 * 4051)));
+    let wide = layout.width() as f32 * LOT_STEP * 0.5 + 2.6;
+    // Narrow cells around the island, wide ones out at sea.
+    let axis = |near: f32, far: f32| {
+        let mut lines = vec![0.0_f32];
+        while lines[lines.len() - 1] < far {
+            let x = lines[lines.len() - 1];
+            lines.push(
+                x + if x < near {
+                    0.72
+                } else {
+                    0.72 + (x - near) * 0.22
+                },
             );
         }
+        let mirrored: Vec<f32> = lines.iter().skip(1).rev().map(|x| -x).collect();
+        [mirrored, lines].concat()
+    };
+    let (xs, zs) = (axis(wide + 3.0, 74.0), axis(10.0, 66.0));
+    let (shallow, deep): (Tint, Tint) = match region {
+        Region::Greece => ([92, 200, 190], [22, 96, 138]),
+        Region::Rome => ([122, 190, 168], [38, 98, 122]),
+        Region::Japan => ([104, 188, 176], [32, 90, 128]),
+        Region::Nordic => ([112, 166, 172], [36, 72, 108]),
+        Region::Oasis => ([104, 200, 176], [20, 96, 116]),
+    };
+    let mut corners = Vec::with_capacity(xs.len() * zs.len());
+    let mut triangles = Vec::new();
+    for (row, &z) in zs.iter().enumerate() {
+        for (col, &x) in xs.iter().enumerate() {
+            let p = Vec2::new(x, z);
+            let out = offshore(&shore, p);
+            let banks = (value_noise(p * 0.16, chapter as u32 + 40) - 0.5) * 3.2;
+            let depth = ((out + banks * (out / 4.0).clamp(0.0, 1.0)) / 13.0).clamp(0.0, 1.0);
+            let tint = mix(shallow, deep, depth.powf(0.62));
+            corners.push((
+                v(x, WATER_LEVEL, z),
+                rgba(tint, (out / SHORE_REACH).clamp(0.0, 1.0)),
+            ));
+            if row + 1 < zs.len() && col + 1 < xs.len() {
+                let at = |row: usize, col: usize| (row * xs.len() + col) as u32;
+                triangles.push([at(row, col), at(row + 1, col), at(row + 1, col + 1)]);
+                triangles.push([at(row, col), at(row + 1, col + 1), at(row, col + 1)]);
+            }
+        }
     }
+    let mut b = Batch::default();
+    b.smooth(&corners, &triangles);
     b.mesh()
 }
 
@@ -550,24 +680,6 @@ pub fn foam(columns: usize, lane: usize) -> Mesh {
                 v(x, 0.0, z - depth),
             ],
             [116, 192, 185],
-        );
-    }
-    for i in 0..34 {
-        let x = -wide + (i as f32 / 33.0) * wide * 2.0;
-        let z = 5.02 + (x * 0.28).cos() * 0.29 + lane as f32 * 0.18 + grain.span(-0.11, 0.16);
-        let len = grain.span(0.17, 0.68);
-        b.face(
-            &[
-                v(x - len, 0.0, z),
-                v(x, 0.0, z + 0.075),
-                v(x + len, 0.0, z),
-                v(x, 0.0, z - 0.026),
-            ],
-            if lane == 0 {
-                [182, 220, 200]
-            } else {
-                [134, 205, 191]
-            },
         );
     }
     b.mesh()
@@ -599,7 +711,7 @@ pub fn islands(chapter: usize) -> Mesh {
     .enumerate()
     {
         for j in 0..6 {
-            b.gem(
+            b.rock(
                 v(
                     x + (j as f32 - 2.0) * (w * 0.44),
                     -0.56,

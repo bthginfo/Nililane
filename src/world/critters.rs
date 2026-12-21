@@ -5,6 +5,7 @@ use bevy::{pbr::NotShadowCaster, prelude::*};
 use super::{
     glow::{Glow, Halo},
     mesh::{Batch, Tint, v},
+    surface::Matte,
 };
 use crate::adventure::{Adventure, Terrain, terrain::unit};
 
@@ -68,7 +69,7 @@ fn wings(color: Tint) -> Mesh {
 pub(crate) fn spawn(
     root: &mut ChildSpawnerCommands,
     meshes: &mut Assets<Mesh>,
-    matte: &Handle<StandardMaterial>,
+    matte: &Handle<Matte>,
     glow: &Glow,
     bird: &Handle<Mesh>,
     terrain: &Terrain,

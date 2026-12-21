@@ -182,7 +182,7 @@ fn agora(b: &mut Batch, tier: u8) {
                 10,
                 [200, 124, 76],
             );
-            b.gem(
+            b.leaves(
                 v(side * 1.26, 0.51, 1.04),
                 0.22,
                 0.17,
@@ -399,7 +399,7 @@ fn pagoda(b: &mut Batch, tier: u8) {
                     0.058,
                     wood,
                 );
-                b.gem(
+                b.leaves(
                     v(side * 1.31, 0.85, -0.23),
                     0.24,
                     0.20,
@@ -544,7 +544,7 @@ fn palace(b: &mut Batch, tier: u8) {
         if tier >= 3 {
             let x = side * 1.19;
             b.frustum(v(x, 0.17, 0.72), 0.21, 0.23, 0.28, 9, [169, 97, 72]);
-            b.gem(v(x, 0.54, 0.73), 0.21, 0.15, 0.21, 0.42, [114, 157, 100]);
+            b.leaves(v(x, 0.54, 0.73), 0.21, 0.15, 0.21, 0.42, [114, 157, 100]);
         }
         if tier >= 4 {
             post(

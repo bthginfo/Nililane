@@ -88,7 +88,7 @@ pub fn run() {
             use_gpu_instance_buffer_builder: false,
             ..default()
         });
-    app.add_plugins((plugins, world::water::plugin()));
+    app.add_plugins((plugins, world::water::plugin(), world::surface::plugin()));
 
     embed_assets(&app);
     let mut campaign = Campaign::load();
@@ -108,6 +108,7 @@ pub fn run() {
         .init_resource::<Controls>()
         .init_resource::<Hud>()
         .init_resource::<world::Reactions>()
+        .init_resource::<world::surface::Mood>()
         .insert_resource(AmbientLight {
             color: Color::srgb_u8(231, 230, 252),
             brightness: 245.0,
@@ -174,6 +175,8 @@ pub fn run() {
                     world::animate_confetti,
                     world::adventure_fireworks,
                     world::haze,
+                    world::surface::adopt,
+                    world::surface::shade,
                 )
                     .chain(),
             )
@@ -273,6 +276,7 @@ fn embed_assets(app: &App) {
         "nacht-0", "nacht-1", "nacht-2", "nacht-3", "nacht-4",
     );
     add!(
+        "shaders/surface.wgsl",
         "shaders/water.wgsl",
         "fonts/DMSans-Bold.ttf",
         "fonts/DMSans-Medium.ttf",

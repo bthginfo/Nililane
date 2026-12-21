@@ -19,6 +19,7 @@ use super::{
     buildings::{CREAM, GOLD, MARBLE, OAK},
     mesh::{Batch, Tint, shift, v},
     motion::{self, Motion, Path},
+    surface::Matte,
 };
 
 const STYLES: usize = 24;
@@ -64,7 +65,7 @@ pub fn stage(
     meshes: &mut Assets<Mesh>,
     bind_poses: &mut Assets<SkinnedMeshInverseBindposes>,
     materials: &mut Assets<StandardMaterial>,
-    matte: &Handle<StandardMaterial>,
+    matte: &Handle<Matte>,
 ) {
     let clothes = Region::ALL.map(|region| {
         std::array::from_fn(|index| {

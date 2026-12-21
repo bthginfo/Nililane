@@ -4,6 +4,7 @@ use crate::game::{BUILD_TIME, Construction, Game};
 
 use super::{
     mesh::{Batch, Tint, v},
+    surface::Matte,
     upgrades,
 };
 
@@ -117,7 +118,7 @@ impl Parts {
         parent: &mut ChildSpawnerCommands,
         at: Vec3,
         work: Construction,
-        matte: &Handle<StandardMaterial>,
+        matte: &Handle<Matte>,
     ) {
         parent.spawn((
             Mesh3d(self.frame.clone()),

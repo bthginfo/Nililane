@@ -4,7 +4,7 @@ use crate::{campaign::JAPAN_START, model::Kind};
 
 use super::{
     architecture::{plinth, tank},
-    mesh::{Batch, Grain, Tint, shift, v},
+    mesh::{Batch, Finish, Grain, Tint, shift, v},
 };
 
 const TILE: Tint = [58, 72, 84];
@@ -127,7 +127,12 @@ pub(super) fn roof(b: &mut Batch, center: Vec3, width: f32, depth: f32, rise: f3
 }
 
 pub(super) fn lattice(b: &mut Batch, at: Vec3, width: f32, height: f32, panel: Tint) {
-    b.slab(at, v(width, height, 0.06), panel);
+    let finish = if panel == PAPER {
+        Finish::Window
+    } else {
+        Finish::Matte
+    };
+    b.with(finish, |b| b.slab(at, v(width, height, 0.06), panel));
     for i in 0..=4 {
         let x = (i as f32 / 4.0 - 0.5) * width;
         b.slab(
@@ -147,7 +152,9 @@ pub(super) fn lattice(b: &mut Batch, at: Vec3, width: f32, height: f32, panel: T
 
 pub(super) fn lantern(b: &mut Batch, at: Vec3, color: Tint, scale: f32) {
     let size = scale * 0.106;
-    b.gem(at, size, size * 1.35, size, 0.5, color);
+    b.with(Finish::Flame, |b| {
+        b.gem(at, size, size * 1.35, size, 0.5, color);
+    });
     for y in [-0.11, 0.11] {
         b.frustum(
             at + v(0.0, y * scale, 0.0),
@@ -257,7 +264,7 @@ fn townhouse(b: &mut Batch, inn: bool, level: u8) {
         }
     } else {
         b.slab(v(-0.89, 0.35, 1.09), v(0.44, 0.22, 0.20), TIMBER);
-        b.gem(v(-0.89, 0.51, 1.09), 0.30, 0.11, 0.17, 0.4, JADE);
+        b.leaves(v(-0.89, 0.51, 1.09), 0.30, 0.11, 0.17, 0.4, JADE);
     }
 }
 
@@ -408,7 +415,7 @@ fn tea_garden(b: &mut Batch, level: u8) {
         );
         for i in 0..7 {
             let x = -0.93 + i as f32 * 0.31;
-            b.gem(
+            b.leaves(
                 v(x, 0.40 + raise, z),
                 0.237,
                 0.19 + f32::from(level) * 0.011,
@@ -797,7 +804,7 @@ pub(super) fn bamboo(b: &mut Batch, at: Vec3, scale: f32) {
                 scale * 0.023,
                 JADE,
             );
-            b.gem(
+            b.leaves(
                 joint + v(side * scale * 0.25, scale * 0.15, 0.0),
                 scale * 0.14,
                 scale * 0.036,
@@ -824,7 +831,7 @@ fn maple(b: &mut Batch, at: Vec3, scale: f32, foliage: Tint) {
     {
         let p = at + v(x, y, z) * scale;
         b.beam(mid, p - Vec3::Y * size * scale * 0.27, 0.055 * scale, CEDAR);
-        b.gem(
+        b.leaves(
             p,
             size * scale,
             size * 0.51 * scale,
@@ -839,13 +846,12 @@ fn cedar(b: &mut Batch, at: Vec3, size: f32, color: Tint) {
     b.frustum(at, size * 0.08, size * 0.035, size * 1.19, 7, TIMBER);
     for n in 0..4 {
         let tier = n as f32;
-        b.frustum(
+        b.tier(
             at + Vec3::Y * size * (0.31 + tier * 0.25),
-            size * (0.41 - tier * 0.072),
-            size * 0.035,
+            size * (0.47 - tier * 0.080),
             size * (0.44 - tier * 0.023),
-            7,
-            shift(color, n * 9),
+            at.x + tier * 1.3,
+            shift(color, n * 7 - 6),
         );
     }
 }
@@ -865,11 +871,13 @@ pub(super) fn stone_lantern(b: &mut Batch, at: Vec3, scale: f32) {
         v(0.33, 0.09, 0.33) * scale,
         STONE,
     );
-    b.slab(
-        at + Vec3::Y * 0.55 * scale,
-        Vec3::splat(0.19 * scale),
-        PAPER,
-    );
+    b.with(Finish::Window, |b| {
+        b.slab(
+            at + Vec3::Y * 0.55 * scale,
+            Vec3::splat(0.19 * scale),
+            PAPER,
+        );
+    });
     for x in [-0.11, 0.11] {
         for z in [-0.11, 0.11] {
             b.slab(
@@ -951,7 +959,7 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         let z = grain.span(-6.1, -5.01);
         let p = v(x, -0.29, z);
         let h = grain.span(0.50, 1.32) + (i % 4) as f32 * 0.13;
-        b.gem(
+        b.rock(
             p,
             1.96,
             h,
@@ -1023,7 +1031,7 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         let x = -wide + 1.6 + i as f32 * (wide * 2.0 - 3.20) / 4.0;
         if (i + local) % 3 != 2 {
             let at = v(x, -0.23, 5.0 + grain.span(-0.2, 0.26));
-            b.gem(
+            b.rock(
                 at,
                 grain.span(0.29, 0.73),
                 0.35,
@@ -1044,7 +1052,7 @@ pub fn distant(chapter: usize) -> Mesh {
         for j in 0..4 {
             let at = v(x + j as f32 * 2.2, -0.7, z + grain.span(-1.7, 1.7));
             let color = shift([105, 148, 135], (j * 11 + i * 7) as i16 % 31 - 12);
-            b.gem(
+            b.rock(
                 at,
                 grain.span(3.0, 5.5),
                 grain.span(1.6, 4.7),

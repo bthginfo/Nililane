@@ -4,7 +4,7 @@ use crate::{campaign::NORDIC_START, model::Kind};
 
 use super::{
     architecture::{panel_roof, tank},
-    mesh::{Batch, Grain, Tint, shift, v},
+    mesh::{Batch, Finish, Grain, Tint, shift, v},
 };
 
 const OAK: Tint = [99, 71, 52];
@@ -173,7 +173,7 @@ fn footing(b: &mut Batch, width: f32, depth: f32) {
         shift(STONE, -16),
     );
     for i in 0..8 {
-        b.gem(
+        b.rock(
             v((i as f32 / 7.0 - 0.5) * width * 0.9, 0.118, depth * 0.49),
             width * 0.077,
             0.112,
@@ -228,12 +228,16 @@ fn hall(b: &mut Batch, feast: bool, level: u8) {
     if level >= 5 {
         for x in [-0.67, 0.59] {
             b.slab(v(x, roof_y - 0.14, 0.747), v(0.28, 0.187, 0.07), DARK);
-            b.slab(v(x, roof_y - 0.14, 0.794), v(0.198, 0.122, 0.028), GOLD);
+            b.with(Finish::Window, |b| {
+                b.slab(v(x, roof_y - 0.14, 0.794), v(0.198, 0.122, 0.028), GOLD);
+            });
         }
     }
     for x in [-0.74, 0.70] {
         b.slab(v(x, 0.752, 0.750), v(0.27, 0.26, 0.085), DARK);
-        b.slab(v(x, 0.746, 0.807), v(0.194, 0.177, 0.036), GOLD);
+        b.with(Finish::Window, |b| {
+            b.slab(v(x, 0.746, 0.807), v(0.194, 0.177, 0.036), GOLD);
+        });
         b.slab(v(x, 0.747, 0.837), v(0.030, 0.223, 0.018), OAK);
     }
     let flue = v(-0.52, roof_y + 0.37, -0.28);
@@ -569,7 +573,7 @@ fn well(b: &mut Batch, level: u8) {
     b.frustum(v(0.0, 0.171, 0.10), 0.56, 0.55, 0.39, 9, STONE);
     for n in 0..10 {
         let t = n as f32 * std::f32::consts::TAU / 10.0;
-        b.gem(
+        b.rock(
             v(t.cos() * 0.48, 0.545, t.sin() * 0.48 + 0.10),
             0.183,
             0.13,
@@ -840,15 +844,20 @@ fn pine(b: &mut Batch, at: Vec3, height: f32, color: Tint, snow: bool) {
         let y = 0.22 + 0.168 * n as f32;
         let radius = (0.29 - 0.056 * n as f32) * height;
         let p = at + v(0.0, y * height, 0.0);
-        b.frustum(p, radius, 0.012, height * 0.37, 7, shift(color, n * 8));
+        b.tier(
+            p,
+            radius * 1.12,
+            height * 0.37,
+            at.x + n as f32 * 1.3,
+            shift(color, n * 7 - 8),
+        );
         if snow {
-            b.frustum(
-                p + v(0.0, height * 0.114, 0.0),
-                radius * 0.72,
-                0.013,
-                height * 0.248,
-                7,
-                [192, 207, 201],
+            b.tier(
+                p + v(0.0, height * 0.095, 0.0),
+                radius * 0.84,
+                height * 0.285,
+                at.x + n as f32 * 1.3,
+                [206, 220, 220],
             );
         }
     }
@@ -878,7 +887,7 @@ pub fn garden(b: &mut Batch, p: Vec3, chapter: usize, grain: &mut Grain) {
         );
     }
     for (x, z) in [(-0.72, 0.61), (0.56, 0.46)] {
-        b.gem(
+        b.rock(
             p + v(x, 0.16, z),
             0.36,
             0.24,
@@ -892,7 +901,7 @@ pub fn garden(b: &mut Batch, p: Vec3, chapter: usize, grain: &mut Grain) {
 fn landmark(b: &mut Batch, p: Vec3, style: usize) {
     match style {
         0 => {
-            b.gem(p + v(0.0, 0.54, 0.0), 0.39, 0.75, 0.24, 0.2, STONE);
+            b.rock(p + v(0.0, 0.54, 0.0), 0.39, 0.75, 0.24, 0.2, STONE);
             let at = p + v(0.0, 0.55, 0.217);
             for i in 0..4 {
                 let y = -0.25 + i as f32 * 0.16;
@@ -942,7 +951,7 @@ fn landmark(b: &mut Batch, p: Vec3, style: usize) {
                 );
             }
             for x in [-0.52, 0.52] {
-                b.gem(p + v(x, 0.16, 0.0), 0.219, 0.211, 0.27, 0.5, STONE);
+                b.rock(p + v(x, 0.16, 0.0), 0.219, 0.211, 0.27, 0.5, STONE);
             }
         }
     }
@@ -963,8 +972,8 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         let z = grain.span(-6.36, -4.69);
         let base = v(x, -0.23, z);
         let h = grain.span(0.43, 1.65);
-        b.gem(base, 1.44, h, 1.40, grain.span(0.0, 4.0), shift(STONE, -26));
-        b.gem(
+        b.rock(base, 1.44, h, 1.40, grain.span(0.0, 4.0), shift(STONE, -26));
+        b.rock(
             base + v(0.09, h * 0.30, -0.11),
             1.22,
             h * 0.79,
@@ -986,7 +995,7 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         let x = -wide + i as f32 * (2.0 * wide - 0.65) / 7.0;
         let z = 4.44 + grain.span(-0.26, 0.34);
         if (x - wide + 3.0).abs() > 1.6 {
-            b.gem(
+            b.rock(
                 v(x, -0.19, z + 0.62),
                 grain.span(0.31, 0.77),
                 grain.span(0.34, 0.65),
@@ -1016,7 +1025,7 @@ pub fn distant(chapter: usize) -> Mesh {
         for ridge in 0..3 {
             let p = v(x + ridge as f32 * 3.8, -0.56, z + rng.span(-1.1, 1.7));
             let shade = shift([119, 150, 153], i as i16 * 3 - ridge as i16 * 6);
-            b.gem(
+            b.rock(
                 p,
                 w,
                 high * rng.span(0.60, 0.95),
@@ -1025,7 +1034,7 @@ pub fn distant(chapter: usize) -> Mesh {
                 shade,
             );
             if local / 6 <= 1 && (i + ridge) % 3 != 0 {
-                b.gem(
+                b.rock(
                     p + v(0.0, high * 0.59, 0.0),
                     w * 0.36,
                     high * 0.29,

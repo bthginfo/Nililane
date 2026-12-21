@@ -7,6 +7,7 @@ use crate::{cosmetics::Cosmetic, save::Campaign};
 use super::{
     buildings::{CREAM, GOLD},
     mesh::{Batch, Tint, shift, v},
+    surface::Matte,
 };
 
 #[derive(Component)]
@@ -15,7 +16,7 @@ pub struct Costume(Cosmetic);
 pub(super) fn spawn(
     parent: &mut ChildSpawnerCommands,
     meshes: &mut Assets<Mesh>,
-    material: &Handle<StandardMaterial>,
+    material: &Handle<Matte>,
 ) {
     for item in Cosmetic::ALL {
         parent.spawn((

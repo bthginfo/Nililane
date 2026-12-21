@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use super::{
     architecture::{gable, panel_roof, plinth, stoop, tank},
-    mesh::{Batch, Tint, shift, v},
+    mesh::{Batch, Finish, Tint, shift, v},
     upgrades::{bench, canopy, crane, crate_box, rail},
 };
 use crate::model::Kind;
@@ -45,14 +45,16 @@ pub(super) fn oven(b: &mut Batch, p: Vec3, brick: Tint) {
     b.frustum(p + Vec3::Y * 0.35, 0.43, 0.31, 0.26, 12, shift(brick, 12));
     b.frustum(p + Vec3::Y * 0.61, 0.31, 0.085, 0.18, 12, shift(brick, 21));
     b.slab(p + v(0.0, 0.29, 0.395), v(0.30, 0.26, 0.047), [69, 48, 44]);
-    b.gem(
-        p + v(0.019, 0.265, 0.427),
-        0.069,
-        0.083,
-        0.016,
-        0.3,
-        [246, 155, 72],
-    );
+    b.with(Finish::Flame, |b| {
+        b.gem(
+            p + v(0.019, 0.265, 0.427),
+            0.069,
+            0.083,
+            0.016,
+            0.3,
+            [246, 155, 72],
+        )
+    });
     b.slab(p + v(0.0, 0.425, 0.403), v(0.36, 0.067, 0.083), CREAM);
 }
 
@@ -176,7 +178,11 @@ pub(super) fn roof(b: &mut Batch, x: f32, z: f32, y: f32, h: f32, color: Tint) {
 }
 
 pub(super) fn window(b: &mut Batch, x: f32, y: f32, z: f32, color: Tint) {
-    b.slab(v(x, y, z), v(0.34, 0.44, 0.034), shift(TEAL, -31));
+    b.with(Finish::Window, |b| {
+        b.slab(v(x, y, z), v(0.34, 0.44, 0.034), shift(TEAL, -31));
+    });
+    b.slab(v(x, y, z + 0.020), v(0.022, 0.42, 0.016), MARBLE);
+    b.slab(v(x, y + 0.02, z + 0.020), v(0.32, 0.022, 0.016), MARBLE);
     for side in [-1.0, 1.0] {
         b.slab(
             v(x + side * 0.184, y, z + 0.025),
@@ -405,7 +411,7 @@ pub(super) fn tavern(b: &mut Batch, roman: bool, level: u8) {
             1.58 + 0.045 * (i as f32).sin(),
             0.73,
         );
-        b.gem(at, 0.31, 0.105, 0.144, i as f32, shift(leaf, i * 5 - 16));
+        b.leaves(at, 0.31, 0.105, 0.144, i as f32, shift(leaf, i * 5 - 16));
         if i % 2 == 0 {
             b.gem(
                 at + v(0.085, -0.115, 0.09),
@@ -455,7 +461,7 @@ pub(super) fn herb_garden(b: &mut Batch, roman: bool, level: u8) {
                 -0.53 + j as f32 * 1.04 / (count - 1) as f32,
             );
             let color = [[104, 158, 113], [84, 139, 70], [138, 142, 101]][i];
-            b.gem(
+            b.leaves(
                 at,
                 0.16,
                 0.16,
@@ -505,7 +511,7 @@ pub(super) fn herb_garden(b: &mut Batch, roman: bool, level: u8) {
         for i in 0..9 {
             let x = -1.10 + i as f32 * 0.275;
             b.beam(v(x, 1.33, -0.89), v(x, 1.33, -0.77 + depth), 0.046, OAK);
-            b.gem(
+            b.leaves(
                 v(x, 1.37, -0.73 + (i % 2) as f32 * 0.16),
                 0.21,
                 0.116,
@@ -570,7 +576,9 @@ fn pottery(b: &mut Batch, level: u8) {
         TERRACOTTA,
     );
     b.slab(kiln + v(0.0, 0.34, 0.39), v(0.24, 0.22, 0.042), OAK);
-    b.gem(kiln + v(0.0, 0.32, 0.419), 0.075, 0.061, 0.018, 0.27, GOLD);
+    b.with(Finish::Flame, |b| {
+        b.gem(kiln + v(0.0, 0.32, 0.419), 0.075, 0.061, 0.018, 0.27, GOLD)
+    });
     if level >= 2 {
         shelf(b, v(-0.80, 0.15, 0.84), TEAL);
     }
@@ -659,22 +667,21 @@ fn inn(b: &mut Batch, level: u8) {
 }
 
 pub fn amphora(b: &mut Batch, p: Vec3, s: f32, color: Tint) {
-    b.frustum(p, s * 0.09, s * 0.16, s * 0.18, 9, shift(color, -12));
-    b.frustum(
-        p + v(0.0, s * 0.18, 0.0),
-        s * 0.16,
-        s * 0.08,
-        s * 0.18,
-        9,
-        color,
-    );
-    b.frustum(
-        p + v(0.0, s * 0.36, 0.0),
-        s * 0.074,
-        s * 0.086,
-        s * 0.075,
-        9,
-        shift(color, 13),
+    b.lathe(
+        p,
+        &[
+            (0.0, 0.075),
+            (0.05, 0.115),
+            (0.13, 0.156),
+            (0.20, 0.162),
+            (0.28, 0.125),
+            (0.345, 0.078),
+            (0.40, 0.070),
+            (0.435, 0.090),
+        ]
+        .map(|(y, r)| (y * s, r * s)),
+        11,
+        |up| shift(color, (up * 26.0) as i16 - 13),
     );
     for sign in [-1.0, 1.0] {
         b.beam(
@@ -694,7 +701,7 @@ pub fn amphora(b: &mut Batch, p: Vec3, s: f32, color: Tint) {
 
 pub fn flowerpot(b: &mut Batch, p: Vec3, s: f32, bloom: Tint) {
     b.frustum(p, s * 0.13, s * 0.18, s * 0.20, 8, TERRACOTTA);
-    b.gem(
+    b.leaves(
         p + v(0.0, s * 0.26, 0.0),
         s * 0.24,
         s * 0.17,
@@ -733,12 +740,11 @@ pub fn column(b: &mut Batch, p: Vec3, h: f32, radius: f32) {
         10,
         IVORY,
     );
-    b.frustum(
+    b.fluted(
         p + v(0.0, 0.16, 0.0),
-        radius,
-        radius * 0.86,
+        radius * 1.03,
+        radius * 0.89,
         h - 0.29,
-        12,
         MARBLE,
     );
     b.frustum(
@@ -970,7 +976,7 @@ fn grove(b: &mut Batch, level: u8) {
     if level >= 4 {
         for i in 0..8 {
             let x = i as f32 * 0.23 - 0.81;
-            b.gem(
+            b.leaves(
                 v(x, 1.38 + (x * 6.0).sin() * 0.09, 1.01),
                 0.23,
                 0.15,
@@ -978,7 +984,7 @@ fn grove(b: &mut Batch, level: u8) {
                 x,
                 shift(HERB, 8 + (i * 9 % 26) as i16),
             );
-            b.gem(v(x, 1.26, 1.105), 0.062, 0.073, 0.052, x, [128, 79, 121]);
+            b.leaves(v(x, 1.26, 1.105), 0.062, 0.073, 0.052, x, [128, 79, 121]);
         }
     }
     if level >= 6 {
@@ -1003,7 +1009,7 @@ pub fn olive(b: &mut Batch, p: Vec3, s: f32) {
             s * 0.072,
             OAK,
         );
-        b.gem(
+        b.leaves(
             p + v(x, y, z) * s,
             s * 0.47,
             s * 0.39,
@@ -1021,7 +1027,7 @@ pub fn cypress(b: &mut Batch, p: Vec3, s: f32) {
         (1.42, 0.83, 0.32, 2),
         (1.94, 0.60, 0.24, 11),
     ] {
-        b.gem(
+        b.leaves(
             p + v(0.0, y * s, 0.0),
             w * s,
             h * s,

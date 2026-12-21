@@ -16,6 +16,7 @@ use super::{
     buildings::amphora,
     mesh::{Batch, Tint, shift, v},
     people::{self, Cast, StationGesture, WorkerJoint},
+    surface::Matte,
     upgrades::crate_box,
 };
 
@@ -280,7 +281,7 @@ fn meeting(region: Region, event: Event) -> Mesh {
 fn art_part(
     root: &mut ChildSpawnerCommands,
     meshes: &mut Assets<Mesh>,
-    handle: &Handle<StandardMaterial>,
+    handle: &Handle<Matte>,
     mesh: Mesh,
     at: Vec3,
     motion: Motion,
@@ -439,7 +440,7 @@ pub(crate) fn sync(
                                 art_part(
                                     root,
                                     &mut meshes,
-                                    &art.gold,
+                                    &art.lantern_material,
                                     flame.mesh(),
                                     Vec3::ZERO,
                                     Motion::Fire { index, slot },

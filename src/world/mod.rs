@@ -38,6 +38,7 @@ mod people;
 mod roman;
 mod ships;
 mod sky;
+pub(crate) mod surface;
 mod upgrades;
 pub(crate) mod water;
 mod work;
@@ -45,7 +46,7 @@ mod work;
 use std::collections::HashMap;
 
 use bevy::{
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::{bloom::Bloom, tonemapping::Tonemapping},
     pbr::{CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
     render::{
@@ -68,6 +69,7 @@ use self::{
     buildings::GOLD,
     construction::{Assembly, Part, Parts},
     mesh::{Batch, v},
+    surface::Matte,
 };
 
 pub const LOT_STEP: f32 = crate::layout::LOT_SPACING;
@@ -118,7 +120,9 @@ pub(crate) struct TempleBell(usize);
 
 #[derive(Resource)]
 pub struct Art {
-    matte: Handle<StandardMaterial>,
+    matte: Handle<Matte>,
+    /// The same surface for things that move, see [`surface::Surfaces`].
+    live: Handle<Matte>,
     sea: Handle<StandardMaterial>,
     water: Handle<water::Water>,
     pub(crate) island_sea: Handle<water::Water>,
@@ -130,7 +134,7 @@ pub struct Art {
     sails: [[Handle<Mesh>; 3]; Region::ALL.len()],
     temple_bell: Handle<Mesh>,
     doorway: [Handle<Mesh>; Region::ALL.len()],
-    lantern_material: Handle<StandardMaterial>,
+    lantern_material: Handle<Matte>,
     pub(crate) glow: glow::Glow,
     house: Handle<Scene>,
     store: Handle<Scene>,
@@ -157,6 +161,7 @@ pub fn setup(
     mut bind_poses: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut waters: ResMut<Assets<water::Water>>,
     mut images: ResMut<Assets<Image>>,
+    mut mattes: ResMut<Assets<Matte>>,
 ) {
     let glow = glow::prepare(&mut meshes, &mut images, &mut materials);
     commands.insert_resource(glow.clone());
@@ -164,6 +169,10 @@ pub fn setup(
         .spawn((
             StreetCamera,
             Camera3d::default(),
+            Camera {
+                hdr: cfg!(not(target_os = "android")),
+                ..default()
+            },
             Tonemapping::AcesFitted,
             // A light haze over the far water and islands gives the scene depth.
             bevy::pbr::DistanceFog {
@@ -199,7 +208,15 @@ pub fn setup(
         ))
         .insert_if(bevy::core_pipeline::fxaa::Fxaa::default(), || {
             cfg!(target_os = "android")
-        });
+        })
+        // Phones keep the cheaper target; there the flames glow through their halos alone.
+        .insert_if(
+            Bloom {
+                intensity: 0.11,
+                ..Bloom::NATURAL
+            },
+            || cfg!(not(target_os = "android")),
+        );
     commands.insert_resource(DirectionalLightShadowMap {
         size: if cfg!(target_os = "android") {
             1024
@@ -227,10 +244,11 @@ pub fn setup(
         Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, -0.58, -0.81, 0.0)),
     ));
 
-    let matte = materials.add(StandardMaterial {
-        perceptual_roughness: 0.91,
-        ..default()
-    });
+    let surface::Surfaces {
+        still: matte,
+        moving: live,
+        lit,
+    } = surface::prepare(&mut mattes);
     let sea = materials.add(StandardMaterial {
         unlit: true,
         ..default()
@@ -248,6 +266,7 @@ pub fn setup(
         Region::ALL.map(|region| std::array::from_fn(|i| meshes.add(ships::sail(region, i))));
     let art = Art {
         matte,
+        live,
         sea,
         water: waters.add(water::Water {
             settings: water::Settings::calm(Vec3::ONE, 0.024),
@@ -261,10 +280,7 @@ pub fn setup(
         sails,
         temple_bell: meshes.add(japan::bell()),
         doorway: Region::ALL.map(|region| meshes.add(lanterns::doorway(region))),
-        lantern_material: materials.add(StandardMaterial {
-            unlit: true,
-            ..default()
-        }),
+        lantern_material: lit,
         kinds: HashMap::new(),
         glow: glow.clone(),
         work: Parts::prepare(&mut meshes, &mut materials),
@@ -312,12 +328,12 @@ pub fn setup(
         ))
         .with_children(|parent| {
             parent.spawn(SceneRoot(scene("embedded://models/hippo.glb", 0)));
-            clothes::spawn(parent, &mut meshes, &art.matte);
+            clothes::spawn(parent, &mut meshes, &art.live);
             for job in Job::ALL {
                 parent.spawn((
                     JobPack(job),
                     Mesh3d(meshes.add(actors::pack(job))),
-                    MeshMaterial3d(art.matte.clone()),
+                    MeshMaterial3d(art.live.clone()),
                     Transform::default(),
                     Visibility::Hidden,
                     bevy::pbr::NotShadowCaster,
@@ -329,7 +345,7 @@ pub fn setup(
                     parent.spawn((
                         Limb { side, leg },
                         Mesh3d(meshes.add(geometry)),
-                        MeshMaterial3d(art.matte.clone()),
+                        MeshMaterial3d(art.live.clone()),
                         Transform::from_translation(pivot),
                     ));
                 }
@@ -340,7 +356,7 @@ pub fn setup(
         &mut meshes,
         &mut bind_poses,
         &mut materials,
-        &art.matte,
+        &art.live,
     );
     let bird = meshes.add(actors::bird());
     for i in 0..4 {
@@ -357,7 +373,7 @@ pub fn setup(
             .spawn((
                 Boat(i),
                 Mesh3d(art.hulls[0][i].clone()),
-                MeshMaterial3d(art.matte.clone()),
+                MeshMaterial3d(art.live.clone()),
                 Transform::default(),
                 bevy::pbr::NotShadowCaster,
             ))
@@ -365,7 +381,7 @@ pub fn setup(
                 boat.spawn((
                     Sail(i),
                     Mesh3d(art.sails[0][i].clone()),
-                    MeshMaterial3d(art.matte.clone()),
+                    MeshMaterial3d(art.live.clone()),
                     Transform::default(),
                     bevy::pbr::NotShadowCaster,
                 ));
@@ -381,7 +397,7 @@ pub fn setup(
     commands.spawn((
         Gangway,
         Mesh3d(meshes.add(ships::gangway())),
-        MeshMaterial3d(art.matte.clone()),
+        MeshMaterial3d(art.live.clone()),
         Transform::default(),
         Visibility::Hidden,
         bevy::pbr::NotShadowCaster,
@@ -466,11 +482,15 @@ pub fn sync(
         let mut root = commands.spawn((Island, Transform::default(), Visibility::default()));
         root.with_children(|parent| {
             parent.spawn((
-                Mesh3d(meshes.add(landscape::terrain(ch.layout, town.chapter))),
+                Mesh3d(meshes.add(mesh::bake_shade(
+                    landscape::terrain(ch.layout, town.chapter),
+                    0.55,
+                    false,
+                ))),
                 MeshMaterial3d(art.matte.clone()),
             ));
             parent.spawn((
-                Mesh3d(meshes.add(landscape::water(cols, region))),
+                Mesh3d(meshes.add(landscape::water(ch.layout, town.chapter))),
                 MeshMaterial3d(art.water.clone()),
                 bevy::pbr::NotShadowCaster,
             ));
@@ -489,15 +509,7 @@ pub fn sync(
                 ));
             }
             if night {
-                lanterns::place(
-                    parent,
-                    &mut meshes,
-                    &mut materials,
-                    &art.matte,
-                    &glow,
-                    ch.layout,
-                    region,
-                );
+                lanterns::place(parent, &mut meshes, &art.matte, &glow, ch.layout, region);
             }
             if region == Region::Greece {
                 let bank = cols as f32 * LOT_STEP * 0.5;
@@ -567,7 +579,7 @@ pub fn sync(
                             if night {
                                 model.spawn((
                                     Mesh3d(art.doorway[region as usize].clone()),
-                                    MeshMaterial3d(art.lantern_material.clone()),
+                                    MeshMaterial3d(art.matte.clone()),
                                     Transform::from_xyz(1.14, 0.064, 1.13),
                                     bevy::pbr::NotShadowCaster,
                                 ));
@@ -633,7 +645,7 @@ fn building_mesh(
     art.kinds
         .entry((region, kind, level))
         .or_insert_with(|| {
-            let mesh = mesh::occlude(model(region, kind, level), 0.9, 0.3);
+            let mesh = mesh::bake_shade(model(region, kind, level), 0.72, true);
             let mut height = mesh
                 .compute_aabb()
                 .map_or(1.5, |bounds| bounds.center.y + bounds.half_extents.y);
@@ -748,6 +760,7 @@ pub fn animate(
     time: Res<Time>,
     mut ambient: ResMut<AmbientLight>,
     mut background: ResMut<ClearColor>,
+    mut mood: ResMut<surface::Mood>,
     mut rigs: ParamSet<(
         CameraRig,
         Query<(&mut Transform, &mut DirectionalLight), With<Sun>>,
@@ -883,6 +896,12 @@ pub fn animate(
             sun.illuminance = (12_400.0 - sunset * 4_500.0) * bright;
         }
     }
+    *mood = surface::Mood {
+        night: if night { 1.0 } else { 0.0 },
+        sunset,
+        bright,
+        wind: swell,
+    };
     let exposure = 0.49 + bright * 0.51;
     ambient.color = if night {
         Color::srgb(0.68, 0.78, 1.0)
