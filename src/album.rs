@@ -65,6 +65,24 @@ impl Album {
         }
     }
 
+    /// A find from the ground of an island: something still missing on the page of its
+    /// region, or a golden frame once the page is full.
+    pub fn unearth(&mut self, region: Region) -> Option<(News, Play)> {
+        let missing = |golden: bool| {
+            Play::ALL.into_iter().find(|&play| {
+                !if golden {
+                    self.golden(region, play)
+                } else {
+                    self.has(region, play)
+                }
+            })
+        };
+        let (play, stars) = missing(false)
+            .map(|play| (play, 2))
+            .or_else(|| missing(true).map(|play| (play, 3)))?;
+        self.collect(region, play, stars).map(|news| (news, play))
+    }
+
     pub fn count(&self, region: Region) -> u32 {
         self.found[region as usize].count_ones()
     }

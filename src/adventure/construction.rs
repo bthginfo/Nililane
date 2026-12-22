@@ -92,6 +92,23 @@ impl Island {
         true
     }
 
+    /// A golden blow of Nili's hammer saves some seconds of work.
+    pub fn hammer(&mut self, lot: usize, seconds: f32) -> bool {
+        let Some(site) = self
+            .construction
+            .get_mut(lot)
+            .and_then(Option::as_mut)
+            .filter(|site| site.ready())
+        else {
+            return false;
+        };
+        // The last bit is finished by the regular work, which also opens the house.
+        site.work = (site.work + seconds)
+            .min(site.seconds() - 0.05)
+            .max(site.work);
+        true
+    }
+
     pub fn with_crew(&mut self, lot: usize, change: i8) -> bool {
         let Some(site) = self.construction.get_mut(lot).and_then(Option::as_mut) else {
             return false;

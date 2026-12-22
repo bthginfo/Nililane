@@ -140,6 +140,7 @@ pub struct Art {
     pub(crate) island_sea: Handle<water::Water>,
     sea_mix: Option<(Weather, Weather, f32, bool)>,
     gold: Handle<StandardMaterial>,
+    #[allow(clippy::type_complexity)]
     kinds: HashMap<(Region, Kind, u8), (Handle<Mesh>, f32, Vec3)>,
     work: Parts,
     hulls: [[Handle<Mesh>; 3]; Region::ALL.len()],
@@ -350,7 +351,7 @@ pub fn setup(
         commands.spawn((
             Bird(i),
             Mesh3d(bird.clone()),
-            MeshMaterial3d(art.sea.clone()),
+            MeshMaterial3d(art.live.clone()),
             Transform::default(),
             bevy::pbr::NotShadowCaster,
         ));
@@ -858,7 +859,7 @@ pub fn animate(
         } else if let Some(round) = round {
             if round.play.standing() { 6.6 } else { 9.4 }
         } else {
-            let near = if walker.is_some() { 0.74 } else { 1.0 };
+            let near = if walker.is_some() { 0.69 } else { 1.0 };
             dims.max(12.9) * near / (1.0 + if playing { game.zoom } else { 0.0 })
         };
         let offset = if lives.is_some() {
@@ -942,7 +943,9 @@ pub fn animate(
         bright,
         wind: swell,
         // In steps, so the materials stay untouched while she rests.
-        reveal: walker.map(|nili| (motion::controlled_position(nili) * 16.0).round() / 16.0),
+        reveal: walker
+            .filter(|_| !wardrobe)
+            .map(|nili| (motion::controlled_position(nili) * 16.0).round() / 16.0),
     };
     let exposure = 0.49 + bright * 0.51;
     ambient.color = if night {
@@ -1212,8 +1215,8 @@ pub fn animate(
                 3.71 + (a * 2.0).sin() * 0.43,
                 a.sin() * 5.4 - 0.4,
             );
-            transform.rotation =
-                Quat::from_rotation_y(-a - 1.45) * Quat::from_rotation_z((t * 5.3).sin() * 0.12);
+            transform.rotation = Quat::from_rotation_y(-a - 1.45) * Quat::from_rotation_z(-0.16);
+            transform.scale = v(1.0, critters::flap(t + bird.0 as f32 * 2.3), 1.0);
         }
     }
 }

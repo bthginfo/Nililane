@@ -94,11 +94,7 @@ pub(super) fn harbor(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town:
             && game.lesson.is_none()
             && !matches!(step, Step::StartDay | Step::Arrivals | Step::Evening)
     });
-    let sky = if chapter.shift.night() && weather == Weather::Clear {
-        "moon"
-    } else {
-        weather_icon(weather)
-    };
+    let sky = weather_icon(weather, chapter.shift.night());
     p.spawn((
         Node {
             position_type: PositionType::Absolute,

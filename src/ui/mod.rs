@@ -15,6 +15,7 @@ mod steering;
 mod touch;
 mod wardrobe;
 
+pub(crate) use adventure::animate_scent;
 pub(crate) use adventure::project as project_adventure;
 pub(crate) use audit::audit;
 pub(crate) use feel::{animate_overlays, animate_report, animate_toast, press};
@@ -385,14 +386,14 @@ pub fn draw(
                 };
                 // Over an open panel they move to its lower edge, off the heading.
                 let low = game.panel != Panel::None && game.view != View::Adventure;
+                let top = if low { hud.height - 58.0 } else { top };
                 base.spawn((
                     ToastSlot(top),
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(left),
                         right: Val::Px(0.0),
-                        top: if low { Val::Auto } else { Val::Px(top) },
-                        bottom: if low { Val::Px(12.0) } else { Val::Auto },
+                        top: Val::Px(top),
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
@@ -857,8 +858,13 @@ pub fn refresh(
             Dynamic::Sales => {
                 if let (Some(town), Some(day)) = (town, day) {
                     let text_value = format!(
-                        "{} Gäste versorgt  ·  +{} {}",
+                        "{} {} versorgt  ·  +{} {}",
                         day.tally.served_total(),
+                        if day.tally.served_total() == 1 {
+                            "Gast"
+                        } else {
+                            "Gäste"
+                        },
                         day.tally.income,
                         crate::campaign::Region::of(town.chapter).currency()
                     );
@@ -1573,8 +1579,9 @@ fn service_icon(service: Service) -> &'static str {
     }
 }
 
-fn weather_icon(weather: Weather) -> &'static str {
+fn weather_icon(weather: Weather, night: bool) -> &'static str {
     match weather {
+        Weather::Clear | Weather::Heat if night => "moon",
         Weather::Clear | Weather::Heat => "sun",
         Weather::Wind => "wind",
         Weather::Feast => "star",

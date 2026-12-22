@@ -35,7 +35,7 @@ pub(crate) use port_trade::{Export, IMPORT_PRICE, IMPORT_UNITS, PLAN_PRICE, monu
 pub(crate) use simulation::{
     Build, Good, HALL_STORAGE, Island, LANDMARK_REACH, Property, Quest, Task, landmark_bonus,
 };
-pub(crate) use terrain::{Terrain, unit};
+pub(crate) use terrain::{BURIED, Terrain, unit};
 pub(crate) use twists::Twist;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +50,8 @@ pub enum Target {
     Shrine,
     Relic,
     Outpost,
+    /// A buried treasure right under Nili's nose.
+    Dig(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,6 +165,8 @@ pub struct Adventure {
     pub harvesting: Option<Harvest>,
     /// Golden blows in a row.
     pub rhythm: u32,
+    /// Where the hammer is in its beat while Nili builds, in seconds.
+    pub hammer: f32,
     pub building: Option<usize>,
     pub walkthrough: bool,
     hand_clock: f32,
@@ -348,6 +352,7 @@ impl Default for Adventure {
             gait: 0.0,
             work_swing: 0.0,
             harvesting: None,
+            hammer: 0.0,
             rhythm: 0,
             building: None,
             walkthrough: true,
@@ -525,6 +530,7 @@ impl Adventure {
             Target::Shrine => Some(terrain.shrine),
             Target::Relic => Some(terrain.relic),
             Target::Outpost => (terrain.level.order_count() > 0).then_some(terrain.outpost),
+            Target::Dig(id) => terrain.buried.get(id).copied(),
         }
     }
 
@@ -642,6 +648,33 @@ impl Adventure {
         )
     }
 
+    /// How strongly Nili smells a buried treasure, from 0 to 1. `None` when nothing
+    /// is near.
+    pub fn scent(&self) -> Option<f32> {
+        if self.practice() {
+            return None;
+        }
+        let gap = buried(self.terrain.as_ref()?, self.active()?)
+            .map(|(_, gap)| gap)
+            .min_by(f32::total_cmp)?;
+        (gap < SCENT).then(|| 1.0 - (gap - DIG_REACH * 0.8).max(0.0) / SCENT)
+    }
+
+    /// Whether the treasure `id` is out of the ground, or how far Nili is from it.
+    pub fn digging(&self, id: usize) -> Option<(bool, f32)> {
+        let at = self.terrain.as_ref()?.buried.get(id)?;
+        let island = self.active()?;
+        Some((
+            island.dug & 1 << id != 0,
+            at.distance(Vec2::from_array(island.position)),
+        ))
+    }
+
+    /// The hammer's way through its beat, from 0 to 1.
+    pub fn beat(&self) -> f32 {
+        (self.hammer / BEAT).min(1.0)
+    }
+
     fn candidate(&self) -> Option<Target> {
         let terrain = self.terrain.as_ref()?;
         let island = self.active()?;
@@ -651,6 +684,13 @@ impl Adventure {
             && self.close_enough(preferred)
         {
             return Some(preferred);
+        }
+        // With full arms the hall comes before the plot next to it.
+        if island.cargo.is_some()
+            && island.building_load.is_none()
+            && self.close_enough(Target::Hall)
+        {
+            return Some(Target::Hall);
         }
         let here = Vec2::from_array(island.position);
         targets(terrain, island)
@@ -676,6 +716,7 @@ impl Adventure {
                     Target::Hall => 3.05,
                     Target::Shrine | Target::Outpost => 2.9,
                     Target::Relic => 1.15,
+                    Target::Dig(_) => 0.4,
                     Target::Dropped(_) => 0.55,
                     Target::Encounter(_) | Target::EncounterSource(_) => 1.03,
                     Target::TradeHarbor => 1.50,
@@ -909,6 +950,25 @@ fn targets(terrain: &Terrain, island: &Island) -> impl Iterator<Item = Target> {
         )
         .chain((island.quest == Quest::Searching).then_some(Target::Relic))
         .chain((terrain.level.order_count() > 0).then_some(Target::Outpost))
+        .chain(
+            buried(terrain, island)
+                .filter_map(|(id, gap)| (gap < DIG_REACH).then_some(Target::Dig(id))),
+        )
+}
+
+const DIG_REACH: f32 = 1.35;
+/// How far Nili's nose reaches.
+const SCENT: f32 = 15.0;
+
+/// The treasures still under the ground, with their distance to Nili.
+fn buried(terrain: &Terrain, island: &Island) -> impl Iterator<Item = (usize, f32)> {
+    let here = Vec2::from_array(island.position);
+    terrain
+        .buried
+        .iter()
+        .enumerate()
+        .filter(|&(id, _)| island.dug & 1 << id == 0)
+        .map(move |(id, at)| (id, at.distance(here)))
 }
 
 fn reach(target: Target) -> f32 {
@@ -920,6 +980,7 @@ fn reach(target: Target) -> f32 {
         Target::Encounter(_) => 2.32,
         Target::EncounterSource(_) => 2.55,
         Target::TradeHarbor => 2.65,
+        Target::Dig(_) => DIG_REACH,
         _ => 2.4,
     }
 }
@@ -1159,6 +1220,7 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                     adventure.page = slot as u8;
                 }
                 Target::TradeHarbor => act(Command::Trading, adventure, game, save),
+                Target::Dig(_) => act(Command::Use(target), adventure, game, save),
                 Target::Hall | Target::Shrine | Target::Relic | Target::Outpost => {
                     adventure.target = Some(target);
                     close(game, adventure, Screen::Mission);
@@ -1262,6 +1324,10 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                     act(Command::TakeMaterial(lot), adventure, game, save);
                     return;
                 }
+            }
+            if let Target::Dig(id) = target {
+                dig(adventure, game, save, id);
+                return;
             }
             let Some(island) = adventure.active_mut() else {
                 return;
@@ -2134,6 +2200,12 @@ pub fn step(
         game.dirty = true;
     }
     if controls.got(controls::A)
+        && adventure
+            .building
+            .is_some_and(|lot| adventure.close_enough(Target::Plot(lot)))
+    {
+        act(Command::Strike, adventure, game, save);
+    } else if controls.got(controls::A)
         && let Some(target) = target
     {
         act(Command::Use(target), adventure, game, save);
@@ -2170,6 +2242,93 @@ pub fn step(
     }
 }
 
+/// One swing of the hammer, and the part of it in which a blow is golden.
+const BEAT: f32 = 1.5;
+pub const STRIKE_ZONE: (f32, f32) = (0.66, 0.90);
+
+/// A blow on the building site: in the golden part it saves work, more with each hit.
+fn hammer_blow(adventure: &mut Adventure, game: &mut Game) {
+    let Some(lot) = adventure.building else {
+        return;
+    };
+    let golden = (STRIKE_ZONE.0..=STRIKE_ZONE.1).contains(&adventure.beat());
+    adventure.hammer = 0.0;
+    adventure.work_swing = 0.46;
+    if !golden {
+        adventure.rhythm = 0;
+        game.play_later(crate::game::Cue::Tick, 0.0, Some(0.6));
+        return;
+    }
+    let rhythm = adventure.rhythm + 1;
+    let seconds = 0.9 + 0.3 * rhythm.min(5) as f32;
+    let Some(island) = adventure.active_mut() else {
+        return;
+    };
+    if !island.hammer(lot, seconds) {
+        island.help_production(lot, seconds);
+    }
+    adventure.rhythm = rhythm;
+    if let Some(terrain) = adventure.terrain.as_ref() {
+        let at = crate::world::adventure_position(terrain, terrain.plots[lot]) + Vec3::Y * 2.4;
+        let words = if rhythm > 1 {
+            format!("Im Takt ×{rhythm}!")
+        } else {
+            "Volltreffer!".to_owned()
+        };
+        game.pops.push(at, words, true);
+    }
+    game.play_later(
+        crate::game::Cue::Goal,
+        0.0,
+        Some(0.9 + 0.06 * rhythm.min(8) as f32),
+    );
+}
+
+/// Digs up the treasure under Nili. The last one of an island is a find for the album.
+fn dig(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign, id: usize) {
+    let Some(terrain) = adventure.terrain.as_ref() else {
+        return;
+    };
+    let Some(&spot) = terrain.buried.get(id) else {
+        return;
+    };
+    let level = terrain.level;
+    let total = terrain.buried.len();
+    let at = crate::world::adventure_position(terrain, spot) + Vec3::Y * 1.2;
+    let Some(island) = adventure.active_mut().filter(|i| i.dug & 1 << id == 0) else {
+        return;
+    };
+    island.dug |= 1 << id;
+    let found = island.dug.count_ones() as usize;
+    let gains: Vec<_> = treasure(level, id + 2)
+        .into_iter()
+        .map(|(good, units)| {
+            let units = island.add(good, units);
+            format!("+{units} {}", good.name(level.region))
+        })
+        .collect();
+    let find = (found == total)
+        .then(|| save.album.unearth(level.region))
+        .flatten();
+    let message = if let Some((_, play)) = find {
+        game.save(save);
+        format!(
+            "Alle Schätze gehoben! Neu im Album · {}",
+            crate::album::name(level.region, play)
+        )
+    } else {
+        format!("Schatz {found} von {total} · {}", gains.join(" · "))
+    };
+    adventure.target = None;
+    adventure.work_swing = 0.46;
+    game.pops.push(at, "Vergrabener Schatz!", true);
+    game.adventure_toast(message, true);
+    game.play_later(crate::game::Cue::Star, 0.1, None);
+    game.play_later(crate::game::Cue::Earned, 0.35, None);
+    game.dirty = true;
+    adventure.save(game);
+}
+
 /// Extra units for a golden blow; a longer rhythm pays more.
 fn golden_bonus(rhythm: u32) -> u16 {
     1 + (rhythm / 3).min(2) as u16
@@ -2178,6 +2337,7 @@ fn golden_bonus(rhythm: u32) -> u16 {
 /// The blow either lands in the golden moment or simply does nothing.
 fn strike(adventure: &mut Adventure, game: &mut Game) {
     let Some(harvest) = &mut adventure.harvesting else {
+        hammer_blow(adventure, game);
         return;
     };
     if harvest.strike != Strike::Waiting {
@@ -2286,6 +2446,11 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
     adventure.hand_clock = (adventure.hand_clock - dt).max(0.0);
     adventure.work_swing = (adventure.work_swing - dt).max(0.0);
     adventure.save_clock += dt;
+    adventure.hammer = if building.is_some() {
+        (adventure.hammer + dt) % BEAT
+    } else {
+        0.0
+    };
     let finished = if let Some(harvest) = &mut adventure.harvesting {
         harvest.left = (harvest.left - dt).max(0.0);
         harvest.left == 0.0

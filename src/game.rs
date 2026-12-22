@@ -130,6 +130,8 @@ pub enum Action {
     ConfirmDemolish,
     Open,
     Charm(Charm),
+    /// Takes or drops the wager of the day.
+    Wager,
     Thanks,
     Gift(Keepsake),
     Aid,
@@ -331,6 +333,8 @@ pub struct Game {
     goal_marks: Option<(usize, u32, u64, u8, u64)>,
     /// The harbor and quest whose thank-you has already opened by itself.
     thanks_seen: Option<(usize, usize)>,
+    /// Seconds in which a choice that just opened ignores clicks meant for the street.
+    pub(crate) guard: f32,
     /// Cues that play alongside the main one, optionally delayed.
     sounds: Vec<Sound>,
     /// Whether the current toast reports a failure.
@@ -500,6 +504,7 @@ impl Default for Game {
             cue: None,
             goal_marks: None,
             thanks_seen: None,
+            guard: 0.0,
             sounds: Vec::new(),
             note_failed: false,
             note_serial: 0,
@@ -715,6 +720,8 @@ impl Game {
                 .any(|(waiting, _)| *waiting == message)
         {
             self.adventure_toasts.push_back((message, success));
+            // News that waits lets the current one go sooner, so it never lags behind.
+            self.note_left = self.note_left.min(1.6);
         }
     }
 
@@ -779,6 +786,7 @@ pub fn frame(
         game.world_version += 1;
     }
     game.pops.tick(real_dt.min(0.1));
+    game.guard = (game.guard - real_dt).max(0.0);
     // A loading hitch must not swallow the toast.
     game.note_left = (game.note_left - real_dt.min(0.1)).max(0.0);
     if game.view != View::Adventure {
@@ -1091,6 +1099,15 @@ pub fn frame(
         return;
     }
 
+    if game.panel == Panel::Charm
+        && controls.got(controls::Y)
+        && save
+            .active_town()
+            .is_some_and(|town| town.wager_offer(&CHAPTERS[town.chapter]).is_some())
+    {
+        apply(Action::Wager, &mut game, &mut save);
+        return;
+    }
     if game.view == View::Street
         && controls.got(controls::VIEW)
         && matches!(game.panel, Panel::None | Panel::Forecast | Panel::Report)
@@ -1671,6 +1688,9 @@ fn medal_news(game: &mut Game, save: &Campaign, before: [usize; Medal::ALL.len()
     }
 }
 
+/// How long a choice that opened by itself waits for a deliberate click.
+const GUARD: f32 = 0.45;
+
 fn finish_day(game: &mut Game, save: &mut Campaign) {
     let medals = medals::tiers(save);
     game.job = None;
@@ -1689,12 +1709,14 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
             town.totals.income + town.totals.caravan_income,
         );
         let tally = report.tally.clone();
+        let won = report.wager == Some(true);
         if stars > 0 {
             save.record(chapter, day, stars);
             save.record_income(chapter, income);
         }
         if !save.in_tutorial() {
             save.feats.book(&tally);
+            save.feats.wagers += u16::from(won);
         }
         game.cue = Some(if stars > 0 { Cue::Earned } else { Cue::Day });
     }
@@ -2422,8 +2444,10 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             if let Some((chapter, (index, _))) = thankful(save) {
                 game.thanks_seen = Some((chapter, index));
                 game.show(Panel::Thanks);
+                game.guard = GUARD;
             }
         }
+        Action::Gift(_) | Action::Charm(_) if game.guard > 0.0 => game.cue = None,
         Action::Gift(gift) => {
             let accepted = save
                 .active_town_mut()
@@ -2441,6 +2465,25 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
         Action::Open if thankful(save).is_some() => apply(Action::Thanks, game, save),
         Action::Open if save.active_town().is_some_and(Charm::waiting) && !save.in_tutorial() => {
             game.show(Panel::Charm);
+            game.guard = GUARD;
+        }
+        Action::Wager => {
+            if let Some(town) = save.active_town_mut() {
+                let chapter = &CHAPTERS[town.chapter];
+                if town.toggle_wager(chapter) {
+                    game.play(if town.betting() { Cue::Tip } else { Cue::Tick });
+                    game.dirty = true;
+                    game.save(save);
+                } else {
+                    game.message(
+                        format!(
+                            "Für die Wette brauchst du {} Münzen.",
+                            crate::model::WAGER_STAKE
+                        ),
+                        Cue::Blocked,
+                    );
+                }
+            }
         }
         Action::Charm(charm) => {
             if let Some(town) = save.active_town_mut()

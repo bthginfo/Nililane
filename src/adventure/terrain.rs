@@ -31,6 +31,8 @@ pub struct FishingGround {
     pub lot: usize,
 }
 
+/// Treasures under the ground of every island.
+pub const BURIED: usize = 3;
 /// Treasure chests on the first islands of a region; later ones hide a few more.
 const CHESTS: usize = 3;
 
@@ -48,6 +50,8 @@ pub struct Terrain {
     pub finds: [Vec2; SLOTS],
     /// Hidden treasure chests.
     pub chests: Vec<Vec2>,
+    /// Treasures under the ground; only Nili's nose finds them.
+    pub buried: Vec<Vec2>,
     pub shore_intake: Vec2,
     pub trade_pier: Vec2,
     pub radius: f32,
@@ -116,6 +120,7 @@ impl Terrain {
             events: [Vec2::ZERO; SLOTS],
             finds: [Vec2::ZERO; SLOTS],
             chests: Vec::new(),
+            buried: Vec::new(),
             shore_intake: Vec2::ZERO,
             trade_pier: Vec2::ZERO,
             radius,
@@ -185,6 +190,7 @@ impl Terrain {
         map.enrich();
         map.place_encounters();
         map.hide_chests();
+        map.bury();
         map
     }
 
@@ -291,6 +297,45 @@ impl Terrain {
     }
 
     /// Hides the treasure chests far apart and away from the settlement.
+    /// Buries the treasures on open ground, away from everything that can be seen.
+    fn bury(&mut self) {
+        let seed = self.level.index as u32 * 3_671 + 401;
+        for attempt in 0..600 {
+            if self.buried.len() == BURIED {
+                break;
+            }
+            let key = seed + attempt * 3;
+            let angle = unit(key) * std::f32::consts::TAU;
+            let at =
+                Vec2::from_angle(angle) * self.radius_at(angle) * (0.34 + unit(key + 1) * 0.50);
+            let clear = |other: Vec2, gap: f32| other.distance(at) > gap;
+            if self.shore(at) > 2.2
+                && self.height(at) < 3.6
+                && at.length() > 8.5
+                && self.plots.iter().all(|&plot| clear(plot, 4.6))
+                && self.deposits.iter().all(|deposit| clear(deposit.at, 1.8))
+                && self
+                    .events
+                    .iter()
+                    .chain(&self.finds)
+                    .chain(&self.chests)
+                    .all(|&p| clear(p, 3.2))
+                && self.buried.iter().all(|&other| clear(other, 9.0))
+                && [
+                    self.shrine,
+                    self.relic,
+                    self.outpost,
+                    self.shore_intake,
+                    self.trade_pier,
+                ]
+                .into_iter()
+                .all(|p| clear(p, 4.0))
+            {
+                self.buried.push(at);
+            }
+        }
+    }
+
     fn hide_chests(&mut self) {
         let seed = self.level.index as u32 * 5_147 + 77;
         let wanted = CHESTS + self.level.stage / 5;

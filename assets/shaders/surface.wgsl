@@ -138,7 +138,7 @@ fn ground(base: vec3<f32>, q: vec2<f32>, blur: f32) -> vec3<f32> {
     let seed = hash2(cell + 11.0);
     let spot = fract(q * 3.4) - 0.3 - 0.4 * vec2<f32>(hash2(cell + 3.0), hash2(cell + 7.0));
     let mark = 1.0 - smoothstep(0.07, 0.07 + max(blur * 3.4, 0.03), length(spot));
-    if seed > 0.86 - broad * 0.10 && green > 0.7 {
+    if seed > 0.95 - broad * 0.10 && green > 0.7 {
         let bloom = mix(vec3<f32>(0.95, 0.90, 0.78), vec3<f32>(0.95, 0.62, 0.20), step(0.95, seed));
         color = mix(color, bloom, mark * 0.85);
     } else if seed > 0.72 && green < 0.3 {
@@ -155,7 +155,7 @@ fn cover_left(p: vec3<f32>) -> f32 {
     let way = sight / far;
     let to = p - view.world_position.xyz;
     let along = dot(to, way);
-    if p.y < surface.detail.z + 0.2 || along > far - 0.55 {
+    if p.y < surface.detail.z + 0.5 || along > far - 0.55 {
         return 1.0;
     }
     return smoothstep(0.62, 1.12, length(to - way * along));
@@ -175,7 +175,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     pbr.material.base_color = vec4<f32>(max(pbr.material.base_color.rgb, vec3<f32>(0.001)), 1.0);
     // How much ground one pixel covers; derivatives must stay outside of branches.
     let blur = max(length(fwidth(p.xz)), 0.0001);
-    if surface.detail.x > 0.0 {
+    // The ground itself always stays, only what stands on it gives way.
+    if surface.detail.x > 0.0 && !(finish > 0.9601 && finish < 0.9649) {
         let q = in.position.xy;
         let grain = fract(52.9829189 * fract(dot(floor(q), vec2<f32>(0.06711056, 0.00583715))));
         if cover_left(p) < grain * 0.94 + 0.03 {

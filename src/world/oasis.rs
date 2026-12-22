@@ -113,6 +113,75 @@ fn slab_roof(b: &mut Batch, at: Vec3, width: f32, depth: f32, border: Tint) {
             SUN,
         );
     }
+    roof_terrace(b, at + Vec3::Y * 0.093, width, depth, border);
+}
+
+/// People live on these flat roofs: a parapet, and on the wide ones carpets that air in
+/// the sun, cushions and water jars.
+fn roof_terrace(b: &mut Batch, at: Vec3, width: f32, depth: f32, border: Tint) {
+    let (w, d) = (width * 0.5, depth * 0.5);
+    for side in [-1.0, 1.0] {
+        b.slab(
+            at + v(side * (w - 0.03), 0.04, 0.0),
+            v(0.09, 0.11, depth + 0.04),
+            STUCCO,
+        );
+        b.slab(
+            at + v(0.0, 0.04, side * (d - 0.03)),
+            v(width - 0.08, 0.10, 0.09),
+            STUCCO,
+        );
+        for front in [-1.0, 1.0] {
+            b.slab(
+                at + v(side * (w - 0.03), 0.09, front * (d - 0.03)),
+                v(0.15, 0.20, 0.15),
+                SANDSTONE,
+            );
+        }
+    }
+    if width < 1.8 || depth < 0.85 {
+        return;
+    }
+    let bright = if border == PLUM { JADE } else { [196, 74, 66] };
+    let rug = at + v(-w * 0.45, 0.012, d * 0.22);
+    b.slab(rug, v(0.62, 0.022, 0.40), bright);
+    b.slab(rug + Vec3::Y * 0.006, v(0.52, 0.022, 0.30), SUN);
+    b.slab(rug + Vec3::Y * 0.012, v(0.40, 0.022, 0.19), border);
+    for (x, tint) in [(-0.17, SUN), (0.14, bright)] {
+        b.gem(rug + v(x, 0.06, -0.10), 0.095, 0.05, 0.075, 0.3 + x, tint);
+    }
+    // The second carpet hangs over the parapet at the front.
+    let hang = at + v(w * 0.42, 0.0, d + 0.012);
+    b.slab(hang + v(0.0, 0.10, -0.03), v(0.34, 0.022, 0.13), bright);
+    b.slab(hang + v(0.0, -0.05, 0.035), v(0.34, 0.30, 0.018), bright);
+    b.slab(hang + v(0.0, -0.05, 0.045), v(0.22, 0.20, 0.012), SUN);
+    for (x, z, size) in [(0.72, -0.30, 1.0), (0.52, -0.42, 0.78)] {
+        let jar = at + v(w * x, 0.0, d * z);
+        b.frustum(
+            jar,
+            0.055 * size,
+            0.10 * size,
+            0.11 * size,
+            10,
+            [186, 98, 66],
+        );
+        b.frustum(
+            jar + Vec3::Y * 0.11 * size,
+            0.10 * size,
+            0.045 * size,
+            0.08 * size,
+            10,
+            [198, 110, 74],
+        );
+        b.frustum(
+            jar + Vec3::Y * 0.19 * size,
+            0.052 * size,
+            0.062 * size,
+            0.025 * size,
+            10,
+            SANDSTONE,
+        );
+    }
 }
 
 fn dome(b: &mut Batch, at: Vec3, radius: f32, tint: Tint) {

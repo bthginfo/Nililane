@@ -156,6 +156,13 @@ pub(crate) fn spawn(
     }
 }
 
+/// How far a gull lifts its wings: a few strokes, then a long glide.
+pub(super) fn flap(t: f32) -> f32 {
+    let effort = ((t * 0.62).sin() * 2.0 - 0.6).clamp(0.0, 1.0);
+    let lift = 0.5 + 0.5 * (t * 8.4).sin();
+    1.0 + effort * (lift * 1.7 - 0.75)
+}
+
 #[allow(clippy::type_complexity)]
 pub(crate) fn animate(
     time: Res<Time>,
@@ -189,7 +196,11 @@ pub(crate) fn animate(
             );
         transform.rotation = Quat::from_rotation_y(-a - std::f32::consts::FRAC_PI_2)
             * Quat::from_rotation_z((t * 4.7 + gull.phase).sin() * 0.14);
-        transform.scale = Vec3::splat(if night < 0.5 { 1.3 } else { 0.0 });
+        transform.scale = if night < 0.5 {
+            1.3 * v(1.0, flap(t + gull.phase), 1.0)
+        } else {
+            Vec3::ZERO
+        };
     }
     let shown = if night < 0.35 {
         Visibility::Inherited

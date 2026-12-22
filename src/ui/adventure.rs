@@ -531,6 +531,13 @@ fn walk(
                     panels::metric(r, hud, "adventure_labor", free_staff(island));
                     let (found, hidden) = a.treasure();
                     panels::metric(r, hud, "wear_basket", format!("Truhen {found}/{hidden}"));
+                    let dug = island.dug.count_ones();
+                    panels::metric(
+                        r,
+                        hud,
+                        "play_dig",
+                        format!("Schätze {dug}/{}", crate::adventure::BURIED),
+                    );
                 });
                 stock_row(p, hud, island, level);
             });
@@ -640,6 +647,48 @@ fn walk(
                 );
             });
         }
+        {
+            // What Nili's nose says about a treasure under the ground.
+            card(corner, frame_node(Val::Auto, 6.0, 12.0), INK)
+                .insert((ScentCard, Visibility::Hidden))
+                .with_children(|chip| {
+                    chip.spawn(row(9.0)).with_children(|line| {
+                        icon(line, hud, "play_dig", 28.0);
+                        line.spawn((
+                            ScentWord,
+                            Text::new("Nili wittert etwas"),
+                            TextFont {
+                                font: hud.fonts[1].clone(),
+                                font_size: 17.0,
+                                ..default()
+                            },
+                            TextColor(SAND),
+                            TextLayout::new_with_no_wrap(),
+                            FocusPolicy::Pass,
+                        ));
+                    });
+                    chip.spawn((
+                        Node {
+                            width: Val::Px(210.0),
+                            height: Val::Px(7.0),
+                            ..default()
+                        },
+                        BackgroundColor(CARD),
+                        BorderRadius::all(Val::Px(3.0)),
+                    ))
+                    .with_children(|bar| {
+                        bar.spawn((
+                            ScentBar,
+                            Node {
+                                height: Val::Percent(100.0),
+                                ..default()
+                            },
+                            BackgroundColor(GOLD),
+                            BorderRadius::all(Val::Px(3.0)),
+                        ));
+                    });
+                });
+        }
         if let Some(harvest) = a.harvesting {
             let kind = a.terrain.as_ref().unwrap().deposits[harvest.site].kind;
             let node = frame_node(Val::Px(330.0), 7.0, 10.0);
@@ -699,7 +748,7 @@ fn walk(
                 });
             });
         } else if let Some(lot) = a.building.filter(|&lot| a.close_enough(Target::Plot(lot))) {
-            let node = frame_node(Val::Px(258.0), 6.0, 10.0);
+            let node = frame_node(Val::Px(330.0), 7.0, 10.0);
             let (art, title, progress) = if let Some(site) = island.site(lot) {
                 ("hammer", "Nili baut mit …", (WorkProgress::Construction(lot), site.progress()))
             } else {
@@ -711,7 +760,41 @@ fn walk(
             card(corner, node, INK).with_children(|chip| {
                 chip.spawn(row(8.0)).with_children(|line| {
                     panels::metric(line, hud, art, title);
-                    action(line, hud, Command::Use(Target::Plot(lot)), "Pause", "pause", "A", Style::Quiet, false);
+                    action(line, hud, Command::Strike, "Jetzt!", "", "A", Style::Primary, false);
+                });
+                // The hammer swings through its beat: strike when it is in the gold.
+                chip.spawn((
+                    Node {
+                        height: Val::Px(16.0),
+                        width: Val::Percent(100.0),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BackgroundColor(CARD),
+                    BorderRadius::all(Val::Px(5.0)),
+                ))
+                .with_children(|bar| {
+                    let (from, to) = crate::adventure::STRIKE_ZONE;
+                    bar.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Percent(from * 100.0),
+                            width: Val::Percent((to - from) * 100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(GOLD.with_alpha(0.82)),
+                    ));
+                    bar.spawn((
+                        WorkProgress::Hammer,
+                        Node {
+                            position_type: PositionType::Absolute,
+                            width: Val::Px(5.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(SAND),
+                    ));
                 });
                 chip.spawn((
                     Node {
@@ -780,14 +863,14 @@ fn walk(
                         if island.remaining(terrain, id) == 0 {
                             blocked = Some("Hier ist nichts mehr");
                         } else if island.room_for(kind) == 0 {
-                            blocked = Some("Lager voll");
+                            blocked = Some(full_hands(island));
                         }
                         (kind.gather_action(), kind.icon(level.region))
                     }
                     Target::Dropped(id) => {
                         if let Some(pile) = island.dropped_load(id) {
                             if island.room_for(pile.cargo.kind) == 0 {
-                                blocked = Some("Lager voll");
+                                blocked = Some(full_hands(island));
                             }
                             ("Fracht aufnehmen", pile.cargo.kind.icon(level.region))
                         } else {
@@ -848,6 +931,7 @@ fn walk(
                     Target::Shrine if island.quest == Quest::Offering => {
                         ("Lieferung ansehen", "adventure_craft")
                     }
+                    Target::Dig(_) => ("Graben!", "play_dig"),
                     Target::Relic => ("Fundstück nehmen", "adventure_blueprint"),
                     Target::Shrine => ("Auftrag ansehen", "book"),
                 };
@@ -4162,6 +4246,7 @@ fn target_icon(target: Target, a: &Adventure) -> &'static str {
         Target::Shrine => "shrine",
         Target::Relic => "adventure_blueprint",
         Target::Outpost => "storehouse",
+        Target::Dig(_) => "play_dig",
     }
 }
 
@@ -4169,6 +4254,7 @@ fn target_name(target: Target, a: &Adventure) -> &'static str {
     let terrain = a.terrain.as_ref().unwrap();
     match target {
         Target::TradeHarbor => "Handelshafen",
+        Target::Dig(_) => "Vergrabener Schatz",
         Target::Deposit(id) if terrain.deposits[id].rich() => "Erzader",
         Target::Deposit(id) => terrain.deposits[id].kind.name(terrain.level.region),
         Target::Dropped(id) => a
@@ -4256,6 +4342,58 @@ pub(crate) struct RouteArrow;
 pub(crate) struct RouteDistance;
 
 #[derive(Component)]
+pub(crate) struct ScentCard;
+#[derive(Component)]
+pub(crate) struct ScentWord;
+#[derive(Component)]
+pub(crate) struct ScentBar;
+
+/// Shows how close the next buried treasure is, only while one is in reach of the nose.
+pub(crate) fn animate_scent(
+    a: Res<Adventure>,
+    mut cards: Query<&mut Visibility, With<ScentCard>>,
+    mut words: Query<(&mut Text, &mut TextColor), With<ScentWord>>,
+    mut bars: Query<(&mut Node, &mut BackgroundColor), With<ScentBar>>,
+) {
+    let scent = a.scent();
+    for mut shown in &mut cards {
+        shown.set_if_neq(if scent.is_some() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let Some(scent) = scent else { return };
+    let heat = Color::srgb(0.42, 0.70, 0.88).mix(&Color::srgb(0.98, 0.46, 0.28), scent);
+    for (mut text, mut color) in &mut words {
+        let word = match scent {
+            s if s > 0.985 => "Hier! Grab!",
+            s if s > 0.80 => "Heiß! Ganz nah",
+            s if s > 0.50 => "Warm, weiter so",
+            s if s > 0.25 => "Nili wittert einen Schatz",
+            _ => "Nili wittert etwas",
+        };
+        if text.0 != word {
+            word.clone_into(&mut text.0);
+        }
+        color.0 = heat;
+    }
+    for (mut node, mut color) in &mut bars {
+        node.width = Val::Percent(scent * 100.0);
+        color.0 = heat;
+    }
+}
+
+/// Why nothing more fits into Nili's arms.
+fn full_hands(island: &Island) -> &'static str {
+    if island.cargo.is_some() {
+        "Nili trägt schon voll · erst abladen"
+    } else {
+        "Nili hat die Hände voll"
+    }
+}
+
+#[derive(Component)]
 pub(crate) struct HarvestProgress;
 
 /// A chip of the stock row, keyed to its good so a rebuilt HUD keeps the pulse.
@@ -4330,6 +4468,8 @@ fn blend(from: Color, to: Color, k: f32) -> Color {
 pub(crate) enum WorkProgress {
     Construction(usize),
     Production(usize),
+    /// The pointer of the hammer's beat.
+    Hammer,
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
@@ -4402,6 +4542,10 @@ pub(crate) fn project(
     if let Some(island) = a.active() {
         for (source, mut bar) in &mut batches {
             let progress = match *source {
+                WorkProgress::Hammer => {
+                    bar.left = Val::Percent(a.beat() * 98.0);
+                    continue;
+                }
                 WorkProgress::Construction(lot) => island.site(lot).map(BuildingSite::progress),
                 WorkProgress::Production(lot) => island.batch(lot).map(|batch| batch.progress()),
             };

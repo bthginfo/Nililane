@@ -382,7 +382,11 @@ impl Campaign {
             .iter()
             .map(|record| u16::from(record.stars.min(3)))
             .sum::<u16>();
-        (earned + 2 * self.adventures.len() as u16 + medals::stars(self) + self.album.pay())
+        (earned
+            + 2 * self.adventures.len() as u16
+            + medals::stars(self)
+            + self.album.pay()
+            + self.feats.wagers)
             .saturating_sub(self.wardrobe.spent())
     }
 

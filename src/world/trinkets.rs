@@ -43,6 +43,13 @@ pub(crate) struct Lid(usize);
 #[derive(Component)]
 pub(crate) struct ChestGlow(usize);
 
+/// A buried treasure: a mound that shows once Nili is near, and what was in it.
+#[derive(Component)]
+pub(crate) enum Buried {
+    Mound(usize),
+    Hoard(usize),
+}
+
 pub(crate) fn setup(
     mut commands: Commands,
     glow: Res<Glow>,
@@ -228,6 +235,23 @@ pub(super) fn hide_chests(
     meshes: &mut Assets<Mesh>,
     material: &Handle<super::surface::Matte>,
 ) {
+    let mound = meshes.add(super::play::model(crate::play::Thing::Mound));
+    let hoard = meshes.add(super::play::model(crate::play::Thing::Treasure));
+    for (index, &at) in terrain.buried.iter().enumerate() {
+        let place = super::adventure::position(terrain, at) - super::adventure::ORIGIN;
+        for (part, mesh, size) in [
+            (Buried::Mound(index), &mound, 1.5),
+            (Buried::Hoard(index), &hoard, 1.7),
+        ] {
+            root.spawn((
+                part,
+                Mesh3d(mesh.clone()),
+                MeshMaterial3d(material.clone()),
+                Transform::from_translation(place).with_scale(Vec3::splat(size)),
+                Visibility::Hidden,
+            ));
+        }
+    }
     let body = meshes.add(chest());
     let cover = meshes.add(lid());
     for (index, &at) in terrain.chests.iter().enumerate() {
@@ -367,6 +391,44 @@ pub(crate) fn animate_dust(
         transform.translation.y += dt * 0.34;
         transform.scale = Vec3::splat((life * PI).sin().max(0.05) * (0.75 + life * 0.6));
         shown.set_if_neq(Visibility::Inherited);
+    }
+}
+
+/// The mound gives itself away when Nili is close; dug up, the hoard springs open.
+pub(crate) fn animate_buried(
+    adventure: Res<Adventure>,
+    time: Res<Time>,
+    mut parts: Query<(&Buried, &mut Transform, &mut Visibility)>,
+) {
+    for (part, mut transform, mut shown) in &mut parts {
+        let (Buried::Mound(id) | Buried::Hoard(id)) = *part;
+        let Some((open, gap)) = adventure.digging(id) else {
+            continue;
+        };
+        let visible = match part {
+            Buried::Mound(_) => !open && gap < 4.2,
+            Buried::Hoard(_) => open,
+        };
+        let full = if matches!(part, Buried::Mound(_)) {
+            1.5
+        } else {
+            1.7
+        };
+        if visible {
+            if *shown == Visibility::Hidden {
+                transform.scale = Vec3::splat(0.2);
+            }
+            let ease = 1.0 - (-9.0 * time.delta_secs()).exp();
+            let size = transform.scale.x + (full - transform.scale.x) * ease;
+            if (size - transform.scale.x).abs() > 0.0005 {
+                transform.scale = Vec3::splat(size);
+            }
+        }
+        shown.set_if_neq(if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
     }
 }
 

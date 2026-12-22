@@ -26,7 +26,7 @@ pub fn street_panel(
     let chapter = &CHAPTERS[town.chapter];
     match game.panel {
         Panel::Brief => brief(p, hud, town, chapter, tutorial),
-        Panel::Charm => charms(p, hud, town),
+        Panel::Charm => charms(p, hud, town, chapter),
         Panel::Thanks => gratitude(p, hud, town, chapter),
         Panel::Build => build(p, hud, game, town, chapter),
         Panel::Details => details(p, hud, game, town, chapter),
@@ -208,7 +208,7 @@ pub(super) fn explained_modal(
 }
 
 /// The morning pick: one of three lucky charms for the day.
-fn charms(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town) {
+fn charms(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
     let heading = format!("TAG {}", town.day);
     modal(
         p,
@@ -238,8 +238,70 @@ fn charms(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town) {
                     )
                 }),
             );
+            wager_card(page, hud, town, chapter);
         },
     );
+}
+
+/// The wager of the day: a harder target against a small stake.
+fn wager_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
+    let Some(goal) = town.wager_offer(chapter) else {
+        return;
+    };
+    let on = town.betting();
+    let (text, art) = goal.label();
+    let need = goal.progress(&Default::default()).1;
+    card(
+        p,
+        Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(12.0),
+            ..frame_node(Val::Percent(100.0), 4.0, 11.0)
+        },
+        if on { JADE } else { CARD },
+    )
+    .with_children(|bet| {
+        icon(bet, hud, art, if hud.phone { 38.0 } else { 52.0 });
+        bet.spawn(Node {
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            ..column(2.0)
+        })
+        .with_children(|words| {
+            label(words, hud, "Nilis Wette", 18.0, Face::Bold, GOLD);
+            label(
+                words,
+                hud,
+                format!("{text}: {need} bis zum Abend"),
+                17.0,
+                Face::Bold,
+                SAND,
+            );
+            label(
+                words,
+                hud,
+                format!(
+                    "Gewonnen: 1 Kleiderstern und {} Münzen. Verloren: {} Münzen weg.",
+                    crate::model::WAGER_PRIZE,
+                    crate::model::WAGER_STAKE
+                ),
+                15.0,
+                Face::Body,
+                MUTED,
+            );
+        });
+        button(
+            bet,
+            hud,
+            Action::Wager,
+            if on { "Wette läuft" } else { "Ich wette!" },
+            if on { "check" } else { "star" },
+            "Y",
+            if on { Style::Primary } else { Style::Quiet },
+            false,
+        );
+    });
 }
 
 /// A patron says thank you and Nili picks one of three keepsakes.
@@ -1928,7 +1990,7 @@ fn price_cards(
                     label(
                         choice,
                         hud,
-                        "Nilis Tipp: Mehr Gäste kaufen und sind zufrieden",
+                        "Nilis Tipp: Bei diesem Preis bleiben die Gäste zufrieden",
                         13.5,
                         Face::Bold,
                         SAND,
@@ -2760,6 +2822,19 @@ fn contract_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: 
                 );
             });
         metric(order, hud, icon_name, format!("{text} · {have}/{need}"));
+        if town.betting()
+            && let Some(bet) = town.wager_offer(chapter)
+        {
+            metric(
+                order,
+                hud,
+                "star",
+                format!(
+                    "Nilis Wette · {have}/{} · 1 Kleiderstern",
+                    bet.progress(&Default::default()).1
+                ),
+            );
+        }
     });
 }
 
@@ -3189,7 +3264,7 @@ fn day_plan(page: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &C
                 if phase == current { JADE } else { CARD },
             )
             .with_children(|slot| {
-                icon(slot, hud, weather_icon(sky), 34.0);
+                icon(slot, hud, weather_icon(sky, chapter.shift.night()), 34.0);
                 slot.spawn(column(0.0)).with_children(|copy| {
                     label(
                         copy,
@@ -3199,7 +3274,14 @@ fn day_plan(page: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &C
                         Face::Body,
                         MUTED,
                     );
-                    label(copy, hud, sky.name(), 20.0, Face::Bold, SAND);
+                    label(
+                        copy,
+                        hud,
+                        sky.name_at(chapter.shift.night()),
+                        20.0,
+                        Face::Bold,
+                        SAND,
+                    );
                 });
             });
         }
@@ -3235,10 +3317,17 @@ fn day_plan(page: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &C
             )
             .with_children(|day| {
                 day.spawn(row(7.0)).with_children(|top| {
-                    icon(top, hud, weather_icon(weather), 44.0);
+                    icon(top, hud, weather_icon(weather, chapter.shift.night()), 44.0);
                     top.spawn(column(0.0)).with_children(|caption| {
                         label(caption, hud, name, 15.0, Face::Body, MUTED);
-                        label(caption, hud, weather.name(), 20.0, Face::Bold, SAND);
+                        label(
+                            caption,
+                            hud,
+                            weather.name_at(chapter.shift.night()),
+                            20.0,
+                            Face::Bold,
+                            SAND,
+                        );
                     });
                 });
                 if weather.ferry_change() != 0 {
@@ -3530,6 +3619,24 @@ fn evening(
                         sources.join(" + "),
                         tally.income + tally.caravan_income + report.grant
                     ),
+                );
+            }
+            if let Some(won) = report.wager {
+                metric(
+                    page,
+                    hud,
+                    if won { "star" } else { "coin" },
+                    if won {
+                        format!(
+                            "Wette gewonnen! +1 Kleiderstern · +{} {currency}",
+                            crate::model::WAGER_PRIZE
+                        )
+                    } else {
+                        format!(
+                            "Wette knapp verloren · −{} {currency}. Morgen gibt es eine neue.",
+                            crate::model::WAGER_STAKE
+                        )
+                    },
                 );
             }
             if tally.street_bonus > 0 || tally.streak_bonus > 0 {

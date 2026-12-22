@@ -260,7 +260,8 @@ pub(super) fn cloud(seed: u32) -> Mesh {
 /// A gull with a round body and long, bent wings.
 pub(super) fn gull() -> Mesh {
     let white: Tint = [250, 246, 236];
-    let grey: Tint = [168, 180, 190];
+    let pale: Tint = [222, 229, 234];
+    let tip: Tint = [92, 96, 110];
     let mut clay = Clay::default();
     clay.egg(v(0.0, 0.0, 0.0), v(0.058, 0.052, 0.135), 0.04, white)
         .egg(v(0.0, 0.032, 0.135), v(0.042, 0.040, 0.050), 0.04, white)
@@ -284,15 +285,14 @@ pub(super) fn gull() -> Mesh {
             0.0,
             [40, 36, 44],
         );
+        // Broad pale arms, a slim hand that sweeps back and only the last tip dark.
         let wing = [
-            (v(0.030, 0.012, 0.060), v(0.030, 0.012, -0.070), white),
-            (v(0.200, 0.085, 0.085), v(0.190, 0.080, -0.050), grey),
-            (v(0.370, 0.070, 0.030), v(0.350, 0.065, -0.075), grey),
-            (
-                v(0.510, 0.020, -0.060),
-                v(0.470, 0.022, -0.100),
-                [70, 74, 88],
-            ),
+            (v(0.030, 0.014, 0.075), v(0.030, 0.010, -0.105), white),
+            (v(0.130, 0.062, 0.105), v(0.125, 0.052, -0.110), white),
+            (v(0.260, 0.100, 0.100), v(0.245, 0.088, -0.092), pale),
+            (v(0.400, 0.086, 0.040), v(0.370, 0.078, -0.105), pale),
+            (v(0.520, 0.048, -0.035), v(0.480, 0.046, -0.125), white),
+            (v(0.600, 0.018, -0.110), v(0.575, 0.020, -0.138), tip),
         ];
         for pair in wing.windows(2) {
             let flip = |p: Vec3| v(p.x * side, p.y, p.z);
@@ -304,7 +304,7 @@ pub(super) fn gull() -> Mesh {
             ];
             let back: Vec<Vec3> = quad.iter().rev().copied().collect();
             b.face(&quad, pair[1].2);
-            b.face(&back, shift(pair[1].2, -14));
+            b.face(&back, shift(pair[1].2, -6));
         }
     }
     b.mesh()

@@ -2923,3 +2923,54 @@ fn a_golden_blow_ends_the_work_early_and_pays_extra() {
         }
     }
 }
+
+#[test]
+fn every_island_buries_three_treasures_and_the_last_one_fills_the_album() {
+    let mut save = Campaign::default();
+    for index in 0..LEVELS {
+        let map = Terrain::new(Level::at(index));
+        assert_eq!(map.buried.len(), BURIED, "island {index}");
+        for &at in &map.buried {
+            assert!(
+                map.shore(at) > 2.0 && map.height(at) < 3.6,
+                "island {index}"
+            );
+        }
+    }
+    let (mut a, mut game) = (Adventure::default(), Game::default());
+    let level = Level::at(4);
+    let map = Terrain::new(level);
+    a.book.islands[4] = Some(Island::new(level));
+    a.book.last = Some(4);
+    a.selected = 4;
+    a.terrain = Some(map.clone());
+    for (id, at) in map.buried.iter().enumerate() {
+        a.active_mut().unwrap().position = at.to_array();
+        assert!(a.scent().unwrap() > 0.98);
+        dig(&mut a, &mut game, &mut save, id);
+        // The same hole pays only once.
+        let stores = a.active().unwrap().stores;
+        dig(&mut a, &mut game, &mut save, id);
+        assert_eq!(stores, a.active().unwrap().stores);
+        assert_eq!(save.album.finds(), u32::from(id + 1 == BURIED));
+    }
+    assert_eq!(a.scent(), None);
+}
+
+#[test]
+fn golden_hammer_blows_save_building_time_but_never_finish_a_house() {
+    let level = Level::at(0);
+    let mut island = Island::new(level);
+    let lot = (0..island.lots.len())
+        .find(|&lot| island.plan_build(level, lot, Build::Harbor(crate::model::Kind::House)))
+        .unwrap();
+    assert!(!island.hammer(lot, 2.0));
+    let site = island.construction[lot].as_mut().unwrap();
+    site.materials = site.needed;
+    assert!(island.hammer(lot, 2.0));
+    assert!((island.site(lot).unwrap().work - 2.0).abs() < 0.001);
+    for _ in 0..40 {
+        island.hammer(lot, 2.0);
+    }
+    assert!(island.site(lot).unwrap().progress() < 1.0);
+}

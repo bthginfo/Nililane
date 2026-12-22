@@ -19,6 +19,9 @@ pub struct Feats {
     pub favorites: u32,
     pub best_streak: u32,
     pub games: u32,
+    /// Wagers won; each one is a star for the wardrobe.
+    #[serde(default)]
+    pub wagers: u16,
 }
 
 impl Feats {

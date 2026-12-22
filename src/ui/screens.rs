@@ -560,25 +560,12 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                     ..default()
                 })
                 .insert(BackgroundColor(LINE));
-            icon(
-                summary,
-                hud,
-                if ch.shift.night() {
-                    "moon"
-                } else {
-                    weather_icon(weather)
-                },
-                30.0,
-            );
+            icon(summary, hud, weather_icon(weather, ch.shift.night()), 30.0);
             summary.spawn(column(0.0)).with_children(|sky| {
                 label(
                     sky,
                     hud,
-                    if ch.shift.night() && weather == Weather::Clear {
-                        "Klare Nacht"
-                    } else {
-                        weather.name()
-                    },
+                    weather.name_at(ch.shift.night()),
                     17.0,
                     Face::Bold,
                     SAND,
@@ -802,28 +789,25 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                     false,
                 );
             }
-            if town.chapter > 0 {
-                button(
-                    actions,
-                    hud,
-                    Action::Nili,
-                    "Nilis Touren",
-                    "nili",
-                    "R3",
-                    Style::Quiet,
-                    false,
-                );
-            }
-            button(
-                actions,
-                hud,
-                Action::Pause,
-                "Menü",
-                "",
-                "Start",
-                Style::Quiet,
-                false,
-            );
+            // Tours and menu share a line, so more of the harbor stays in view.
+            actions.spawn(row(7.0)).with_children(|pair| {
+                let tours = (Action::Nili, "Touren", "nili", "R3");
+                let menu = (Action::Pause, "Menü", "", "Start");
+                for (action, title, art, key) in (town.chapter > 0)
+                    .then_some(tours)
+                    .into_iter()
+                    .chain([menu])
+                {
+                    pair.spawn(Node {
+                        flex_grow: 1.0,
+                        flex_basis: Val::Px(0.0),
+                        ..column(0.0)
+                    })
+                    .with_children(|slot| {
+                        button(slot, hud, action, title, art, key, Style::Quiet, false);
+                    });
+                }
+            });
         });
     });
     if walking && game.job.is_none() {
@@ -973,7 +957,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                             } else {
                                 "Tag starten"
                             },
-                            "sun",
+                            if ch.shift.night() { "moon" } else { "sun" },
                             "Y",
                             if step.is_none() {
                                 Style::Primary

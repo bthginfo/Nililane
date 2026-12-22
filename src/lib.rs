@@ -189,6 +189,8 @@ pub fn run() {
                         world::trinkets::animate_dust,
                         world::trinkets::animate_lantern,
                         world::trinkets::animate_treasure,
+                        world::trinkets::animate_buried,
+                        ui::animate_scent,
                         ui::animate_pops,
                     ),
                     (world::haze, world::fit_shadows),

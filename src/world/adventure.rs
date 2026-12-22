@@ -751,6 +751,7 @@ pub(crate) fn sync(
                         Worker(index),
                         MeshMaterial3d(art.matte.clone()),
                         Transform::default(),
+                        Visibility::Inherited,
                     ));
                     super::people::worker_rig(&mut citizen, &cast, index, terrain.level.region);
                     if let Some(load) = &cargo {
@@ -1080,6 +1081,19 @@ pub(crate) fn logistics_visuals(
     }
 }
 
+/// How steeply the camera has to look down on `p`, so that no hill in front hides Nili.
+fn rise(terrain: &Terrain, p: Vec2) -> f32 {
+    let toward = Vec2::new(0.18, 1.32).normalize();
+    let ground = terrain.height(p);
+    (2..=18)
+        .map(|step| {
+            let away = step as f32 * 0.75;
+            (terrain.height(p + toward * away) - ground - 0.1) / away + 0.12
+        })
+        .fold(0.0, f32::max)
+        .min(1.7)
+}
+
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(crate) fn animate(
     game: Res<Game>,
@@ -1123,9 +1137,9 @@ pub(crate) fn animate(
         } else if adventure.screen == Screen::Map {
             44.0
         } else {
-            (23.1 - adventure.map_zoom * 14.2) * (1.52 / aspect.max(1.1)).sqrt()
+            (18.6 - adventure.map_zoom * 12.0) * (1.52 / aspect.max(1.1)).sqrt()
         };
-        let look = v(0.18, 0.87, 1.32).normalize();
+        let look = v(0.18, 0.87_f32.max(1.332 * rise(terrain, p)), 1.32).normalize();
         let center = if game.panel == Panel::Wardrobe {
             at + v(-1.6, 0.67, 0.3)
         } else {
