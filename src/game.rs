@@ -24,6 +24,7 @@ use crate::{
         Weather,
     },
     patrons::Keepsake,
+    play::{Play, Round, Tone},
     save::{self, Campaign, Channel},
     street::{self, Activity},
     tips::{self, Charm, Pops, Stride, Tips},
@@ -59,6 +60,7 @@ pub enum Panel {
     Options,
     Wardrobe,
     Medals,
+    Album,
     Guide,
     Demolish,
     Report,
@@ -83,6 +85,13 @@ pub enum Action {
     Options,
     Wardrobe,
     Medals,
+    Album,
+    AlbumPage(usize),
+    JoinPlay,
+    /// Nili walks to a point by herself, given in hundredths.
+    Stroll([i16; 2]),
+    PlayAct,
+    LeavePlay,
     WardrobeTab(Category),
     WardrobeRegion(Option<Region>),
     Wear(Cosmetic),
@@ -242,6 +251,8 @@ pub const DELIVERY_TIME: f32 = 3.2;
 pub enum Nearby {
     Building(usize),
     Activity(usize, Activity),
+    /// A street game waits for Nili.
+    Play(crate::play::Play),
 }
 
 #[derive(Clone, Copy)]
@@ -264,7 +275,10 @@ pub struct Game {
     pub chart: usize,
     pub guide: usize,
     pub wardrobe_tab: Category,
+    /// What Nili tries on in front of the mirror without owning it.
+    pub trying: Option<Cosmetic>,
     pub wardrobe_region: Option<Region>,
+    pub album_page: usize,
     pub build_page: usize,
     pub ledger_page: usize,
     pub review_guest: Option<usize>,
@@ -275,6 +289,8 @@ pub struct Game {
     pub job: Option<Job>,
     pub nearby: Option<Nearby>,
     pub destination: Option<usize>,
+    /// Where Nili walks by herself after a tap on a sign.
+    pub stroll: Option<Vec2>,
     pub street_action: Option<(usize, Activity, f32)>,
     pub bell_action: Option<(usize, f32)>,
     pub loading_cargo: Option<(usize, f32)>,
@@ -327,6 +343,20 @@ pub struct Game {
     pub tips: Tips,
     pub stride: Stride,
     pub pops: Pops,
+    /// The street game that is on.
+    pub round: Option<Round>,
+    /// What the last street game brought, shown while its curtain falls.
+    pub prize: Option<Prize>,
+    /// The street game that has already been called out, by day and slot.
+    called: Option<(usize, u32, usize)>,
+}
+
+/// The result of a street game.
+#[derive(Clone, Copy, Debug)]
+pub struct Prize {
+    pub stars: u8,
+    pub coins: u32,
+    pub find: Option<(crate::album::News, &'static str)>,
 }
 
 impl Default for Game {
@@ -422,7 +452,9 @@ impl Default for Game {
             chart: 0,
             guide: 0,
             wardrobe_tab: Category::default(),
+            trying: None,
             wardrobe_region: None,
+            album_page: 0,
             build_page: 0,
             ledger_page: 0,
             review_guest: None,
@@ -432,6 +464,7 @@ impl Default for Game {
             job: None,
             nearby: None,
             destination: None,
+            stroll: None,
             street_action: None,
             bell_action: None,
             loading_cargo: None,
@@ -474,11 +507,41 @@ impl Default for Game {
             tips: Tips::default(),
             stride: Stride::default(),
             pops: Pops::default(),
+            round: None,
+            prize: None,
+            called: None,
         }
     }
 }
 
+/// The pace that leaps to the evening.
+pub const EVENING: u8 = 16;
+
+impl Action {
+    pub fn walk_to(at: Vec2) -> Self {
+        Self::Stroll([(at.x * 100.0) as i16, (at.y * 100.0) as i16])
+    }
+}
+
 impl Game {
+    /// Whether Nili shows a piece, bought or just tried on.
+    pub fn wears(&self, save: &Campaign, item: Cosmetic) -> bool {
+        match self.trying {
+            Some(tried) if tried.category() == item.category() => tried == item,
+            _ => save.wardrobe.wearing(item),
+        }
+    }
+
+    /// The caption of the button that changes the pace.
+    pub fn pace_name(&self) -> &'static str {
+        match self.speed {
+            1 => "Tempo 1×",
+            2 => "Tempo 2×",
+            4 => "Tempo 4×",
+            _ => "Bis zum Abend",
+        }
+    }
+
     pub fn lot_action(&self, town: &Town, lot: usize) -> Action {
         let chapter = &CHAPTERS[town.chapter];
         if town.favor_plan(chapter, lot).is_some()
@@ -529,10 +592,13 @@ impl Game {
             self.tips = Tips::default();
             self.stride.rest();
             self.pops.0.clear();
+            self.round = None;
+            self.prize = None;
             self.delivered = None;
             self.job = None;
             self.nearby = None;
             self.destination = None;
+            self.stroll = None;
             self.street_action = None;
             self.bell_action = None;
             self.loading_cargo = None;
@@ -547,6 +613,7 @@ impl Game {
             self.return_to_guests = false;
         }
         self.panel = panel;
+        self.trying = None;
         self.quick_menu = false;
         self.scroll_y = 0.0;
         self.lesson = None;
@@ -794,11 +861,24 @@ pub fn frame(
             |town: &Town| coach::harbor_favor(town, &CHAPTERS[town.chapter], game.selected);
         let favor_before = phone_tour_list.then(|| save.active_town().and_then(available_favor));
         let pulse_before = save.active_town().and_then(harbor_pulse);
+        // The evening waits until a street game is over.
+        let playing = game.round.is_some();
+        let dusk = playing
+            && save.active_town().is_some_and(|town| {
+                let length = CHAPTERS[town.chapter].day_seconds();
+                matches!(&town.phase, Phase::Open(day) if day.seconds > length - 1.0)
+            });
         let completed_day = save.active_town_mut().is_some_and(|town| {
-            town.tick(
-                &CHAPTERS[town.chapter],
-                real_dt.min(0.25) * f32::from(game.speed),
-            )
+            !dusk
+                && town.tick(
+                    &CHAPTERS[town.chapter],
+                    real_dt.min(0.25)
+                        * if playing {
+                            crate::play::DAY_PACE
+                        } else {
+                            f32::from(game.speed)
+                        },
+                )
         });
         if completed_day {
             finish_day(&mut game, &mut save);
@@ -858,6 +938,7 @@ pub fn frame(
         }
         if let Some(town) = save.active_town() {
             goal_news(&mut game, town);
+            call_play(&mut game, town);
             let free = game.note_left <= 0.0;
             match game.tips.sow(town, free) {
                 Some(tips::Honour::Arrives) => {
@@ -898,9 +979,37 @@ pub fn frame(
     if can_walk {
         let touch = ui::walk_input(&walk_pad, &window, &touches, &mouse, &mut game.walk_pointer);
         game.phone_walk(touch);
-        let axis = (touch + controls.walk).clamp_length_max(1.0);
+        let mut axis = (touch + controls.walk).clamp_length_max(1.0);
+        let arrived = if axis.length_squared() > 0.02 {
+            game.stroll = None;
+            false
+        } else {
+            stroll(&mut game, &save, &mut axis)
+        };
         if let Some(town) = save.active_town_mut() {
             gather_tips(&mut game, town, real_dt.min(0.1));
+        }
+        if game.round.is_some() {
+            let tapped = touches.any_just_pressed()
+                || mouse.just_pressed(MouseButton::Left) && game.walk_pointer.is_none();
+            let standing = game
+                .round
+                .as_ref()
+                .is_some_and(|round| round.play.standing());
+            if controls.got(controls::B) || pressed == Some(Action::LeavePlay) {
+                game.round = None;
+                game.prize = None;
+                game.cue = Some(Cue::Back);
+                game.dirty = true;
+            } else if controls.got(controls::START) || pressed == Some(Action::Pause) {
+                apply(Action::Pause, &mut game, &mut save);
+            } else {
+                let act = controls.got(controls::A)
+                    || pressed == Some(Action::PlayAct)
+                    || standing && tapped && pressed.is_none();
+                drive_play(&mut game, &mut save, axis, act, real_dt.min(0.1));
+            }
+            return;
         }
         if save.active_town().and_then(active_route).is_some() {
             if controls.got(controls::B) || pressed == Some(Action::CancelErrand) {
@@ -915,13 +1024,18 @@ pub fn frame(
                     &mut save,
                     axis,
                     dt,
-                    controls.got(controls::A) || pressed == Some(Action::DoErrand),
+                    arrived || controls.got(controls::A) || pressed == Some(Action::DoErrand),
                 );
             }
             return;
         }
         if let Some(town) = save.active_town_mut() {
             walk_day(&mut game, town, axis, dt);
+        }
+        // A tap on a cat or a heap of leaves means: go there and do it.
+        if arrived && let Some(Nearby::Activity(slot, _)) = game.nearby {
+            apply(Action::StreetHelp(slot), &mut game, &mut save);
+            return;
         }
     } else {
         game.walk_pointer = None;
@@ -1022,6 +1136,7 @@ pub fn frame(
                 match game.nearby {
                     Some(Nearby::Building(lot)) => game.nearby_action(town, lot),
                     Some(Nearby::Activity(slot, _)) => Action::StreetHelp(slot),
+                    Some(Nearby::Play(_)) => Action::JoinPlay,
                     None => match game.lot_action(town, game.selected) {
                         action @ Action::AidAt(_) => action,
                         _ => return,
@@ -1170,6 +1285,7 @@ fn tab_step(game: &Game, save: &Campaign, forward: bool) -> Option<Action> {
             next(current, Category::ALL.len(), &|_| true)
                 .map(|tab| Action::WardrobeTab(Category::ALL[tab]))
         }
+        Panel::Album => next(game.album_page, Region::ALL.len(), &|_| true).map(Action::AlbumPage),
         _ => None,
     }
 }
@@ -1280,6 +1396,30 @@ fn quickness(town: &Town) -> f32 {
     charm + 0.12 * town.keepsakes(Keepsake::Sandals) as f32
 }
 
+/// Lets Nili walk by herself to the place that was tapped. True on arrival.
+fn stroll(game: &mut Game, save: &Campaign, axis: &mut Vec2) -> bool {
+    let Some(to) = game.stroll else {
+        return false;
+    };
+    let Some(town) = save.active_town() else {
+        return false;
+    };
+    let Phase::Open(day) = &town.phase else {
+        return false;
+    };
+    let Some(nili) = day.nili else {
+        return false;
+    };
+    let from = Vec2::from_array(nili.position);
+    let layout = CHAPTERS[town.chapter].layout;
+    if let Some(way) = motion::toward(from, to, layout) {
+        *axis = way;
+        return false;
+    }
+    game.stroll = None;
+    true
+}
+
 fn walk_day(game: &mut Game, town: &mut Town, axis: Vec2, dt: f32) {
     let chapter = &CHAPTERS[town.chapter];
     take_control(town, game, true);
@@ -1313,10 +1453,139 @@ fn walk_day(game: &mut Game, town: &mut Town, axis: Vec2, dt: f32) {
             spot.filter(|spot| spot.in_range(position))
                 .map(|spot| Nearby::Activity(slot, spot.activity))
         })
+        .or_else(|| {
+            crate::play::offer(town, chapter)
+                .filter(|open| open.at.distance(Vec2::from_array(position)) < crate::play::JOIN)
+                .map(|open| Nearby::Play(open.play))
+        })
         .or_else(|| lot.map(Nearby::Building));
     if game.nearby != nearby {
         game.nearby = nearby;
         game.dirty = true;
+    }
+}
+
+/// Calls out a street game once when it begins.
+fn call_play(game: &mut Game, town: &Town) {
+    let Some(open) = crate::play::offer(town, &CHAPTERS[town.chapter]) else {
+        return;
+    };
+    let key = (town.chapter, town.day, open.slot);
+    if game.called == Some(key) || game.round.is_some() || game.note_left > 0.0 {
+        return;
+    }
+    game.called = Some(key);
+    game.message(format!("{} · Spiel mit!", open.play.name()), Cue::Alert);
+    game.dirty = true;
+}
+
+/// Starts the street game Nili stands at.
+fn join_play(game: &mut Game, town: &mut Town) -> bool {
+    let chapter = &CHAPTERS[town.chapter];
+    let Some(open) = crate::play::offer(town, chapter) else {
+        return false;
+    };
+    let Phase::Open(day) = &mut town.phase else {
+        return false;
+    };
+    let Some(nili) = &mut day.nili else {
+        return false;
+    };
+    if day.route.is_some() || open.at.distance(Vec2::from_array(nili.position)) > crate::play::JOIN
+    {
+        return false;
+    }
+    if open.play.standing() {
+        nili.position = open.at.to_array();
+        nili.yaw = if open.play == Play::Fishing { 0.6 } else { 0.0 };
+    }
+    let seed = town.chapter as u32 * 947 + town.day * 61 + open.slot as u32 * 13;
+    game.round = Some(Round::new(open, chapter.layout, seed));
+    game.note_left = 0.0;
+    game.prize = None;
+    game.job = None;
+    game.nearby = None;
+    game.destination = None;
+    game.zoom = 0.0;
+    game.pan = Vec2::ZERO;
+    game.stride.rest();
+    game.cue = Some(Cue::Day);
+    game.dirty = true;
+    true
+}
+
+/// One frame of a street game.
+fn drive_play(game: &mut Game, save: &mut Campaign, axis: Vec2, act: bool, dt: f32) {
+    let Some(mut round) = game.round.take() else {
+        return;
+    };
+    let tutorial = save.in_tutorial();
+    let Some(town) = save.active_town_mut() else {
+        return;
+    };
+    let chapter = &CHAPTERS[town.chapter];
+    let quick = quickness(town);
+    let Phase::Open(day) = &mut town.phase else {
+        return;
+    };
+    let Some(nili) = day.nili.as_mut() else {
+        return;
+    };
+    if !round.play.standing() && !round.busy() && round.over.is_none() {
+        steer(game, nili, axis, dt, chapter.layout, quick);
+    }
+    let at = Vec2::from_array(nili.position);
+    let was = round.busy();
+    for cheer in round.step(at, act, dt) {
+        let great = cheer.tone == Tone::Great;
+        match cheer.tone {
+            Tone::Good => {
+                game.play_later(Cue::Tip, 0.0, Some(tips::chime(round.score.min(11))));
+            }
+            Tone::Great => game.play_later(Cue::Star, 0.0, None),
+            Tone::Miss => game.play_later(Cue::Back, 0.0, None),
+            Tone::Tap => game.play_later(Cue::Confirm, 0.0, None),
+        }
+        game.pops.push(cheer.at, cheer.text, great);
+    }
+    if round.busy() && !was && round.play != Play::Fishing {
+        // Nili bends down for a look or a dig.
+        game.street_action = Some((usize::MAX, Activity::Scraps, game.clock));
+        game.play_later(Cue::Street(Activity::Leaves), 0.0, None);
+    }
+    let Some(over) = round.over else {
+        game.round = Some(round);
+        return;
+    };
+    if !round.paid && over >= 0.35 {
+        round.paid = true;
+        let stars = round.stars();
+        let (coins, renown) = crate::play::finish(town, round.slot, round.play, stars);
+        let region = chapter.region;
+        let find = if tutorial {
+            None
+        } else {
+            save.album
+                .collect(region, round.play, stars)
+                .map(|news| (news, crate::album::name(region, round.play)))
+        };
+        let _ = renown;
+        game.prize = Some(Prize { stars, coins, find });
+        for n in 0..stars {
+            game.play_later(Cue::Star, 0.15 + f32::from(n) * 0.24, None);
+        }
+        if stars == 3 || find.is_some() {
+            game.play_later(Cue::Earned, 0.9, None);
+        }
+        game.dirty = true;
+        game.save(save);
+    }
+    // The curtain falls by itself, or with the button.
+    if over > crate::play::CURTAIN || act && over > 0.9 {
+        game.prize = None;
+        game.dirty = true;
+    } else {
+        game.round = Some(round);
     }
 }
 
@@ -1408,6 +1677,8 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
     game.nearby = None;
     game.destination = None;
     game.street_action = None;
+    game.round = None;
+    game.prize = None;
     if let Some(town) = save.active_town()
         && let Phase::Report(report) = &town.phase
     {
@@ -1804,11 +2075,12 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 return;
             }
             match game.panel {
-                Panel::Options | Panel::Guide | Panel::Wardrobe | Panel::Medals => {
+                Panel::Options | Panel::Guide | Panel::Wardrobe | Panel::Medals | Panel::Album => {
                     let invoking = match game.panel {
                         Panel::Options => Action::Options,
                         Panel::Wardrobe => Action::Wardrobe,
                         Panel::Medals => Action::Medals,
+                        Panel::Album => Action::Album,
                         _ => Action::Guide,
                     };
                     game.show(if game.view == View::Street {
@@ -1853,6 +2125,21 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
         Action::Options => game.show(Panel::Options),
         Action::Wardrobe => game.show(Panel::Wardrobe),
         Action::Medals => game.show(Panel::Medals),
+        Action::Album => {
+            game.album_page = Region::ALL
+                .iter()
+                .position(|&region| {
+                    let here = save.active_town().map_or(game.chart, |town| town.chapter);
+                    region == Region::of(here)
+                })
+                .unwrap_or(0);
+            game.show(Panel::Album);
+        }
+        Action::AlbumPage(page) => {
+            game.album_page = page;
+            game.focus = Some(action);
+            game.dirty = true;
+        }
         Action::WardrobeTab(category) => {
             game.wardrobe_tab = category;
             game.focus = Some(action);
@@ -1864,7 +2151,19 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             game.dirty = true;
         }
         Action::Wear(item) => {
-            if game.panel == Panel::Wardrobe && save.equip(item) {
+            if game.panel == Panel::Wardrobe
+                && !save.wardrobe.owns(item)
+                && game.trying != Some(item)
+            {
+                // The first tap only tries a piece on, whatever it costs.
+                game.trying = Some(item);
+                game.focus = Some(action);
+                game.cue = Some(Cue::Confirm);
+                game.dirty = true;
+            } else if game.panel == Panel::Wardrobe && save.equip(item) {
+                if game.trying.take().is_some() {
+                    game.cue = Some(Cue::Star);
+                }
                 game.focus = Some(action);
                 game.dirty = true;
                 game.save(save);
@@ -1888,8 +2187,21 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             game.focus = Some(action);
             game.dirty = true;
         }
+        Action::Stroll([x, z]) => {
+            game.stroll = Some(Vec2::new(f32::from(x), f32::from(z)) * 0.01);
+            game.cue = Some(Cue::Confirm);
+        }
         Action::CameraView => {
-            game.zoom = if game.zoom > 0.1 { 0.0 } else { 0.44 };
+            // While Nili walks the camera is close, so the button shows the whole island.
+            let other = if save
+                .active_town()
+                .is_some_and(|town| matches!(town.phase, Phase::Open(_)))
+            {
+                -0.26
+            } else {
+                0.44
+            };
+            game.zoom = if game.zoom.abs() > 0.1 { 0.0 } else { other };
             game.pan = Vec2::ZERO;
             game.quick_menu = false;
             game.dirty = true;
@@ -1926,6 +2238,7 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 if !motion::can_inspect(town, game.selected, layout) {
                     if let Some(building) = town.lots[game.selected] {
                         game.destination = Some(game.selected);
+                        game.stroll = Some(motion::entrance(game.selected, layout).xz());
                         game.show(Panel::None);
                         game.message(
                             format!("Geh mit Nili zu: {}", building.kind.name()),
@@ -1984,6 +2297,16 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 apply(Action::Plot, game, save);
             }
         }
+        Action::JoinPlay => {
+            if game.round.is_none()
+                && let Some(town) = save.active_town_mut()
+                && !join_play(game, town)
+            {
+                game.message("Geh näher an das Zeichen.", Cue::Blocked);
+            }
+        }
+        // These only count while a game is on, which handles them itself.
+        Action::PlayAct | Action::LeavePlay => {}
         Action::StreetHelp(slot) => {
             let Some(town) = save.active_town_mut() else {
                 return;
@@ -2265,6 +2588,7 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             game.speed = match game.speed {
                 1 => 2,
                 2 => 4,
+                4 => EVENING,
                 _ => 1,
             };
             game.dirty = true;
@@ -2315,7 +2639,11 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                         take_control(town, game, false);
                     }
                     Action::Open | Action::NextDay => {
-                        game.speed = 1;
+                        // The chosen pace stays, only the leap to the evening ends.
+                        if game.speed == EVENING {
+                            game.speed = 1;
+                        }
+                        game.stroll = None;
                         game.delivered = None;
                         game.destination = None;
                         game.street_action = None;

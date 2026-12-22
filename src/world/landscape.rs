@@ -12,8 +12,9 @@ use super::{
         BLUE, CREAM, GOLD, IVORY, MARBLE, OAK, TEAL, amphora, column, cypress, flowerpot, olive,
     },
     lot_position,
-    mesh::{Batch, Grain, Tint, mix, rgba, shift, v},
+    mesh::{Batch, Finish, Grain, Tint, mix, rgba, shift, v},
     nature::mound,
+    paving,
 };
 
 const LANDING_CENTER: f32 = 6.95;
@@ -143,91 +144,29 @@ pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
         (earth, shift(earth, -39))
     };
     let grass = match region {
-        Region::Greece => [146, 160, 98],
-        Region::Rome => [139, 157, 97],
-        Region::Japan => [121, 153, 103],
-        Region::Nordic => [119, 146, 107],
+        Region::Greece => [132, 164, 82],
+        Region::Rome => [128, 158, 82],
+        Region::Japan => [108, 152, 88],
+        Region::Nordic => [108, 144, 98],
         Region::Oasis => [184, 162, 104],
     };
     island(&mut b, &coast, earth, grass, edge, chapter as u32);
     let ramp = lot_position(0, columns).x - 2.25;
-    let steps = ((wide - ramp) / 0.52) as usize;
-    for i in 0..steps {
-        let x = ramp + i as f32 * 0.52;
-        for row in 0..10 {
-            let pz = -1.49 + row as f32 * 0.33;
-            let palette = [
-                [209, 177, 135],
-                [224, 195, 150],
-                [197, 167, 134],
-                [227, 202, 163],
-            ];
-            b.slab(
-                v(x + grain.span(-0.008, 0.008), 0.021, pz),
-                v(0.501, grain.span(0.037, 0.054), 0.316),
-                if oasis {
-                    super::oasis::paving(i, row, chapter)
-                } else if nordic {
-                    super::nordic::paving(i, row, chapter)
-                } else if japan {
-                    super::japan::paving(i, row, chapter)
-                } else if roman {
-                    super::roman::paving(i, row)
-                } else {
-                    palette[(i * 19 + row * 3) % palette.len()]
-                },
-            );
-        }
-        for sign in [-1.0, 1.0] {
-            b.slab(
-                v(x, 0.055, sign * 1.71),
-                v(0.51, 0.09, 0.13),
-                shift(CREAM, 6),
-            );
-        }
-    }
-
+    paving::street(&mut b, region, chapter, ramp, wide - 0.25);
+    let yard = match region {
+        Region::Greece => [214, 186, 140],
+        Region::Rome => [208, 178, 138],
+        Region::Japan => [196, 182, 150],
+        Region::Nordic => [172, 160, 132],
+        Region::Oasis => [228, 188, 136],
+    };
     for row in 0..2 {
         for col in 0..layout.row(row) {
             let p = lot_position(lot_id(row, col), columns);
-            let borders = if oasis {
-                [184, 130, 92]
-            } else if nordic {
-                [153, 153, 138]
-            } else if japan {
-                [176, 166, 145]
-            } else {
-                [206, 177, 132]
-            };
-            let yard = if oasis {
-                [229, 185, 135]
-            } else if nordic {
-                [187, 181, 156]
-            } else if japan {
-                [201, 187, 157]
-            } else {
-                [220, 192, 151]
-            };
-            b.slab(p.with_y(0.021), v(2.84, 0.048, 2.44), borders);
-            b.slab(p.with_y(0.040), v(2.65, 0.036, 2.21), yard);
-            let path_z = if row == 0 { -1.79 } else { 1.83 };
-            for n in 0..3 {
-                b.slab(
-                    v(p.x + (n as f32 - 1.0) * 0.25, 0.042, path_z),
-                    v(0.225, 0.055, 0.28),
-                    MARBLE,
-                );
-            }
-            for sign in [-1.0, 1.0] {
-                let x = p.x + 1.29 * sign;
-                let z = p.z + 1.02;
-                b.slab(v(x, 0.077, z), v(0.24, 0.037, 0.064), IVORY);
-                b.slab(
-                    v(x + 0.11 * sign, 0.077, z - 0.09),
-                    v(0.064, 0.037, 0.225),
-                    IVORY,
-                );
-            }
+            let seed = (chapter * 40 + row * 17 + col * 3) as u32;
+            paving::plot(&mut b, p, yard, grass, seed);
+            let side = if row == 0 { -1.0 } else { 1.0 };
+            paving::steps(&mut b, p.x, side, region, &mut grain);
             if col + 1 < layout.row(row) {
                 let p = v(p.x + LOT_STEP / 2.0, 0.01, p.z + 0.57);
                 meadow(&mut b, p, 0.29, &mut grain);
@@ -248,7 +187,7 @@ pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
             }
         }
     }
-    for n in 0..90 {
+    for n in 0..120 {
         let x = grain.span(-wide + 0.8, wide - 0.63);
         let z = if n % 3 == 0 {
             grain.span(4.25, 4.56)
@@ -279,23 +218,26 @@ pub fn terrain(layout: Layout, chapter: usize) -> Mesh {
 }
 
 fn island(b: &mut Batch, shore: &[Vec2], earth: Tint, grass: Tint, cliff: Tint, seed: u32) {
-    const RINGS: [f32; 10] = [0.0, 0.28, 0.46, 0.58, 0.68, 0.77, 0.85, 0.92, 0.97, 1.0];
+    const RINGS: [f32; 16] = [
+        0.0, 0.14, 0.24, 0.32, 0.39, 0.46, 0.53, 0.60, 0.67, 0.74, 0.80, 0.86, 0.91, 0.95, 0.98,
+        1.0,
+    ];
     let n = shore.len();
     let mut corners = Vec::with_capacity(n * RINGS.len());
     let mut triangles = Vec::new();
     for (ring, &t) in RINGS.iter().enumerate() {
         for (i, &edge) in shore.iter().enumerate() {
             let p = edge * t;
-            // Grass gathers behind the houses and at the ends of the street.
-            let away =
-                ((p.y.abs() - 3.3) * 0.9).max((edge.length() * t - edge.length() + 1.6) * 0.8);
+            // Grass grows everywhere but on the street and the bare shore.
+            let away = ((p.y.abs() - 1.75) * 2.2).clamp(0.0, 1.0)
+                * ((edge.length() * (1.0 - t)) * 1.5 + 0.15).clamp(0.0, 1.0);
             let patch = value_noise(p * 0.55, seed * 31 + 5) * 0.75
                 + value_noise(p * 1.7, seed * 17 + 9) * 0.25;
-            let green = ((patch - 0.40) * 3.2).clamp(0.0, 1.0) * away.clamp(0.0, 1.0);
+            let green = ((patch - 0.24) * 3.4).clamp(0.0, 1.0) * away;
             let tone = (value_noise(p * 1.1, seed + 3) - 0.5) * 15.0;
             let worn = if ring + 1 == RINGS.len() { -12.0 } else { 0.0 };
-            let tint = shift(mix(earth, grass, green * 0.92), (tone + worn) as i16);
-            corners.push((v(p.x, 0.0, p.y), rgba(tint, 1.0)));
+            let tint = shift(mix(earth, grass, green * 0.96), (tone + worn) as i16);
+            corners.push((v(p.x, 0.0, p.y), rgba(tint, Finish::Ground.alpha())));
             if ring + 1 < RINGS.len() {
                 let at = |ring: usize, i: usize| (ring * n + i % n) as u32;
                 // The shoreline runs clockwise from above, so these face the sky.
@@ -355,7 +297,7 @@ fn island(b: &mut Batch, shore: &[Vec2], earth: Tint, grass: Tint, cliff: Tint, 
             let out = if out.dot(edge) < 0.0 { -out } else { out };
             let width = 0.34 + value_noise(edge * 0.42, seed + 11) * 0.42;
             let p = edge * 0.985 + out * (width * row as f32 * 0.5 + 0.12);
-            sand.push((v(p.x, y, p.y), rgba(tint, 1.0)));
+            sand.push((v(p.x, y, p.y), rgba(tint, Finish::Ground.alpha())));
             if row < 2 {
                 let at = |row: usize, i: usize| (row * n + i % n) as u32;
                 faces.push([at(row, i), at(row, i + 1), at(row + 1, i + 1)]);
@@ -366,44 +308,79 @@ fn island(b: &mut Batch, shore: &[Vec2], earth: Tint, grass: Tint, cliff: Tint, 
     b.smooth(&sand, &faces);
 }
 
+/// A tuft of grass with a flower or two.
 fn meadow(b: &mut Batch, center: Vec3, size: f32, grain: &mut Grain) {
-    for j in 0..5 {
-        let p = center + v(grain.span(-size, size), 0.018, grain.span(-size, size));
-        let green = shift([115, 128, 72], grain.span(-16.0, 18.0) as i16);
-        let h = grain.span(0.12, 0.26);
-        let tilt = grain.span(-0.12, 0.12);
-        let left = p + v(-0.041, 0.0, 0.0);
-        let right = p + v(0.041, 0.0, 0.0);
-        let tip = p + v(tilt, h, 0.02);
-        b.face(&[left, right, tip], green);
-        b.face(&[right, left, tip], green);
-        if j == 2 {
-            b.gem(
-                p + v(tilt, h, 0.02),
-                0.031,
-                0.028,
-                0.031,
-                0.0,
-                [[247, 222, 141], [227, 148, 145], [224, 207, 184]][(grain.get() * 3.0) as usize],
-            );
+    const BLOOMS: [Tint; 5] = [
+        [250, 224, 122],
+        [240, 138, 142],
+        [246, 240, 226],
+        [186, 146, 214],
+        [244, 172, 96],
+    ];
+    let bloom = BLOOMS[(grain.get() * BLOOMS.len() as f32) as usize % BLOOMS.len()];
+    b.with(Finish::Sway(0.55), |b| {
+        for tuft in 0..3 {
+            let root = center + v(grain.span(-size, size), 0.0, grain.span(-size, size));
+            let green = shift([112, 148, 66], grain.span(-16.0, 20.0) as i16);
+            for n in 0..5 {
+                let a = n as f32 * 1.257 + grain.span(-0.4, 0.4);
+                let lean = v(a.cos(), 0.0, a.sin());
+                let h = grain.span(0.10, 0.21);
+                let side = v(-lean.z, 0.0, lean.x) * 0.020;
+                let foot = root + lean * 0.018;
+                let tip = foot + lean * grain.span(0.04, 0.10) + Vec3::Y * h;
+                let tone = shift(green, n * 5 - 8);
+                b.face(&[foot - side, foot + side, tip], tone);
+                b.face(&[foot + side, foot - side, tip], tone);
+            }
+            if tuft < 2 && grain.get() < 0.62 {
+                let head = root
+                    + v(
+                        grain.span(-0.05, 0.05),
+                        grain.span(0.13, 0.20),
+                        grain.span(-0.05, 0.05),
+                    );
+                b.gem(head, 0.034, 0.022, 0.034, 0.3, bloom);
+                b.gem(
+                    head + Vec3::Y * 0.014,
+                    0.014,
+                    0.012,
+                    0.014,
+                    0.0,
+                    [252, 226, 128],
+                );
+            }
         }
-    }
+    });
 }
 
 fn promenade_wall(b: &mut Batch, wide: f32, quay: f32) {
-    let count = ((wide - 1.9) * 2.0 / 0.43) as usize;
-    for i in 0..count {
-        let x = -wide + 1.23 + i as f32 * 0.43;
-        if (x - quay).abs() < 0.94 {
+    let mut grain = Grain::new(5_701 + (wide * 10.0) as u32);
+    let mut x = -wide + 1.03;
+    while x < wide - 0.9 {
+        let length = grain.span(0.32, 0.74);
+        let middle = x + length * 0.5;
+        x += length;
+        if (middle - quay).abs() < 0.70 + length * 0.5 {
             continue;
         }
-        let z = 4.49 + (x * 0.15).cos() * 0.22;
-        b.slab(
-            v(x, 0.12, z),
-            v(0.422, 0.27, 0.37),
-            shift(CREAM, (i * 11 % 27) as i16 - 10),
+        let z = 4.49 + (middle * 0.15).cos() * 0.22;
+        // Rough stones below, worn cover plates above, not all of them level.
+        let height = grain.span(0.22, 0.28);
+        b.block(
+            v(middle, height * 0.45, z),
+            v(length - 0.015, height, 0.34 + grain.span(-0.03, 0.03)),
+            Quat::from_rotation_y(grain.span(-0.04, 0.04)),
+            shift(CREAM, grain.span(-26.0, 0.0) as i16),
         );
-        b.slab(v(x + 0.01, 0.271, z), v(0.429, 0.075, 0.41), MARBLE);
+        if grain.get() < 0.86 {
+            b.block(
+                v(middle, height + 0.025, z),
+                v(length + 0.01, 0.07, 0.41),
+                Quat::from_rotation_y(grain.span(-0.03, 0.03)),
+                shift(MARBLE, grain.span(-16.0, 2.0) as i16),
+            );
+        }
     }
     for i in 0..10 {
         let x = (i as f32 / 9.0 - 0.5) * (wide * 1.65);
@@ -692,8 +669,5 @@ pub fn foam(columns: usize, lane: usize) -> Mesh {
 pub fn islands(chapter: usize) -> Mesh {
     let mut b = Batch::default();
     super::isles::horizon(&mut b, chapter);
-    if Region::of(chapter) == Region::Rome {
-        super::roman::far_bank(&mut b, chapter);
-    }
     b.mesh()
 }

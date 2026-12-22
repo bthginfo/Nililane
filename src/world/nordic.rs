@@ -3,8 +3,9 @@ use bevy::prelude::*;
 use crate::{campaign::NORDIC_START, model::Kind};
 
 use super::{
+    adventure::value_noise,
     architecture::{panel_roof, tank},
-    mesh::{Batch, Finish, Grain, Tint, shift, v},
+    mesh::{Batch, Finish, Grain, Tint, mix, rgba, shift, v},
     nature::mound,
 };
 
@@ -72,35 +73,71 @@ fn turf(b: &mut Batch, at: Vec3, width: f32, depth: f32, rise: f32, color: Tint)
             z * depth * (1.0 - x * x * 0.09),
         )
     };
+    // One soft lawn over the ridge, with darker hollows, moss and tufts at the eaves.
+    const ACROSS: usize = 14;
+    const DOWN: usize = 12;
+    let seed = (at.x * 37.0 + at.z * 91.0 + width * 13.0) as i32 as u32;
+    let mut corners = Vec::with_capacity((ACROSS + 1) * (DOWN + 1));
+    let mut faces = Vec::new();
+    for j in 0..=DOWN {
+        for i in 0..=ACROSS {
+            let (x, z) = (
+                i as f32 / ACROSS as f32 * 2.0 - 1.0,
+                j as f32 / DOWN as f32 * 2.0 - 1.0,
+            );
+            let p = border(x, z);
+            let rough = value_noise(Vec2::new(p.x, p.z) * 2.6, seed);
+            let fine = value_noise(Vec2::new(p.x, p.z) * 8.0, seed + 5);
+            let tint = shift(
+                mix(shift(color, -14), mix(color, [176, 178, 92], 0.4), rough),
+                (fine * 22.0) as i16 - 11,
+            );
+            corners.push((
+                p + Vec3::Y * (fine * 0.045 + 0.01),
+                rgba(tint, Finish::Ground.alpha()),
+            ));
+            if i < ACROSS && j < DOWN {
+                let k = |i: usize, j: usize| (j * (ACROSS + 1) + i) as u32;
+                faces.push([k(i, j), k(i, j + 1), k(i + 1, j + 1)]);
+                faces.push([k(i, j), k(i + 1, j + 1), k(i + 1, j)]);
+            }
+        }
+    }
+    b.smooth(&corners, &faces);
+    b.with(Finish::Sway(0.45), |b| {
+        let mut grain = Grain::new(seed | 1);
+        for n in 0..30 {
+            let side = if n % 2 == 0 { -1.0 } else { 1.0 };
+            let z = if n < 18 {
+                grain.span(0.90, 1.0)
+            } else {
+                grain.span(0.0, 0.85)
+            };
+            let root = border(grain.span(-0.96, 0.96), z * side);
+            let green = shift(color, grain.span(-22.0, 16.0) as i16);
+            for blade in 0..4 {
+                let a = blade as f32 * 1.6 + grain.span(-0.4, 0.4);
+                let lean = v(a.cos() * 0.045, grain.span(0.07, 0.14), a.sin() * 0.045);
+                let half = v(-a.sin(), 0.0, a.cos()) * 0.016;
+                b.face(&[root - half, root + half, root + lean], green);
+                b.face(&[root + half, root - half, root + lean], green);
+            }
+            if n % 7 == 0 {
+                b.gem(
+                    root + v(0.0, 0.09, 0.0),
+                    0.03,
+                    0.022,
+                    0.03,
+                    0.0,
+                    [[246, 232, 150], [236, 226, 236]][n % 2],
+                );
+            }
+        }
+    });
     for side in [-1.0, 1.0] {
         for n in 0..8 {
             let x = n as f32 * 0.25 - 1.0;
-            for i in 0..3 {
-                let z = i as f32 / 3.0 * side;
-                let next = (i + 1) as f32 / 3.0 * side;
-                let mut face = [
-                    border(x, z),
-                    border(x, next),
-                    border(x + 0.25, next),
-                    border(x + 0.25, z),
-                ];
-                if side < 0.0 {
-                    face.reverse();
-                }
-                b.face(&face, shift(color, (n * 13 + i * 11) as i16 % 30 - 10));
-            }
             b.beam(border(x, side), border(x + 0.25, side), 0.097, DARK);
-            if (n + u32::from(side > 0.0)).is_multiple_of(3) {
-                let tip = border(x + 0.1, side * 0.86);
-                b.gem(
-                    tip + v(0.0, 0.025, 0.0),
-                    0.105,
-                    0.047,
-                    0.10,
-                    x,
-                    shift(color, 24),
-                );
-            }
         }
     }
     for side in [-1.0, 1.0] {

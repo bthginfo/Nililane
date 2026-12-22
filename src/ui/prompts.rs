@@ -13,7 +13,7 @@ use super::{
     *,
 };
 
-const MARKERS: usize = 4;
+const MARKERS: usize = 5;
 const MARKER_ICON: f32 = 33.0;
 const MARKER_FONT: f32 = 15.5;
 const MARKER_GAP: f32 = 3.0;
@@ -39,7 +39,7 @@ pub(super) fn step_words(step: Step) -> (&'static str, &'static str) {
         Step::Upgrade(_) => ("Ausbau ansehen", "hammer"),
         Step::StartDay => ("Tag starten", "sun"),
         Step::Arrivals => ("Die ersten Gäste kommen", "ferry"),
-        Step::Aid(_, Favor::Jugs) => ("Wasser verteilen", "water"),
+        Step::Aid(_, Favor::Jugs) => ("Krüge zum Brunnen", "water"),
         Step::Aid(_, Favor::Shade) => ("Schattenplätze schaffen", "stoa"),
         Step::Aid(_, Favor::Cargo) => ("Vorrat auffüllen", "guest_empty"),
         Step::Aid(_, Favor::Fire) => ("Ofenbrand löschen", "fire"),
@@ -249,6 +249,8 @@ enum Point {
     Stock(usize),
     Stop(Stop),
     Street([f32; 2]),
+    /// Where a street game waits.
+    Play([f32; 2]),
     Nili,
 }
 
@@ -295,7 +297,11 @@ fn map_signs(town: &Town, game: &Game) -> Vec<MapSign> {
             } else {
                 "check"
             },
-            action: can_work.then_some(Action::DoErrand),
+            action: Some(if can_work {
+                Action::DoErrand
+            } else {
+                Action::walk_to(route_position(nili.target(route), chapter.layout).xz())
+            }),
         });
         signs.extend(stock);
         return signs;
@@ -458,6 +464,21 @@ fn map_signs(town: &Town, game: &Game) -> Vec<MapSign> {
                 action: Some(game.lot_action(town, lot)),
             });
         }
+        if let Some(open) = crate::play::offer(town, chapter) {
+            let near = day.nili.is_some_and(|nili| {
+                open.at.distance(Vec2::from_array(nili.position)) < crate::play::JOIN
+            });
+            signs.push(MapSign {
+                point: Point::Play(open.at.to_array()),
+                title: open.play.name(),
+                icon: open.play.icon(),
+                action: Some(if near {
+                    Action::JoinPlay
+                } else {
+                    Action::walk_to(open.at)
+                }),
+            });
+        }
         for (slot, spot) in crate::street::spots(town, chapter).into_iter().enumerate() {
             let Some(spot) = spot.filter(|spot| !spot.claimed) else {
                 continue;
@@ -466,10 +487,13 @@ fn map_signs(town: &Town, game: &Game) -> Vec<MapSign> {
                 point: Point::Street(spot.position),
                 title: spot.activity.name(),
                 icon: spot.activity.icon(),
-                action: day
-                    .nili
-                    .filter(|nili| spot.in_range(nili.position))
-                    .map(|_| Action::StreetHelp(slot)),
+                action: day.nili.map(|nili| {
+                    if spot.in_range(nili.position) {
+                        Action::StreetHelp(slot)
+                    } else {
+                        Action::walk_to(Vec2::from_array(spot.position))
+                    }
+                }),
             });
         }
         let mut needs = [false; SERVICES];
@@ -571,6 +595,7 @@ pub fn update(
                 Point::Stop(Stop::Parcel(i)) => plot(usize::from(i)),
                 Point::Stop(stop) => route_position(stop, chapter.layout) + Vec3::Y * 1.1,
                 Point::Street([x, z]) => Vec3::new(x, 0.78, z),
+                Point::Play([x, z]) => Vec3::new(x + 0.4, 1.35, z),
                 Point::Nili => {
                     let Ok(hippo) = nili.single() else { continue };
                     hippo.translation + Vec3::Y * 1.70
@@ -580,9 +605,12 @@ pub fn update(
                 continue;
             };
             let anchor = viewport.point(point);
-            if !anchor.cmpge(Vec2::ZERO).all() || !anchor.cmple(viewport.size).all() {
+            // What waits outside of the picture points there from its edge.
+            let calls = !matches!(sign.point, Point::Stock(_) | Point::Nili);
+            if !calls && (!anchor.cmpge(Vec2::ZERO).all() || !anchor.cmple(viewport.size).all()) {
                 continue;
             }
+            let anchor = anchor.clamp(Vec2::ZERO, viewport.size);
             let text = if let Point::Stock(lot) = sign.point {
                 let Phase::Open(day) = &town.phase else {
                     continue;

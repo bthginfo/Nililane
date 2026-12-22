@@ -103,18 +103,18 @@ pub(super) fn draw(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, gam
                     })
                     .with_children(|row| {
                         for &item in items {
-                            let wearing = save.wardrobe.wearing(item);
+                            let wearing = save.wardrobe.wearing(item) && game.wears(save, item);
                             let owned = save.wardrobe.owns(item);
                             let locked = !save.cosmetic_available(item);
                             button_shell(
                                 row,
                                 Action::Wear(item),
-                                if wearing {
+                                if wearing || game.trying == Some(item) {
                                     Style::Selected
                                 } else {
                                     Style::Quiet
                                 },
-                                locked || (!owned && item.cost() > stars),
+                                false,
                                 Node {
                                     flex_grow: 1.0,
                                     flex_basis: Val::Px(0.0),
@@ -164,6 +164,27 @@ pub(super) fn draw(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, gam
                             });
                         }
                     });
+            }
+            if let Some(item) = game.trying {
+                let short = item.cost().saturating_sub(stars);
+                let locked = !save.cosmetic_available(item);
+                let title = if locked {
+                    "Noch verschlossen · Anprobe".to_owned()
+                } else if short > 0 {
+                    format!("Dir fehlen noch {short} Sterne")
+                } else {
+                    format!("{} kaufen · {} Sterne", item.name(), item.cost())
+                };
+                button(
+                    closet,
+                    hud,
+                    Action::Wear(item),
+                    &title,
+                    "star",
+                    "A",
+                    Style::Primary,
+                    locked || short > 0,
+                );
             }
             button(
                 closet,

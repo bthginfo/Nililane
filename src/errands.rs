@@ -159,7 +159,7 @@ impl Job {
             chapter
                 .layout
                 .lots()
-                .filter(|&i| town.lots[i].is_some_and(|b| predicate(b.kind)))
+                .filter(|&i| i != lot && town.lots[i].is_some_and(|b| predicate(b.kind)))
                 .min_by_key(|&i| distance(i, lot))
                 .map(|i| Stop::Parcel(i as u8))
         };

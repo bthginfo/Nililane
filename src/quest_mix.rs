@@ -5,6 +5,7 @@ use crate::{
     campaign::{Chapter, Goal, harbor_stage, tutorial},
     campaign_orders::extra_goals,
     errands::Job,
+    play::Play,
 };
 
 /// What a quest is about. The chain never brings two of the same theme in a row when it
@@ -42,6 +43,7 @@ pub fn theme(goal: Goal) -> Theme {
         | Goal::Rush(_)
         | Goal::Dogs(_)
         | Goal::Clean(_)
+        | Goal::Play(..)
         | Goal::Call(..)
         | Goal::Bell(_)
         | Goal::Water(_) => Theme::Nili,
@@ -78,7 +80,36 @@ pub fn chain(chapter: &Chapter, index: usize) -> Vec<Goal> {
     if !tutorial(index) && harbor_stage(index) >= 2 {
         add_missing_themes(chapter, index, &mut goals);
     }
+    bring_games(index, &mut goals);
     mix(goals, index)
+}
+
+/// Sweeping the lane and the second carrying job of a harbor make room for a street game,
+/// a different one from harbor to harbor.
+fn bring_games(index: usize, goals: &mut [Goal]) {
+    if index == 0 {
+        return;
+    }
+    let mut next = index * 3;
+    let mut game = || {
+        next += 5;
+        Play::ALL[next % Play::ALL.len()]
+    };
+    if let Some(sweep) = goals.iter_mut().find(|goal| matches!(goal, Goal::Clean(_))) {
+        *sweep = Goal::Play(game(), 1);
+    }
+    let errands = goals
+        .iter()
+        .filter(|&&goal| theme(goal) == Theme::Nili)
+        .count();
+    if errands >= 2
+        && let Some(carry) = goals
+            .iter_mut()
+            .rev()
+            .find(|goal| matches!(goal, Goal::Route(Job::Freight | Job::Water, _)))
+    {
+        *carry = Goal::Play(game(), 1);
+    }
 }
 
 /// Quests a harbor's chain holds at most.
@@ -114,7 +145,7 @@ fn make_room(goals: &mut Vec<Goal>) {
             .filter(|&&other| theme(other) == theme(goal))
             .count()
             >= 3
-            && matches!(goal, Goal::Dogs(_) | Goal::Clean(_))
+            && goal.street_task()
     });
     if let Some(at) = repeated {
         goals.remove(at);

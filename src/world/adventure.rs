@@ -1,7 +1,7 @@
 use bevy::{
     pbr::NotShadowCaster,
     prelude::*,
-    render::{camera::ScalingMode, mesh::skinning::SkinnedMesh, view::NoFrustumCulling},
+    render::{mesh::skinning::SkinnedMesh, view::NoFrustumCulling},
     window::PrimaryWindow,
 };
 
@@ -1096,7 +1096,7 @@ pub(crate) fn animate(
     mut waters: ResMut<Assets<super::water::Water>>,
     mut civic_glow: Query<&mut super::glow::Halo, With<CivicGlow>>,
     mut scene: ParamSet<(
-        Query<(&mut Transform, &mut Projection), (With<StreetCamera>, Without<Sun>)>,
+        Query<&mut Transform, (With<StreetCamera>, Without<Sun>)>,
         Query<&mut Transform, (With<Hippo>, Without<Sun>)>,
         Query<(&Limb, &mut Transform), Without<Sun>>,
         Query<(&Marker, &mut Transform, &mut Visibility), Without<Sun>>,
@@ -1116,7 +1116,7 @@ pub(crate) fn animate(
     let at = position(terrain, p);
     let phase = island.phase * std::f32::consts::TAU;
     let night = ((phase.cos() + 0.09) * 0.79).clamp(0.0, 0.86);
-    if let Ok((mut camera, mut lens)) = scene.p0().single_mut() {
+    if let Ok(mut camera) = scene.p0().single_mut() {
         let aspect = window.width() / window.height().max(1.0);
         let width = if game.panel == Panel::Wardrobe {
             4.9
@@ -1125,19 +1125,13 @@ pub(crate) fn animate(
         } else {
             (23.1 - adventure.map_zoom * 14.2) * (1.52 / aspect.max(1.1)).sqrt()
         };
-        if let Projection::Orthographic(lens) = lens.as_mut() {
-            lens.scaling_mode = ScalingMode::FixedVertical {
-                viewport_height: width,
-            };
-            lens.far = 260.0;
-        }
         let look = v(0.18, 0.87, 1.32).normalize();
         let center = if game.panel == Panel::Wardrobe {
             at + v(-1.6, 0.67, 0.3)
         } else {
             at + v(1.48, 0.77, -0.23)
         };
-        let eye = center + look * 44.0;
+        let eye = center + look * super::stand_off(width);
         let blend = if (camera.translation - eye).length() > 120.0 {
             1.0
         } else {
@@ -1349,6 +1343,7 @@ pub(crate) fn animate(
         sunset,
         bright: 1.0,
         wind: 0.42,
+        reveal: Some((at * 16.0).round() / 16.0),
     };
     if let Ok((mut sun, mut light)) = sun.single_mut() {
         sun.rotation = Quat::from_euler(
@@ -1362,7 +1357,7 @@ pub(crate) fn animate(
         let color = day.lerp(v(0.54, 0.70, 1.0), (dusk * 1.3 - 0.3).clamp(0.0, 1.0));
         light.color = Color::srgb(color.x, color.y, color.z);
     }
-    ambient.brightness = 340.0 + dusk * 70.0;
+    ambient.brightness = 460.0 - dusk * 60.0;
     ambient.color = Color::srgb(0.94 - dusk * 0.30, 0.93 - dusk * 0.16, 1.0);
     let sky = v(0.40, 0.66, 0.72)
         .lerp(v(0.72, 0.52, 0.46), sunset * 0.7)
@@ -1610,7 +1605,7 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
     }
     let corners: Vec<_> = corners
         .into_iter()
-        .map(|(point, tint)| (point, rgba(tint, 1.0)))
+        .map(|(point, tint)| (point, rgba(tint, super::mesh::Finish::Ground.alpha())))
         .collect();
     b.smooth(&corners, &soft);
     // Ledges and loose stones break up the bare slopes.

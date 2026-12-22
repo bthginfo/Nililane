@@ -144,7 +144,7 @@ pub fn honoured(town: &Town) -> Option<usize> {
         .enumerate()
         .filter(|(_, visit)| visit.origin == Origin::Ferry && visit.guided_to.is_none())
         .map(|(index, _)| index)
-        .take(8)
+        .take(4)
         .collect();
     let pick = (unit(seed + 5) * ferry.len() as f32) as usize;
     ferry.get(pick).copied()

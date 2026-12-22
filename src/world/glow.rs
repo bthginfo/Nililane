@@ -18,7 +18,21 @@ pub(crate) struct Glow {
     pub(crate) quad: Handle<Mesh>,
     pub(crate) warm: Handle<StandardMaterial>,
     pub(crate) firefly: Handle<StandardMaterial>,
+    /// Soft clouds of smoke, from fresh and dense to almost gone.
+    pub(crate) smoke: [Handle<StandardMaterial>; SMOKE],
+    /// A soft dark spot under feet and wheels, lying flat on the ground.
+    pub(crate) spot: Handle<Mesh>,
+    /// Lamplight on the ground.
+    pub(crate) pool: Handle<StandardMaterial>,
+    pub(crate) shade: Handle<StandardMaterial>,
 }
+
+/// Steps in which smoke thins out.
+pub(crate) const SMOKE: usize = 6;
+
+/// A quad that always turns to the camera, rolled by an angle.
+#[derive(Component, Default)]
+pub(crate) struct Facing(pub(crate) f32);
 
 #[derive(Component)]
 pub(crate) struct Halo {
@@ -67,6 +81,7 @@ pub(crate) fn prepare(
         RenderAssetUsages::RENDER_WORLD,
     );
     let texture = images.add(image);
+    let cloud = images.add(cloud());
     let glow = |color: Color| StandardMaterial {
         base_color: color,
         base_color_texture: Some(texture.clone()),
@@ -79,7 +94,87 @@ pub(crate) fn prepare(
         quad: meshes.add(Rectangle::new(1.0, 1.0)),
         warm: materials.add(glow(Color::srgba(1.0, 0.70, 0.36, 0.62))),
         firefly: materials.add(glow(Color::srgba(0.82, 1.0, 0.46, 0.95))),
+        smoke: std::array::from_fn(|step| {
+            let left = 1.0 - step as f32 / SMOKE as f32;
+            materials.add(StandardMaterial {
+                base_color: Color::srgba(0.97, 0.95, 0.92, 0.62 * left.powf(1.3)),
+                base_color_texture: Some(cloud.clone()),
+                alpha_mode: AlphaMode::Blend,
+                perceptual_roughness: 1.0,
+                reflectance: 0.0,
+                fog_enabled: false,
+                ..default()
+            })
+        }),
+        spot: meshes.add(
+            Mesh::from(Rectangle::new(1.0, 1.0))
+                .rotated_by(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+        ),
+        pool: materials.add(glow(Color::srgba(1.0, 0.56, 0.22, 0.34))),
+        shade: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.12, 0.07, 0.16, 0.78),
+            base_color_texture: Some(texture.clone()),
+            unlit: true,
+            alpha_mode: AlphaMode::Blend,
+            fog_enabled: false,
+            ..default()
+        }),
     }
+}
+
+/// A billowing cloud: several soft balls, lighter at the top.
+fn cloud() -> Image {
+    const SIZE: u32 = 96;
+    const BALLS: [(f32, f32, f32); 6] = [
+        (0.0, 0.10, 0.52),
+        (-0.34, 0.02, 0.36),
+        (0.36, 0.06, 0.38),
+        (-0.14, -0.32, 0.38),
+        (0.20, -0.28, 0.36),
+        (0.02, 0.38, 0.34),
+    ];
+    let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / SIZE as f32 * 2.0 - Vec2::ONE;
+            let thick: f32 = BALLS
+                .iter()
+                .map(|&(cx, cy, r)| {
+                    let t = (1.0 - p.distance_squared(Vec2::new(cx, cy)) / (r * r)).max(0.0);
+                    t.sqrt() * 0.75
+                })
+                .sum();
+            let alpha = 1.0 - (-thick * 1.7).exp();
+            let light = (0.90 - p.y * 0.12 + thick * 0.05).clamp(0.6, 1.0) * 255.0;
+            pixels.extend_from_slice(&[
+                light as u8,
+                light as u8,
+                light as u8,
+                (alpha * 255.0) as u8,
+            ]);
+        }
+    }
+    Image::new(
+        Extent3d {
+            width: SIZE,
+            height: SIZE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
+/// The soft shadow under somebody, a child of the figure it belongs to.
+pub(crate) fn footing(glow: &Glow, size: Vec2, height: f32) -> impl Bundle + use<> {
+    (
+        Mesh3d(glow.spot.clone()),
+        MeshMaterial3d(glow.shade.clone()),
+        Transform::from_xyz(0.0, height, 0.0).with_scale(Vec3::new(size.x, 1.0, size.y)),
+        NotShadowCaster,
+    )
 }
 
 pub(crate) fn halo(glow: &Glow, at: Vec3, size: f32, phase: f32) -> impl Bundle {
@@ -96,14 +191,24 @@ pub(crate) fn halo(glow: &Glow, at: Vec3, size: f32, phase: f32) -> impl Bundle 
 pub(crate) fn animate(
     time: Res<Time>,
     camera: Query<&GlobalTransform, With<StreetCamera>>,
-    parents: Query<&GlobalTransform, Without<Halo>>,
+    parents: Query<&GlobalTransform, (Without<Halo>, Without<Facing>)>,
     mut halos: Query<(&Halo, &mut Transform, Option<&ChildOf>)>,
+    mut clouds: Query<(&Facing, &mut Transform, Option<&ChildOf>), Without<Halo>>,
 ) {
     let Ok(camera) = camera.single() else {
         return;
     };
     let facing = camera.compute_transform().rotation;
     let t = time.elapsed_secs();
+    for (roll, mut transform, parent) in &mut clouds {
+        if transform.scale == Vec3::ZERO {
+            continue;
+        }
+        let parent_rotation = parent
+            .and_then(|parent| parents.get(parent.parent()).ok())
+            .map_or(Quat::IDENTITY, |global| global.compute_transform().rotation);
+        transform.rotation = parent_rotation.inverse() * facing * Quat::from_rotation_z(roll.0);
+    }
     for (halo, mut transform, parent) in &mut halos {
         let parent_rotation = parent
             .and_then(|parent| parents.get(parent.parent()).ok())

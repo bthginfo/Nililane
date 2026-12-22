@@ -51,12 +51,19 @@ pub(super) fn place(
                     NotShadowCaster,
                 ));
                 lamps += 1.37;
-                post.spawn(halo(glow, flame_centre, 1.9, lamps));
+                post.spawn(halo(glow, flame_centre, 1.7, lamps));
+                // A pool of light on the paving, which costs phones next to nothing.
+                post.spawn((
+                    Mesh3d(glow.spot.clone()),
+                    MeshMaterial3d(glow.pool.clone()),
+                    Transform::from_xyz(0.0, 0.02, 0.30).with_scale(Vec3::new(3.4, 1.0, 2.9)),
+                    NotShadowCaster,
+                ));
                 post.spawn((
                     PointLight {
                         color: warmth,
-                        intensity: 8_800.0,
-                        range: 4.35,
+                        intensity: 15_000.0,
+                        range: 5.2,
                         radius: 0.40,
                         ..default()
                     },

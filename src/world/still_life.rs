@@ -80,6 +80,7 @@ pub(super) const ALL: &[(&str, Draw, (f32, f32))] = &[
         |b| medal(b, [255, 200, 80], [206, 74, 88]),
         (0.2, 0.08),
     ),
+    ("album", album, (0.25, 0.75)),
     ("check", check, (0.0, 0.0)),
     ("wind", wind, (0.0, 0.0)),
     ("adventure", mountain, (0.3, 0.3)),
@@ -607,6 +608,24 @@ fn guest_book(b: &mut Batch) {
         })
         .collect();
     b.cord(&smile, 0.017, INK);
+}
+
+/// A scrapbook with a shell on its cover.
+fn album(b: &mut Batch) {
+    volume(b, [206, 88, 92]);
+    clay(b, Finish::Gloss, 0.03, |c| {
+        for n in 0..7 {
+            let a = (n as f32 / 3.0 - 1.0) * 0.95;
+            let root = v(0.0, 0.33, 0.20);
+            let tip = root + v(a.sin() * 0.38, 0.0, -a.cos() * 0.38);
+            let tint = if n % 2 == 0 {
+                [255, 232, 206]
+            } else {
+                [246, 190, 160]
+            };
+            c.limb(root, tip, (0.03, 0.06), 0.02, tint);
+        }
+    });
 }
 
 fn hammer(b: &mut Batch) {

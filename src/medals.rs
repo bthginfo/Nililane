@@ -18,6 +18,7 @@ pub struct Feats {
     pub quests: u32,
     pub favorites: u32,
     pub best_streak: u32,
+    pub games: u32,
 }
 
 impl Feats {
@@ -29,6 +30,7 @@ impl Feats {
         self.tours += day.routes.iter().sum::<u32>() + day.favors;
         self.pets += day.dogs;
         self.cleaned += day.cleaned;
+        self.games += day.plays.iter().sum::<u32>();
         self.favorites += day.specialties.iter().sum::<u32>();
         self.best_streak = self.best_streak.max(day.best_streak);
     }
@@ -48,13 +50,15 @@ pub enum Medal {
     Sailor,
     Explorer,
     Star,
+    Player,
+    Collector,
 }
 
 /// Stars for the wardrobe that bronze, silver and gold pay.
 pub const PAY: [u16; 3] = [1, 2, 3];
 
 impl Medal {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::Host,
         Self::Delight,
         Self::Streak,
@@ -67,6 +71,8 @@ impl Medal {
         Self::Sailor,
         Self::Explorer,
         Self::Star,
+        Self::Player,
+        Self::Collector,
     ];
 
     pub fn name(self) -> &'static str {
@@ -83,6 +89,8 @@ impl Medal {
             Self::Sailor => "Weit gereist",
             Self::Explorer => "Abenteurer",
             Self::Star => "Sternensammler",
+            Self::Player => "Spielkind",
+            Self::Collector => "Fundstücke",
         }
     }
 
@@ -101,6 +109,8 @@ impl Medal {
             Self::Sailor => "Häfen geschafft",
             Self::Explorer => "Abenteuerinseln geschafft",
             Self::Star => "Hafensterne gesammelt",
+            Self::Player => "Gassenspiele gewonnen",
+            Self::Collector => "Funde im Album",
         }
     }
 
@@ -118,6 +128,8 @@ impl Medal {
             Self::Sailor => "ferry",
             Self::Explorer => "adventure",
             Self::Star => "star",
+            Self::Player => "play_race",
+            Self::Collector => "album",
         }
     }
 
@@ -135,6 +147,8 @@ impl Medal {
             Self::Sailor => [5, 30, 120],
             Self::Explorer => [1, 12, 60],
             Self::Star => [10, 90, 360],
+            Self::Player => [5, 50, 250],
+            Self::Collector => [4, 20, 40],
         }
     }
 
@@ -152,6 +166,8 @@ impl Medal {
             Self::Helper => feats.quests,
             Self::Sailor => save.records.iter().filter(|r| r.stars > 0).count() as u32,
             Self::Explorer => save.adventures_done() as u32,
+            Self::Player => feats.games,
+            Self::Collector => save.album.finds(),
             Self::Star => save
                 .records
                 .iter()

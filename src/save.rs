@@ -4,6 +4,7 @@ use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    album::Album,
     campaign::{CHAPTERS, previous_harbor},
     coach::ISLANDS,
     cosmetics::{Cosmetic, Wardrobe},
@@ -88,6 +89,9 @@ pub struct Campaign {
     /// What Nili has done over the whole journey, for the medals.
     #[serde(default)]
     pub feats: Feats,
+    /// What Nili found in street games.
+    #[serde(default, skip_serializing_if = "Album::is_empty")]
+    pub album: Album,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     music_volume: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,6 +114,7 @@ impl Default for Campaign {
             large_ui: false,
             wardrobe: Wardrobe::default(),
             feats: Feats::default(),
+            album: Album::default(),
             music_volume: None,
             ambience_volume: None,
             sound_volume: None,
@@ -377,7 +382,7 @@ impl Campaign {
             .iter()
             .map(|record| u16::from(record.stars.min(3)))
             .sum::<u16>();
-        (earned + 2 * self.adventures.len() as u16 + medals::stars(self))
+        (earned + 2 * self.adventures.len() as u16 + medals::stars(self) + self.album.pay())
             .saturating_sub(self.wardrobe.spent())
     }
 

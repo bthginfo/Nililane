@@ -178,8 +178,9 @@ impl Sign {
     /// How many pieces the effect animates.
     pub fn pieces(self) -> u8 {
         match self {
-            Sign::Hearth | Sign::Incense => 3,
-            Sign::Smoke | Sign::Chips | Sign::Splash => 5,
+            Sign::Incense => 3,
+            Sign::Hearth | Sign::Chips | Sign::Splash => 5,
+            Sign::Smoke => 7,
             Sign::Sparks | Sign::Bees => 7,
             Sign::Dust | Sign::Steam | Sign::Petals => 4,
             Sign::Glow => 0,
@@ -198,6 +199,19 @@ impl Sign {
         }
     }
 
+    /// Drawn as soft clouds instead of solid pieces.
+    pub fn cloudy(self) -> bool {
+        matches!(
+            self,
+            Sign::Hearth | Sign::Smoke | Sign::Steam | Sign::Dust | Sign::Incense
+        )
+    }
+
+    /// Rises from the highest point of the building, its chimney.
+    pub fn rises(self) -> bool {
+        matches!(self, Sign::Hearth | Sign::Smoke | Sign::Sparks)
+    }
+
     /// Sparks glow by themselves.
     pub fn glows(self) -> bool {
         self == Sign::Sparks
@@ -212,21 +226,15 @@ impl Sign {
     pub fn piece(self) -> Mesh {
         let mut b = Batch::default();
         match self {
-            Sign::Hearth | Sign::Smoke => {
-                b.gem(Vec3::ZERO, 0.24, 0.20, 0.22, 0.4, [212, 207, 198]);
-            }
-            Sign::Steam => b.gem(Vec3::ZERO, 0.21, 0.16, 0.20, 0.9, [238, 242, 242]),
-            Sign::Dust => b.gem(Vec3::ZERO, 0.17, 0.12, 0.16, 0.2, [242, 234, 214]),
             Sign::Sparks => b.gem(Vec3::ZERO, 0.045, 0.045, 0.045, 0.0, [255, 176, 72]),
             Sign::Chips => b.slab(Vec3::ZERO, v(0.10, 0.022, 0.055), [214, 168, 112]),
             Sign::Splash => b.gem(Vec3::ZERO, 0.045, 0.06, 0.045, 0.0, [150, 206, 228]),
-            Sign::Incense => b.gem(Vec3::ZERO, 0.13, 0.11, 0.12, 0.3, [226, 222, 214]),
             Sign::Bees => {
                 b.gem(Vec3::ZERO, 0.035, 0.028, 0.045, 0.0, [228, 176, 52]);
                 b.slab(v(0.0, 0.025, 0.0), v(0.08, 0.006, 0.03), [236, 240, 244]);
             }
             Sign::Petals => b.slab(Vec3::ZERO, v(0.07, 0.012, 0.05), [236, 168, 186]),
-            Sign::Glow => {}
+            _ => {}
         }
         b.mesh()
     }
@@ -413,26 +421,13 @@ fn part(parts: &mut Vec<Part>, b: Batch, at: Vec3, movement: Movement) {
     });
 }
 
-fn smoke(parts: &mut Vec<Part>, origin: Vec3, color: Tint) {
-    for i in 0..3 {
-        let mut p = Batch::default();
-        p.gem(
-            v(0.0, 0.0, 0.0),
-            0.109,
-            0.128,
-            0.097,
-            i as f32 * 0.6,
-            shift(color, 8 * i as i16),
-        );
-        p.gem(
-            v(0.078, -0.027, -0.01),
-            0.079,
-            0.09,
-            0.082,
-            0.3,
-            shift(color, -14),
-        );
-        part(parts, p, origin, Movement::Smoke(i));
+fn smoke(parts: &mut Vec<Part>, origin: Vec3) {
+    for i in 0..4 {
+        parts.push(Part {
+            mesh: Batch::default().mesh(),
+            at: origin,
+            movement: Movement::Smoke(i),
+        });
     }
 }
 
@@ -528,7 +523,7 @@ pub(super) fn station(profile: Profile, region: Region) -> Station {
             );
             visitor = Some(v(0.18, 0.225, 0.48));
             if meals {
-                smoke(&mut parts, v(0.215, 0.54, 0.11), [203, 197, 174]);
+                smoke(&mut parts, v(0.215, 0.54, 0.11));
             } else {
                 let mut cup = Batch::default();
                 cup.frustum(Vec3::ZERO, 0.038, 0.049, 0.081, 8, colors.accent);
@@ -743,15 +738,7 @@ pub(super) fn station(profile: Profile, region: Region) -> Station {
                 v(-0.03, 0.56, 0.07),
                 Movement::Swing(Vec3::Z, 0.52, 5.3),
             );
-            smoke(
-                &mut parts,
-                v(0.26, 0.36, 0.0),
-                if variety == 2 {
-                    [147, 139, 127]
-                } else {
-                    [183, 163, 136]
-                },
-            );
+            smoke(&mut parts, v(0.26, 0.36, 0.0));
             if matches!(profile.craft, Forge | Signal) {
                 flecks(&mut parts, v(0.21, 0.38, 0.06), [250, 175, 76], 1.5);
             }
@@ -814,7 +801,7 @@ pub(super) fn station(profile: Profile, region: Region) -> Station {
                 Movement::Slide(v(0.20, 0.06, 0.048), 3.1),
             );
             if profile.craft == Scent {
-                smoke(&mut parts, v(-0.22, 0.51, -0.052), [177, 152, 168]);
+                smoke(&mut parts, v(-0.22, 0.51, -0.052));
             }
         }
     }
@@ -1044,7 +1031,11 @@ mod tests {
             ]) {
                 let prop = station(Profile::of(kind), region);
                 assert!((2..=9).contains(&prop.parts.len()));
+                // Smoke is a soft cloud from the glow pass, not a mesh of the workshop.
                 for part in prop.parts {
+                    if matches!(part.movement, Movement::Smoke(_)) {
+                        continue;
+                    }
                     let Some(VertexAttributeValues::Float32x3(points)) =
                         part.mesh.attribute(Mesh::ATTRIBUTE_POSITION)
                     else {

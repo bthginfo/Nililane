@@ -43,7 +43,7 @@ mod uniform {
         pub(crate) ground: Vec4,
         /// Colour of the rim light; alpha is the depth of the cloud shadows.
         pub(crate) rim: Vec4,
-        /// Painted grain, share of the cloud shadows; the rest is unused.
+        /// Painted grain, and the point where Nili stands.
         pub(crate) detail: Vec4,
     }
 }
@@ -56,6 +56,8 @@ pub(crate) struct Mood {
     /// How bright the weather is, from about 0.5 in a storm to 1.
     pub(crate) bright: f32,
     pub(crate) wind: f32,
+    /// Where Nili walks: what stands between her and the camera turns see-through.
+    pub(crate) reveal: Option<Vec3>,
 }
 
 impl Default for Mood {
@@ -65,12 +67,13 @@ impl Default for Mood {
             sunset: 0.0,
             bright: 1.0,
             wind: 0.4,
+            reveal: None,
         }
     }
 }
 
 impl Mood {
-    fn settings(self, detail: Vec4) -> Settings {
+    fn settings(self, grain: f32) -> Settings {
         let day_sky = Vec3::new(0.92, 1.12, 1.42);
         let day_ground = Vec3::new(1.02, 0.80, 0.62);
         let dusk_sky = Vec3::new(1.05, 0.92, 1.38);
@@ -94,10 +97,16 @@ impl Mood {
             sky: sky.extend(self.night),
             ground: ground.extend(0.45 + self.wind * 1.6),
             rim: rim.extend(clouds),
-            detail,
+            detail: {
+                let at = self.reveal.unwrap_or(NOWHERE);
+                Vec4::new(grain, at.x, at.y, at.z)
+            },
         }
     }
 }
+
+/// Far away from everything, so nothing dissolves.
+const NOWHERE: Vec3 = Vec3::new(9_000.0, 0.0, 9_000.0);
 
 /// `still` paints a grain that sticks to the world, `moving` leaves it out because it
 /// would swim across people, boats and animals.
@@ -109,14 +118,14 @@ pub(crate) struct Surfaces {
     pub(crate) lit: Handle<Matte>,
 }
 
-const STILL: Vec4 = Vec4::new(1.0, 1.0, 0.0, 0.0);
-const MOVING: Vec4 = Vec4::new(0.0, 1.0, 0.0, 0.0);
+const STILL: f32 = 1.0;
+const MOVING: f32 = 0.0;
 
-fn coat(base: StandardMaterial, detail: Vec4) -> Matte {
+fn coat(base: StandardMaterial, grain: f32) -> Matte {
     Matte {
         base,
         extension: Surface {
-            settings: Mood::default().settings(detail),
+            settings: Mood::default().settings(grain),
         },
     }
 }
@@ -157,14 +166,15 @@ pub(crate) fn shade(
                 && near(last.sunset, mood.sunset)
                 && near(last.bright, mood.bright)
                 && near(last.wind, mood.wind)
+                && last.reveal == mood.reveal
         })
     {
         return;
     }
     *last = Some(*mood);
     for (_, material) in materials.iter_mut() {
-        let detail = material.extension.settings.detail;
-        material.extension.settings = mood.settings(detail);
+        let grain = material.extension.settings.detail.x;
+        material.extension.settings = mood.settings(grain);
     }
 }
 

@@ -112,6 +112,10 @@ pub fn animate_walk_pad(game: Res<Game>, mut thumb: Query<&mut Node, With<Steeri
 }
 
 pub(super) fn pad(p: &mut ChildSpawnerCommands, hud: &Hud) {
+    // With keys or a stick in hand nobody needs it; the first tap brings it back.
+    if !hud.phone && hud.device != Device::Pointer {
+        return;
+    }
     p.spawn((
         SteeringPad {
             floating: hud.phone,
@@ -213,12 +217,24 @@ pub(super) fn nearby(near: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, to
                 false,
             );
         }
+        Some(Nearby::Play(play)) => {
+            button(
+                near,
+                hud,
+                Action::JoinPlay,
+                &format!("{}: Mitspielen", play.name()),
+                play.icon(),
+                "A",
+                Style::Primary,
+                false,
+            );
+        }
         None => {
             panels::metric(near, hud, "pad_dpad", walk_hint(hud));
             if let Some(building) = game.destination.and_then(|lot| town.lots[lot]) {
                 panels::metric(near, hud, kind_icon(building.kind), building.kind.name());
             } else {
-                label(near, hud, "Geh zu einem Gebäude.", 15.0, Face::Body, MUTED);
+                label(near, hud, "Geh zu einem Schild.", 15.0, Face::Body, MUTED);
             }
         }
     }
@@ -228,7 +244,7 @@ pub(super) fn nearby(near: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, to
 fn walk_hint(hud: &Hud) -> &'static str {
     match hud.device {
         Device::Pad => "Linker Stick oder ziehen",
-        Device::Keys => "WASD, Pfeiltasten oder ziehen",
+        Device::Keys => "Laufen mit WASD oder Pfeiltasten",
         Device::Pointer => "Zum Gehen ziehen",
     }
 }
@@ -306,7 +322,7 @@ pub(super) fn draw(
             actions,
             hud,
             Action::Speed,
-            &format!("Tempo {}×", game.speed),
+            game.pace_name(),
             "",
             "Y",
             Style::Quiet,

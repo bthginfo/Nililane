@@ -52,7 +52,38 @@ pub fn can_work(nili: NiliControl, route: Route, layout: Layout) -> bool {
         && stop(nili.target(route), layout)
             .xz()
             .distance_squared(Vec2::from_array(nili.position))
-            <= INTERACT_DISTANCE * INTERACT_DISTANCE
+            <= reach(nili.target(route)).powi(2)
+}
+
+/// The quay and the pier are wide open, so Nili need not stand on one exact board.
+fn reach(at: Stop) -> f32 {
+    match at {
+        Stop::Parcel(_) => INTERACT_DISTANCE,
+        Stop::Quay | Stop::Pier => 1.15,
+    }
+}
+
+/// The direction in which Nili walks to a point by herself: along the lane first and
+/// onto the quay only at its own place. `None` once she is there.
+pub fn toward(from: Vec2, to: Vec2, layout: Layout) -> Option<Vec2> {
+    let way = to - from;
+    if way.length() < 0.30 {
+        return None;
+    }
+    let quay = |z: f32| z > ROAD_EDGE - 0.05;
+    let step = if quay(from.y) != quay(to.y) || quay(from.y) && way.x.abs() > PIER_HALF_WIDTH {
+        let gate = landscape::quay(layout);
+        if quay(from.y) {
+            Vec2::new(gate - from.x, -1.0)
+        } else if (from.x - gate).abs() > PIER_HALF_WIDTH * 0.6 {
+            Vec2::new(gate - from.x, 0.8 - from.y)
+        } else {
+            Vec2::new((gate - from.x) * 0.5, to.y - from.y)
+        }
+    } else {
+        way
+    };
+    Some(step.normalize_or_zero() * (way.length() * 2.4).clamp(0.35, 1.0))
 }
 
 pub fn can_inspect(town: &Town, lot: usize, layout: Layout) -> bool {

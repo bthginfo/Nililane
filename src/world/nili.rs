@@ -543,7 +543,7 @@ pub(crate) fn animate(
     let wears = |category| {
         Cosmetic::ALL
             .into_iter()
-            .any(|item| item.category() == category && save.wardrobe.wearing(item))
+            .any(|item| item.category() == category && game.wears(&save, item))
     };
     let clothed = wears(Category::Garment);
     let plain = !clothed && !wears(Category::Accessory);

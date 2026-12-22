@@ -190,6 +190,8 @@ pub enum Goal {
     TradeUpgrade(TradeOrder),
     Dogs(u32),
     Clean(u32),
+    /// Win a certain street game.
+    Play(crate::play::Play, u32),
     GuestCare(Age, u32, u32),
     FavoriteMenu(Age, u32),
     Rebuild(RebuildOrder),
@@ -236,6 +238,7 @@ impl Goal {
             | Self::Produce(_, n)
             | Self::Dogs(n)
             | Self::Clean(n)
+            | Self::Play(_, n)
             | Self::GuestCare(_, _, n)
             | Self::FavoriteMenu(_, n)
             | Self::Upgrade(_, n)
@@ -325,6 +328,7 @@ impl Goal {
             Self::TradeUpgrade(order) => format!("{} ausbauen", order.shop.name()),
             Self::Dogs(_) => "Hunde streicheln".into(),
             Self::Clean(_) => "Gasse aufräumen".into(),
+            Self::Play(play, _) => play.quest().into(),
             Self::GuestCare(age, _, _) => format!("Zufriedenheit · {} (%)", age.group()),
             Self::FavoriteMenu(age, _) => {
                 format!("Verschiedene Lieblingsangebote · {}", age.group())
@@ -432,7 +436,7 @@ impl Goal {
 
     /// A small errand in the street, like petting the dog, rather than a harbor goal.
     pub fn street_task(self) -> bool {
-        matches!(self, Self::Dogs(_) | Self::Clean(_))
+        matches!(self, Self::Dogs(_) | Self::Clean(_) | Self::Play(..))
     }
 
     /// Counted only once the day is over, because a bad evening can still undo it.

@@ -60,6 +60,7 @@ struct Outfit {
 pub struct Cast {
     /// The figures of each region; empty until somebody travels there.
     clothes: [Vec<Outfit>; Region::ALL.len()],
+    glow: super::glow::Glow,
 }
 
 impl Cast {
@@ -143,10 +144,13 @@ pub fn stage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     bind_poses: &mut Assets<SkinnedMeshInverseBindposes>,
-    materials: &mut Assets<StandardMaterial>,
+    glow: &super::glow::Glow,
     matte: &Handle<Matte>,
 ) {
-    let mut cast = Cast { clothes: default() };
+    let mut cast = Cast {
+        clothes: default(),
+        glow: glow.clone(),
+    };
     cast.sew(Region::Greece, meshes, bind_poses);
     commands.spawn((
         Crown,
@@ -156,13 +160,6 @@ pub fn stage(
         Visibility::Hidden,
         NotShadowCaster,
     ));
-    let shadow = meshes.add(Ellipse::new(0.21, 0.15));
-    let shade = materials.add(StandardMaterial {
-        base_color: Color::srgba(0.19, 0.12, 0.09, 0.30),
-        alpha_mode: AlphaMode::Blend,
-        unlit: true,
-        ..default()
-    });
     for i in 0..RESIDENTS {
         let look = cast.look(Region::Greece, i % STYLES);
         let actor = commands
@@ -172,8 +169,8 @@ pub fn stage(
                 MeshMaterial3d(matte.clone()),
                 Transform::default(),
                 Visibility::Hidden,
-                NotShadowCaster,
             ))
+            .insert_if(NotShadowCaster, || cfg!(target_os = "android"))
             .id();
         let joints = look
             .rest
@@ -190,11 +187,7 @@ pub fn stage(
         });
         commands.spawn((
             ChildOf(actor),
-            Mesh3d(shadow.clone()),
-            MeshMaterial3d(shade.clone()),
-            Transform::from_xyz(0.0, -0.016, 0.014)
-                .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
-            NotShadowCaster,
+            super::glow::footing(glow, Vec2::new(0.62, 0.50), -0.008),
         ));
     }
     commands.insert_resource(cast);
@@ -211,15 +204,21 @@ pub(super) fn worker_rig(parent: &mut EntityCommands, cast: &Cast, index: usize,
             root.spawn((WorkerJoint, Transform::from_translation(at)))
                 .id()
         }));
+        root.spawn(super::glow::footing(
+            &cast.glow,
+            Vec2::new(0.62, 0.50),
+            0.012,
+        ));
     });
-    parent.insert((
-        Mesh3d(look.mesh.clone()),
-        SkinnedMesh {
-            inverse_bindposes: look.bind.clone(),
-            joints,
-        },
-        NotShadowCaster,
-    ));
+    parent
+        .insert((
+            Mesh3d(look.mesh.clone()),
+            SkinnedMesh {
+                inverse_bindposes: look.bind.clone(),
+                joints,
+            },
+        ))
+        .insert_if(NotShadowCaster, || cfg!(target_os = "android"));
 }
 
 pub(super) fn worker_pose(

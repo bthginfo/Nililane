@@ -959,7 +959,7 @@ pub enum Favor {
 impl Favor {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Jugs => "Wasser verteilen",
+            Self::Jugs => "Krüge zum Brunnen",
             Self::Shade => "Schatten spenden",
             Self::Cargo => "Ware vom Kai holen",
             Self::Fire => "Ofenbrand löschen",
@@ -1260,6 +1260,9 @@ pub struct Tally {
     /// Calls at the temple, shrine and forum, by [`Calling`].
     #[serde(default)]
     pub calls: [u32; 3],
+    /// Street games won, by [`crate::play::Play`].
+    #[serde(default)]
+    pub plays: [u32; crate::play::KINDS],
 }
 
 impl Tally {
@@ -1305,6 +1308,9 @@ impl Tally {
             self.produced[i] += other.produced[i];
         }
         self.dogs += other.dogs;
+        for (total, won) in self.plays.iter_mut().zip(other.plays) {
+            *total += won;
+        }
         self.cleaned += other.cleaned;
         self.best_care = self.best_care.max(other.best_care);
         for (best, current) in self
@@ -1404,6 +1410,9 @@ pub struct Day {
     pub nili: Option<NiliControl>,
     #[serde(default)]
     pub street_claims: u8,
+    /// The street games that are already played, one bit per slot.
+    #[serde(default)]
+    pub games_played: u8,
     #[serde(default)]
     pub rice_harvest: u16,
     #[serde(default)]
@@ -1480,6 +1489,8 @@ impl Day {
         if route.favor {
             match (self.favor, stage) {
                 (Favor::Fire, ManualStage::Delivery) => return Some("Feuer löschen"),
+                (Favor::Jugs, ManualStage::Pickup) => return Some("Krüge nehmen"),
+                (Favor::Jugs, ManualStage::Delivery) => return Some("Krüge füllen"),
                 (Favor::BrokenJars, ManualStage::Pickup) => return Some("Scherben aufkehren"),
                 (Favor::BrokenJars, ManualStage::Delivery) => {
                     return Some("Scherben in den Korb legen");
@@ -1535,7 +1546,11 @@ impl DayRecord {
             (Self::Income, today.record_income > before.record_income),
             (Self::Variety, today.widest_day > before.widest_day),
             (Self::Ferry, today.best_ferry_day > before.best_ferry_day),
-            (Self::Mood, today.best_mood > before.best_mood),
+            // The first measured day is no record yet.
+            (
+                Self::Mood,
+                before.best_mood > 0 && today.best_mood > before.best_mood,
+            ),
         ]
         .into_iter()
         .filter(|&(_, beaten)| beaten)
@@ -3097,6 +3112,7 @@ impl Town {
             route: None,
             nili: None,
             street_claims: 0,
+            games_played: 0,
             rice_harvest: production.rice,
             rung_bells: 0,
             fish_catch: production.fish,
@@ -3189,6 +3205,15 @@ impl Town {
         Ok(route)
     }
 
+    /// The coins of the harbor with what came in today.
+    pub fn purse(&self) -> u32 {
+        self.coins
+            + match &self.phase {
+                Phase::Open(day) => day.tally.income,
+                _ => 0,
+            }
+    }
+
     pub fn favor_plan(&self, chapter: &Chapter, lot: usize) -> Option<Route> {
         let Phase::Open(day) = &self.phase else {
             return None;
@@ -3220,17 +3245,19 @@ impl Town {
                 .filter(|&i| self.lots[i].is_some_and(|building| building.kind.water_source()))
                 .min_by_key(|&i| distance(lot, i))
                 .map_or(Stop::Quay, |i| Stop::Parcel(i as u8)),
-            Favor::Jugs => target,
+            // Fresh jugs come from the ferry and are filled at the well.
+            Favor::Jugs => Stop::Quay,
             Favor::Shade => chapter
                 .layout
                 .lots()
                 .filter(|&i| {
-                    self.lots[i].is_some_and(|b| {
-                        matches!(b.kind, Kind::Grove | Kind::TeaGarden | Kind::DateGarden)
-                    })
+                    i != lot
+                        && self.lots[i].is_some_and(|b| {
+                            matches!(b.kind, Kind::Grove | Kind::TeaGarden | Kind::DateGarden)
+                        })
                 })
                 .min_by_key(|&i| distance(lot, i))
-                .map_or(target, |i| Stop::Parcel(i as u8)),
+                .map_or(Stop::Quay, |i| Stop::Parcel(i as u8)),
         };
         Route::new(
             day.favor.job(),
@@ -3513,6 +3540,7 @@ impl Town {
             Goal::Produce(service, _) => self.totals.produced[service as usize],
             Goal::Dogs(_) => self.totals.dogs,
             Goal::Clean(_) => self.totals.cleaned,
+            Goal::Play(play, _) => self.totals.plays[play as usize],
             Goal::GuestCare(..) => self.totals.best_care,
             Goal::FavoriteMenu(age, _) => self.totals.best_favorite_menu[age as usize],
             Goal::Rebuild(order) => self.lots[order.lot]
@@ -3579,6 +3607,7 @@ impl Town {
             Goal::Produce(service, _) => value + today.produced[service as usize],
             Goal::Dogs(_) => value + today.dogs,
             Goal::Clean(_) => value + today.cleaned,
+            Goal::Play(play, _) => value + today.plays[play as usize],
             Goal::GuestCare(age, minimum, _) => value.max(today.care(age, minimum)),
             Goal::FavoriteMenu(age, _) => value.max(today.favorite_variety(age)),
             Goal::Streak(_) => value.max(today.best_streak),
@@ -4993,10 +5022,26 @@ mod tests {
 
     fn help_on_street(town: &mut Town, chapter: &Chapter) {
         use crate::street::{Activity, help, spots};
-        let goal = chapter.objectives(town.chapter).find(|&goal| {
-            matches!(goal, Goal::Dogs(_) | Goal::Clean(_)) && town.goal(goal).0 < goal.target()
-        });
+        let goal = chapter
+            .objectives(town.chapter)
+            .find(|&goal| goal.street_task() && town.goal(goal).0 < goal.target());
         let Some(goal) = goal else { return };
+        if let Goal::Play(play, _) = goal {
+            for fraction in [0.2, 0.5, 0.8] {
+                let Phase::Open(day) = &town.phase else {
+                    return;
+                };
+                let wait = chapter.day_seconds() * fraction - day.seconds;
+                town.tick(chapter, wait.max(0.0));
+                if let Some(open) = crate::play::offer(town, chapter)
+                    && open.play == play
+                {
+                    crate::play::finish(town, open.slot, play, 1);
+                    return;
+                }
+            }
+            return;
+        }
         let Phase::Open(day) = &town.phase else {
             return;
         };
@@ -5199,7 +5244,7 @@ mod tests {
         assert!(town.open(&chapter));
         let close = chapter.day_seconds();
         assert_eq!(chapter.shift.clock(1.0), "21:30");
-        town.tick(&chapter, close - 3.3);
+        town.tick(&chapter, close - 14.0);
         if let Phase::Open(day) = &mut town.phase {
             day.favor = Favor::Jugs;
             let position = crate::world::motion::entrance(lot, chapter.layout);

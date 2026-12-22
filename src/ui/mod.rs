@@ -7,6 +7,7 @@ mod guests;
 mod lessons;
 mod panels;
 mod phone;
+mod play;
 mod pops;
 mod prompts;
 mod screens;
@@ -18,6 +19,7 @@ pub(crate) use adventure::project as project_adventure;
 pub(crate) use audit::audit;
 pub(crate) use feel::{animate_overlays, animate_report, animate_toast, press};
 pub(crate) use panels::GUIDE_PAGES;
+pub(crate) use play::animate_play;
 pub(crate) use pops::animate_pops;
 pub use steering::{WalkPad, WalkPointer, animate_walk_pad, walk_input};
 pub(crate) use touch::{PanelTouch, scroll_hint};
@@ -204,6 +206,8 @@ fn info_card(p: &mut ChildSpawnerCommands, hud: &Hud, topic: Info, currency: &st
 pub(crate) enum Dynamic {
     Clock,
     Sales,
+    /// The coins in the till, with today's income.
+    Coins,
     Toast,
     Goal(crate::campaign::Goal),
     Stock(usize),
@@ -230,17 +234,22 @@ pub fn setup(mut commands: Commands, mut hud: ResMut<Hud>, assets: Res<AssetServ
         assets.load("embedded://fonts/DMSerifText-Regular.ttf"),
     ];
     pops::spawn(&mut commands, &hud);
-    let icons = "house well bakery grove potter stoa taverna inn bread olive meze bed coin star sun water wind ferry fire chart book guide hammer lock check nili title_fade storehouse press shrine aqueduct baths forum villa mood cloud rain storm guest_book guest_down guest_empty guest_happy guest_mixed guest_steps guest_wait pad_dpad pad_view sunset pause budget age_child age_adult age_senior cat dog leaves scraps herb_garden machiya temple temple_bell rice_paddy rice_kitchen rice_bowl tea_garden tea_house tea_cup paper_workshop lampion longhouse fishery smokehouse woodlot boatyard sea_trade weaver feast_hall smoked_fish woven_cloth hearth_bowl moon apiary dyer ferry_office mill scribe garden_court market_garden ceramic_studio silk_shop sheepfold cooperage signal_tower oasis_home cistern date_garden spice_bazaar caravanserai qanat glassworks perfumer moon_garden carpet_hall caravan adventure adventure_wood adventure_stone adventure_clay adventure_ore adventure_food adventure_boards adventure_bricks adventure_tools adventure_blueprint adventure_labor adventure_hill adventure_craft adventure_cloth adventure_meals adventure_sawmill adventure_brickyard adventure_forge phone_menu phone_close phone_camera sandals savings toolbox nili_freude medal_0 medal_1 medal_2 medal_3";
-    for key in icons
-        .split_whitespace()
-        .map(str::to_owned)
-        .chain((0..CHAPTERS.len()).map(|n| format!("island_{n}")))
-        .chain((0..crate::campaign::Region::ALL.len()).map(|n| format!("adventure_cover_{n}")))
-        .chain(
-            (0..crate::campaign::Region::ALL.len())
-                .flat_map(|region| (0..6).map(move |n| format!("patron_{region}_{n}"))),
-        )
-        .chain(crate::cosmetics::Cosmetic::ALL.map(|item| item.icon().to_owned()))
+    let icons = "house well bakery grove potter stoa taverna inn bread olive meze bed coin star sun water wind ferry fire chart book guide hammer lock check nili title_fade storehouse press shrine aqueduct baths forum villa mood cloud rain storm guest_book guest_down guest_empty guest_happy guest_mixed guest_steps guest_wait pad_dpad pad_view sunset pause budget age_child age_adult age_senior cat dog leaves scraps herb_garden machiya temple temple_bell rice_paddy rice_kitchen rice_bowl tea_garden tea_house tea_cup paper_workshop lampion longhouse fishery smokehouse woodlot boatyard sea_trade weaver feast_hall smoked_fish woven_cloth hearth_bowl moon apiary dyer ferry_office mill scribe garden_court market_garden ceramic_studio silk_shop sheepfold cooperage signal_tower oasis_home cistern date_garden spice_bazaar caravanserai qanat glassworks perfumer moon_garden carpet_hall caravan adventure adventure_wood adventure_stone adventure_clay adventure_ore adventure_food adventure_boards adventure_bricks adventure_tools adventure_blueprint adventure_labor adventure_hill adventure_craft adventure_cloth adventure_meals adventure_sawmill adventure_brickyard adventure_forge phone_menu phone_close phone_camera sandals savings toolbox nili_freude medal_0 medal_1 medal_2 medal_3 album";
+    for key in
+        icons
+            .split_whitespace()
+            .map(str::to_owned)
+            .chain((0..CHAPTERS.len()).map(|n| format!("island_{n}")))
+            .chain((0..crate::campaign::Region::ALL.len()).map(|n| format!("adventure_cover_{n}")))
+            .chain(
+                (0..crate::campaign::Region::ALL.len())
+                    .flat_map(|region| (0..6).map(move |n| format!("patron_{region}_{n}"))),
+            )
+            .chain(crate::cosmetics::Cosmetic::ALL.map(|item| item.icon().to_owned()))
+            .chain(crate::play::Play::ALL.map(|play| play.icon().to_owned()))
+            .chain((0..crate::campaign::Region::ALL.len()).flat_map(|region| {
+                (0..crate::play::KINDS).map(move |n| format!("find_{region}_{n}"))
+            }))
     {
         hud.pictures
             .insert(key.clone(), assets.load(format!("embedded://ui/{key}.png")));
@@ -309,7 +318,9 @@ pub fn draw(
     };
     let shade = match (game.view, game.panel) {
         (_, Panel::Wardrobe) => Color::srgba(0.024, 0.090, 0.10, 0.25),
-        (_, Panel::Guide | Panel::Options | Panel::Medals) | (View::Chart, _) => SHADOW,
+        (_, Panel::Guide | Panel::Options | Panel::Medals | Panel::Album) | (View::Chart, _) => {
+            SHADOW
+        }
         (View::Adventure, _) if expedition.screen != crate::adventure::Screen::Walk => SHADOW,
         (View::Street, panel) if panel != Panel::None => SHADOW,
         _ => Color::NONE,
@@ -333,6 +344,7 @@ pub fn draw(
                     (_, Panel::Options) => panels::options(base, &hud, &save),
                     (_, Panel::Wardrobe) => wardrobe::draw(base, &hud, &save, &game),
                     (_, Panel::Medals) => panels::medals(base, &hud, &save),
+                    (_, Panel::Album) => play::album(base, &hud, &save, game.album_page),
                     (View::Title, _) => screens::title(base, &hud, &save),
                     (View::Adventure, _) => adventure::draw(base, &hud, &game, &expedition),
                     (View::Chart, _) => screens::chart(base, &hud, &game, &save),
@@ -340,7 +352,9 @@ pub fn draw(
                         let Some(town) = save.active_town() else {
                             return;
                         };
-                        if panel == Panel::None {
+                        if let Some(round) = game.round.as_ref().filter(|_| panel == Panel::None) {
+                            play::draw(base, &hud, &game, round);
+                        } else if panel == Panel::None {
                             if matches!(town.phase, Phase::Open(_)) {
                                 bubbles::spawn(base, &hud);
                             }
@@ -369,13 +383,16 @@ pub fn draw(
                     (false, true) => (12.0, 0.0),
                     (false, false) => (28.0, 0.0),
                 };
+                // Over an open panel they move to its lower edge, off the heading.
+                let low = game.panel != Panel::None && game.view != View::Adventure;
                 base.spawn((
                     ToastSlot(top),
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(left),
                         right: Val::Px(0.0),
-                        top: Val::Px(top),
+                        top: if low { Val::Auto } else { Val::Px(top) },
+                        bottom: if low { Val::Px(12.0) } else { Val::Auto },
                         justify_content: JustifyContent::Center,
                         ..default()
                     },
@@ -455,6 +472,7 @@ fn first(game: &Game, save: &Campaign) -> Option<Action> {
         (_, Panel::Wardrobe) => Action::WardrobeTab(game.wardrobe_tab),
         (_, Panel::Guide) => Action::GuideTab(game.guide),
         (_, Panel::Medals) => Action::Back,
+        (_, Panel::Album) => Action::AlbumPage(game.album_page),
         (View::Title, _) => {
             if save.active_town().is_some() {
                 Action::Resume
@@ -825,6 +843,14 @@ pub fn refresh(
                     let text_value = CHAPTERS[town.chapter].shift.clock(day.seconds / length);
                     if text.0 != text_value {
                         text.0 = text_value;
+                    }
+                }
+            }
+            Dynamic::Coins => {
+                if let Some(town) = town {
+                    let value = town.purse().to_string();
+                    if text.0 != value {
+                        text.0 = value;
                     }
                 }
             }
@@ -1591,6 +1617,7 @@ fn goal_icon(goal: crate::campaign::Goal) -> &'static str {
         Goal::Sale(order, _) | Goal::TradeUpgrade(order) => kind_icon(order.shop),
         Goal::Dogs(_) => "dog",
         Goal::Clean(_) => "scraps",
+        Goal::Play(play, _) => play.icon(),
         Goal::GuestCare(age, ..) | Goal::FavoriteMenu(age, _) | Goal::FanDay(age, _) => age.icon(),
         Goal::Rebuild(order) => kind_icon(order.new),
         Goal::Renown(_) | Goal::Specials(_) => "star",

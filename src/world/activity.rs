@@ -19,7 +19,7 @@ use crate::{
 use super::{
     Art,
     activity_assets::{self as assets, Craft, Movement, Profile, Sign},
-    glow::{Halo, halo},
+    glow::{Facing, Halo, SMOKE, halo},
     lot_position,
     people::{self, Cast, StationGesture, WorkerJoint},
 };
@@ -300,17 +300,31 @@ pub(crate) fn sync(
             }
             _ => None,
         };
-        let roof = match workshop.build {
-            Build::Harbor(kind) => art.roof_height(region, kind, workshop.tier),
-            build => super::adventure::workshop_roof(region, build, workshop.tier),
+        let (roof, vent) = match workshop.build {
+            Build::Harbor(kind) => (
+                art.roof_height(region, kind, workshop.tier),
+                art.vent(region, kind, workshop.tier),
+            ),
+            build => (
+                super::adventure::workshop_roof(region, build, workshop.tier),
+                None,
+            ),
         };
         let sign = profile.sign();
         let piece = cache
             .signs
             .entry(sign)
-            .or_insert_with(|| meshes.add(sign.piece()))
+            .or_insert_with(|| {
+                if sign.cloudy() {
+                    art.glow.quad.clone()
+                } else {
+                    meshes.add(sign.piece())
+                }
+            })
             .clone();
-        let origin = sign.origin(roof);
+        let origin = vent
+            .filter(|_| sign.rises())
+            .unwrap_or_else(|| sign.origin(roof));
         let material = if sign.glows() {
             art.lantern_material.clone()
         } else {
@@ -366,7 +380,7 @@ pub(crate) fn sync(
             ))
             .with_children(|root| {
                 for index in 0..sign.pieces() {
-                    root.spawn((
+                    let mut puff = root.spawn((
                         Puff {
                             lot,
                             index,
@@ -374,10 +388,17 @@ pub(crate) fn sync(
                             origin,
                         },
                         Mesh3d(piece.clone()),
-                        MeshMaterial3d(material.clone()),
                         Transform::from_translation(origin).with_scale(Vec3::ZERO),
                         NotShadowCaster,
                     ));
+                    if sign.cloudy() {
+                        puff.insert((
+                            MeshMaterial3d(art.glow.smoke[0].clone()),
+                            Facing(f32::from(index) * 1.9 + lot as f32),
+                        ));
+                    } else {
+                        puff.insert(MeshMaterial3d(material.clone()));
+                    }
                 }
                 if sign.fire() {
                     root.spawn((
@@ -427,10 +448,20 @@ pub(crate) fn sync(
                                     at: *at,
                                     movement: *movement,
                                 },
-                                Mesh3d(handle.clone()),
-                                MeshMaterial3d(art.matte.clone()),
                                 Transform::from_translation(*at),
                             ));
+                            if let Movement::Smoke(index) = movement {
+                                part.insert((
+                                    Mesh3d(art.glow.quad.clone()),
+                                    MeshMaterial3d(art.glow.smoke[1].clone()),
+                                    Facing(f32::from(*index) * 1.7),
+                                ));
+                            } else {
+                                part.insert((
+                                    Mesh3d(handle.clone()),
+                                    MeshMaterial3d(art.matte.clone()),
+                                ));
+                            }
                             if matches!(movement, Movement::Smoke(_) | Movement::Fleck(..)) {
                                 part.insert(NotShadowCaster);
                             }
@@ -609,8 +640,18 @@ pub(crate) struct Animation<'w, 's> {
     puffs: Query<
         'w,
         's,
+        (
+            &'static Puff,
+            &'static mut Transform,
+            &'static mut MeshMaterial3d<StandardMaterial>,
+        ),
+        (Without<Detail>, Without<WorkerJoint>, With<Facing>),
+    >,
+    flecks: Query<
+        'w,
+        's,
         (&'static Puff, &'static mut Transform),
-        (Without<Detail>, Without<WorkerJoint>),
+        (Without<Detail>, Without<WorkerJoint>, Without<Facing>),
     >,
     firelight: Query<'w, 's, (&'static Firelight, &'static mut Halo)>,
     flutter: Query<
@@ -649,6 +690,7 @@ pub(crate) fn animate(
     campaign: Res<Campaign>,
     adventure: Res<Adventure>,
     cast: Res<Cast>,
+    art: Res<Art>,
     mut visual: Animation,
 ) {
     if visual.stations.is_empty() && visual.interiors.is_empty() {
@@ -727,7 +769,21 @@ pub(crate) fn animate(
         let working = live.get(fire.lot).is_some_and(|state| state.work);
         light.strength = if working { 0.6 * (1.0 - night) } else { 0.0 };
     }
-    for (puff, mut transform) in &mut visual.puffs {
+    for (puff, mut transform, mut cloud) in &mut visual.puffs {
+        if live.get(puff.lot).is_some_and(|state| state.work) {
+            let (pose, age) = cloud_pose(puff, game.clock + puff.lot as f32 * 0.47, wind);
+            // The next system turns it to the camera.
+            transform.translation = pose.translation;
+            transform.scale = pose.scale;
+            let step = ((age * SMOKE as f32) as usize).min(SMOKE - 1);
+            if cloud.0 != art.glow.smoke[step] {
+                cloud.0 = art.glow.smoke[step].clone();
+            }
+        } else if transform.scale != Vec3::ZERO {
+            transform.scale = Vec3::ZERO;
+        }
+    }
+    for (puff, mut transform) in &mut visual.flecks {
         if live.get(puff.lot).is_some_and(|state| state.work) {
             *transform = puff_pose(puff, game.clock + puff.lot as f32 * 0.47, wind);
         } else if transform.scale != Vec3::ZERO {
@@ -830,8 +886,7 @@ pub(crate) fn animate(
                         phase * 0.94,
                         0.07 * (phase * TAU).sin(),
                     );
-                transform.scale = Vec3::splat((0.45 + phase * 0.79) * grow);
-                transform.rotation = Quat::from_rotation_y(phase * 1.8);
+                transform.scale = Vec3::splat((0.22 + phase * 0.34) * grow.sqrt());
             }
             Movement::Fleck(index, rate) => {
                 let phase = (theta * rate + f32::from(index) * 0.24).fract();
@@ -865,6 +920,37 @@ pub(crate) fn animate(
     }
 }
 
+/// Where a cloud of smoke, steam or dust is, and how far it has thinned out (0 to 1).
+fn cloud_pose(puff: &Puff, t: f32, wind: f32) -> (Transform, f32) {
+    let offset = f32::from(puff.index) / f32::from(puff.sign.pieces().max(1));
+    let spread = f32::from(puff.index) * 2.399;
+    let (rate, rise, size) = match puff.sign {
+        Sign::Hearth => (0.17, 1.15, 0.50),
+        Sign::Steam => (0.32, 0.75, 0.62),
+        Sign::Dust => (0.34, 0.30, 0.46),
+        Sign::Incense => (0.15, 0.85, 0.30),
+        _ => (0.22, 1.70, 0.74),
+    };
+    let p = (t * rate + offset).fract();
+    let forward = if puff.sign == Sign::Dust {
+        0.45 * p
+    } else {
+        0.0
+    };
+    let drift = Vec3::new(
+        (0.10 + wind * 2.4) * p * p + 0.07 * (p * TAU + spread).sin() * p,
+        rise * (1.0 - (1.0 - p) * (1.0 - p)) * 0.8 + rise * 0.2 * p,
+        0.05 * (p * TAU + spread).cos() * p + forward,
+    );
+    // It swells quickly out of the chimney and keeps growing while it fades.
+    let swell = (p * 9.0).min(1.0) * (0.42 + p * 0.95);
+    let thin = ((p - 0.22) / 0.78).clamp(0.0, 1.0);
+    (
+        Transform::from_translation(puff.origin + drift).with_scale(Vec3::splat(swell * size)),
+        thin,
+    )
+}
+
 /// Where one piece of a work effect is at time `t`.
 fn puff_pose(puff: &Puff, t: f32, wind: f32) -> Transform {
     let count = f32::from(puff.sign.pieces().max(1));
@@ -872,21 +958,6 @@ fn puff_pose(puff: &Puff, t: f32, wind: f32) -> Transform {
     let spread = f32::from(puff.index) * 2.399;
     let at = |phase: f32, rate: f32| (phase * rate + offset).fract();
     let (translation, scale, spin) = match puff.sign {
-        Sign::Hearth | Sign::Smoke | Sign::Steam => {
-            let (rate, rise, size) = match puff.sign {
-                Sign::Hearth => (0.22, 1.05, 0.8),
-                Sign::Steam => (0.42, 0.80, 1.0),
-                _ => (0.34, 1.35, 1.3),
-            };
-            let p = at(t, rate);
-            let drift = Vec3::new(
-                wind * 2.2 * p * p + 0.06 * (p * TAU + spread).sin(),
-                rise * p,
-                0.05 * (p * TAU + spread).cos(),
-            );
-            let grow = (0.45 + p * 0.9) * (p * PI).sin().max(0.0);
-            (puff.origin + drift, grow * size, p * 1.8)
-        }
         Sign::Sparks => {
             let p = at(t, 0.85);
             let flight = p * 0.75;
@@ -906,15 +977,6 @@ fn puff_pose(puff: &Puff, t: f32, wind: f32) -> Transform {
                 p * 9.0 + spread,
             )
         }
-        Sign::Dust => {
-            let p = at(t, 0.38);
-            let drift = Vec3::new(
-                (f32::from(puff.index) - 1.5) * 0.22 * p + wind * p,
-                0.22 * (p * PI).sin() + 0.12 * p,
-                0.42 * p,
-            );
-            (puff.origin + drift, (p * PI).sin() * 1.1, p * 2.0)
-        }
         Sign::Splash => {
             let p = at(t, 1.05);
             let out = Vec3::new(spread.cos() * 0.28, 0.0, spread.sin() * 0.28);
@@ -922,19 +984,6 @@ fn puff_pose(puff: &Puff, t: f32, wind: f32) -> Transform {
                 puff.origin + out * p + Vec3::Y * (0.34 * (p * PI).sin()),
                 (1.0 - p) * 0.9,
                 0.0,
-            )
-        }
-        Sign::Incense => {
-            let p = at(t, 0.16);
-            let curl = Vec3::new(
-                0.08 * (p * TAU * 1.5 + spread).sin() + wind * p,
-                0.85 * p,
-                0.06 * (p * TAU + spread).cos(),
-            );
-            (
-                puff.origin + curl,
-                (p * PI).sin() * (0.4 + p * 0.6),
-                p * 2.0,
             )
         }
         Sign::Bees => {
@@ -960,7 +1009,7 @@ fn puff_pose(puff: &Puff, t: f32, wind: f32) -> Transform {
             );
             (puff.origin + sway, (p * PI).sin().sqrt(), p * 7.0 + spread)
         }
-        Sign::Glow => (puff.origin, 0.0, 0.0),
+        _ => (puff.origin, 0.0, 0.0),
     };
     Transform::from_translation(translation)
         .with_rotation(Quat::from_euler(EulerRot::YXZ, spin, spin * 0.6, 0.0))

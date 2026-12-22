@@ -19,6 +19,8 @@ mod construction;
 pub(crate) mod critters;
 mod encounter;
 #[cfg(test)]
+mod finds;
+#[cfg(test)]
 mod gallery;
 pub(crate) mod glow;
 pub(crate) use encounter::{
@@ -36,11 +38,13 @@ mod nature;
 pub(crate) mod nili;
 mod nordic;
 mod oasis;
+mod paving;
 mod pets;
 pub use clothes::dress as dress_nili;
 pub(crate) use motion::stop as route_position;
 pub(crate) use work::animate as animate_work;
 mod people;
+pub(crate) mod play;
 mod roman;
 mod ships;
 mod sky;
@@ -60,10 +64,7 @@ use bevy::{
     core_pipeline::{bloom::Bloom, tonemapping::Tonemapping},
     pbr::{CascadeShadowConfigBuilder, DirectionalLightShadowMap},
     prelude::*,
-    render::{
-        camera::ScalingMode,
-        mesh::{MeshAabb, skinning::SkinnedMeshInverseBindposes},
-    },
+    render::mesh::{MeshAabb, skinning::SkinnedMeshInverseBindposes},
     window::PrimaryWindow,
 };
 
@@ -139,7 +140,7 @@ pub struct Art {
     pub(crate) island_sea: Handle<water::Water>,
     sea_mix: Option<(Weather, Weather, f32, bool)>,
     gold: Handle<StandardMaterial>,
-    kinds: HashMap<(Region, Kind, u8), (Handle<Mesh>, f32)>,
+    kinds: HashMap<(Region, Kind, u8), (Handle<Mesh>, f32, Vec3)>,
     work: Parts,
     hulls: [[Handle<Mesh>; 3]; Region::ALL.len()],
     sails: [[Handle<Mesh>; 3]; Region::ALL.len()],
@@ -155,7 +156,14 @@ impl Art {
     pub(crate) fn roof_height(&self, region: Region, kind: Kind, level: u8) -> f32 {
         self.kinds
             .get(&(region, kind, level))
-            .map_or(2.10, |(_, height)| *height)
+            .map_or(2.10, |(_, height, _)| *height)
+    }
+
+    /// Where smoke leaves a building.
+    pub(crate) fn vent(&self, region: Region, kind: Kind, level: u8) -> Option<Vec3> {
+        self.kinds
+            .get(&(region, kind, level))
+            .map(|(_, _, vent)| *vent)
     }
 }
 
@@ -197,13 +205,11 @@ pub fn setup(
                 },
                 ..default()
             },
-            Projection::Orthographic(OrthographicProjection {
-                scaling_mode: ScalingMode::FixedVertical {
-                    viewport_height: 20.0,
-                },
-                near: 0.1,
-                far: 160.0,
-                ..OrthographicProjection::default_3d()
+            Projection::Perspective(PerspectiveProjection {
+                fov: LENS,
+                near: 1.0,
+                far: 400.0,
+                ..default()
             }),
             if cfg!(target_os = "android") {
                 Msaa::Off
@@ -240,13 +246,7 @@ pub fn setup(
             shadow_normal_bias: 1.0,
             ..default()
         },
-        CascadeShadowConfigBuilder {
-            num_cascades: 1,
-            minimum_distance: 18.0,
-            maximum_distance: 58.0,
-            ..default()
-        }
-        .build(),
+        shadow_range(36.0),
         Transform::from_rotation(Quat::from_euler(EulerRot::YXZ, -0.58, -0.81, 0.0)),
     ));
 
@@ -342,7 +342,7 @@ pub fn setup(
         &mut commands,
         &mut meshes,
         &mut bind_poses,
-        &mut materials,
+        &glow,
         &art.live,
     );
     let bird = meshes.add(nature::gull());
@@ -613,10 +613,35 @@ fn building_mesh(
             let height = mesh
                 .compute_aabb()
                 .map_or(1.5, |bounds| bounds.center.y + bounds.half_extents.y);
-            (meshes.add(mesh), height)
+            let vent = summit(&mesh);
+            (meshes.add(mesh), height, vent)
         })
         .0
         .clone()
+}
+
+/// The middle of the highest part of a building, usually its chimney.
+fn summit(mesh: &Mesh) -> Vec3 {
+    let Some(points) = mesh
+        .attribute(Mesh::ATTRIBUTE_POSITION)
+        .and_then(|points| points.as_float3())
+    else {
+        return Vec3::Y * 1.5;
+    };
+    let top = points
+        .iter()
+        .copied()
+        .map(Vec3::from_array)
+        .reduce(|a, b| if b.y > a.y { b } else { a })
+        .unwrap_or(Vec3::Y * 1.5);
+    let near: Vec<_> = points
+        .iter()
+        .copied()
+        .map(Vec3::from_array)
+        .filter(|p| top.y - p.y < 0.10 && p.xz().distance(top.xz()) < 0.45)
+        .collect();
+    let middle = near.iter().sum::<Vec3>() / near.len().max(1) as f32;
+    middle.with_y(top.y - 0.05)
 }
 
 fn model(region: Region, kind: Kind, level: u8) -> Mesh {
@@ -683,8 +708,52 @@ pub(crate) fn animate_bells(game: Res<Game>, mut bells: Query<(&TempleBell, &mut
     }
 }
 
-type CameraRig<'w, 's> =
-    Query<'w, 's, (&'static mut Transform, &'static mut Projection), With<StreetCamera>>;
+/// The opening angle of the camera: a long lens, so the lane looks like a small model.
+const LENS: f32 = 0.40;
+
+/// How far away the camera stands to see `height` at its target.
+pub(crate) fn stand_off(height: f32) -> f32 {
+    height * 0.5 / (LENS * 0.5).tan()
+}
+
+/// Spends the shadow map on what is in the picture.
+pub(crate) fn shadow_range(distance: f32) -> bevy::pbr::CascadeShadowConfig {
+    CascadeShadowConfigBuilder {
+        num_cascades: 1,
+        minimum_distance: distance * 0.62,
+        maximum_distance: distance * 1.55,
+        ..default()
+    }
+    .build()
+}
+
+/// Follows the camera with the shadows once it has come clearly closer or further away.
+pub(crate) fn fit_shadows(
+    camera: Single<&Transform, With<StreetCamera>>,
+    mut suns: Query<&mut bevy::pbr::CascadeShadowConfig, With<Sun>>,
+    mut fog: Query<&mut bevy::pbr::DistanceFog>,
+    mut last: Local<f32>,
+) {
+    // Where the view meets the ground.
+    let down = -camera.forward().y;
+    let distance = (camera.translation.y / down.max(0.2)).clamp(6.0, 200.0);
+    if (distance / last.max(0.1)).ln().abs() < 0.05 {
+        return;
+    }
+    *last = distance;
+    for mut range in &mut suns {
+        *range = shadow_range(distance);
+    }
+    // The haze begins behind the harbor, however far away the camera stands.
+    for mut fog in &mut fog {
+        fog.falloff = bevy::pbr::FogFalloff::Linear {
+            start: distance * 1.22,
+            end: distance * 2.5,
+        };
+    }
+}
+
+type CameraRig<'w, 's> = Query<'w, 's, &'static mut Transform, With<StreetCamera>>;
 type Extras<'w, 's> = Query<
     'w,
     's,
@@ -770,9 +839,11 @@ pub fn animate(
     let bright = from.brightness().lerp(to.brightness(), alpha);
     let swell = from.swell().lerp(to.swell(), alpha);
     let blend = 1.0 - (-5.2 * time.delta_secs()).exp();
+    let round = game.round.as_ref().filter(|_| playing);
+    let walker = lives.and_then(|day| day.nili).filter(|_| playing);
     {
         let mut rig = rigs.p0();
-        let Ok((mut camera, mut lens)) = rig.single_mut() else {
+        let Ok(mut camera) = rig.single_mut() else {
             return;
         };
         let aspect = window.width() / window.height().max(1.0);
@@ -781,17 +852,15 @@ pub fn animate(
         } else {
             20.4
         };
+        // By day the camera walks along with Nili; in a street game it comes closer still.
         let height = if wardrobe {
             4.75
+        } else if let Some(round) = round {
+            if round.play.standing() { 6.6 } else { 9.4 }
         } else {
-            dims.max(12.9) / (1.0 + if playing { game.zoom } else { 0.0 })
+            let near = if walker.is_some() { 0.74 } else { 1.0 };
+            dims.max(12.9) * near / (1.0 + if playing { game.zoom } else { 0.0 })
         };
-        if let Projection::Orthographic(ortho) = lens.as_mut() {
-            ortho.scaling_mode = ScalingMode::FixedVertical {
-                viewport_height: height,
-            };
-            ortho.far = 160.0;
-        }
         let offset = if lives.is_some() {
             if manual.is_some() { 0.0 } else { 0.095 }
         } else if playing {
@@ -822,13 +891,24 @@ pub fn animate(
             let plot = lot_position(game.selected, cols).dot(right);
             framing = framing.clamp(plot - width * 0.17, plot + width * 0.32);
         }
-        let center = if manual.is_some() { 1.12 } else { 0.28 };
-        let target = if wardrobe {
+        let center = if manual.is_some() {
+            1.12
+        } else if let Some(nili) = walker {
+            0.40 + nili.position[1] * 0.45
+        } else {
+            0.28
+        };
+        let target = if let (Some(round), Some(nili)) = (round, walker) {
+            let stand = Vec3::new(nili.position[0], 0.0, nili.position[1]);
+            let rise = if round.play.standing() { 0.9 } else { 0.55 };
+            // The card hangs above, so the lane sits a little lower in the picture.
+            right * stand.dot(right) + v(0.0, 0.38, stand.z * 0.55 - rise)
+        } else if wardrobe {
             showcase + Vec3::Y * 0.71 - right * width * 0.285
         } else {
             right * framing + v(0.0, 0.38, center + pan.y)
         };
-        let eye = target + look * 36.0;
+        let eye = target + look * stand_off(height);
         let blend = if camera.translation.distance(eye) > 120.0 {
             1.0
         } else {
@@ -861,6 +941,8 @@ pub fn animate(
         sunset,
         bright,
         wind: swell,
+        // In steps, so the materials stay untouched while she rests.
+        reveal: walker.map(|nili| (motion::controlled_position(nili) * 16.0).round() / 16.0),
     };
     let exposure = 0.49 + bright * 0.51;
     ambient.color = if night {
@@ -877,9 +959,9 @@ pub fn animate(
         background.0 = backdrop;
     }
     ambient.brightness = if night {
-        405.0 * exposure
+        360.0 * exposure
     } else {
-        (510.0 - sunset * 146.0) * exposure
+        (640.0 - sunset * 170.0) * exposure
     };
     let cursor = if town.planning() || game.job.is_some() {
         Some(game.selected)

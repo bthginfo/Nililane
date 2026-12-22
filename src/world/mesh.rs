@@ -22,6 +22,8 @@ pub enum Finish {
     Skin,
     /// Wet or polished things that mirror the light, such as eyes.
     Gloss,
+    /// Lawn, soil and sand: the shader draws blades, flowers and pebbles into it.
+    Ground,
 }
 
 impl Finish {
@@ -34,6 +36,7 @@ impl Finish {
             Self::Flame => 0.0,
             Self::Skin => 0.99,
             Self::Gloss => 0.98,
+            Self::Ground => 0.9625,
         }
     }
 }

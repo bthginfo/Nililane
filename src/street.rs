@@ -6,7 +6,7 @@ use crate::{
 
 pub const SPOTS: usize = 3;
 pub const LITTER_STAGE: usize = 1;
-pub const PET_STAGE: usize = 3;
+pub const PET_STAGE: usize = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Activity {

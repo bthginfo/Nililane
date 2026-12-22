@@ -115,8 +115,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         to_sun = sun.direction_to_light;
         sun_hue = sun.color.rgb / max(max(sun.color.r, sun.color.g), max(sun.color.b, 1e-4));
     }
-    // Orthographic camera: the view direction is the same for every fragment.
-    let to_eye = normalize(view.world_from_view[2].xyz);
+    let to_eye = normalize(view.world_position.xyz - in.world_position);
 
     // Broad currents keep the open sea from being one flat colour.
     let current = noise(p * 0.085 + vec2<f32>(t * 0.012, 3.0)) * 0.7 + warp * 0.6;
@@ -157,8 +156,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let seam = (1.0 - smoothstep(0.10, 0.34, edge - wash)) * bay;
     let roll = fract(out * 0.44 + t * 0.10 + sweep * 1.4);
     let line = smoothstep(0.0, 0.05, roll) * (1.0 - smoothstep(0.07, 0.20, roll))
-        * (1.0 - smoothstep(0.9, 3.1, out)) * smoothstep(0.30, 0.55, torn);
-    let foam = clamp(seam * 0.90 + line * 0.62 + crest * gale * 0.55, 0.0, 1.0);
+        * (1.0 - smoothstep(0.5, 2.0, out)) * smoothstep(0.34, 0.62, torn);
+    let foam = clamp(seam * 0.90 + line * 0.42 + crest * gale * 0.55, 0.0, 1.0);
     color = mix(color, vec3<f32>(0.78, 0.90, 0.88) * (0.25 + 0.75 * water.tint.rgb), foam);
 
     // Tiny twinkles that come and go across the surface.
@@ -170,7 +169,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let life = fract(globals.time * (0.18 + seed * 0.27) + seed * 11.0);
     let flash = clamp(1.0 - abs(life - 0.5) * 7.0, 0.0, 1.0);
     let dot_size = 1.0 - smoothstep(0.025, 0.075, length(spot * vec2<f32>(1.0, 1.7)));
-    let sparkle = step(0.55, seed) * flash * dot_size * water.motion.z * 0.85;
+    // From far away the twinkles would look like stars.
+    let near = 1.0 - smoothstep(30.0, 52.0, length(view.world_position.xyz - in.world_position));
+    let sparkle = near * step(0.72, seed) * flash * dot_size * water.motion.z * 0.85;
     color += water.glint.rgb * sparkle;
 
     color *= water.tint.a;

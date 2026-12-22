@@ -480,7 +480,18 @@ fn new_in_harbor(page: &mut ChildSpawnerCommands, hud: &Hud, island: usize, chap
             "Preis und Vorrat im Blick behalten.",
         )],
         crate::street::LITTER_STAGE => {
-            vec![("leaves", "Aufräumen", "Mit Nili Laub und Unrat einsammeln.")]
+            vec![
+                (
+                    "play_hide",
+                    "Gassenspiele",
+                    "Dreimal am Tag wird gespielt. Fundstücke kommen ins Album.",
+                ),
+                (
+                    "cat",
+                    "Katzen, Hunde und Laub",
+                    "Streicheln und Aufräumen bringt Ansehen.",
+                ),
+            ]
         }
         x if x == Age::Child.stage() => vec![
             (
@@ -494,18 +505,11 @@ fn new_in_harbor(page: &mut ChildSpawnerCommands, hud: &Hud, island: usize, chap
                 "Zusätzliche Münzen für kleine Aufgaben.",
             ),
         ],
-        crate::street::PET_STAGE => vec![
-            (
-                "cat",
-                "Katzen und Hunde",
-                "Streichle sie, solange sie in der Gasse sind.",
-            ),
-            (
-                "fire",
-                "Zwischenfälle",
-                "Achte auf die Glocke und die Markierung.",
-            ),
-        ],
+        3 => vec![(
+            "fire",
+            "Zwischenfälle",
+            "Achte auf die Glocke und die Markierung.",
+        )],
         x if x == Age::Senior.stage() => vec![(
             "age_senior",
             "Ältere Gäste",
@@ -3806,6 +3810,16 @@ fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool) {
                 Action::Medals,
                 "Medaillen",
                 "medal_3",
+                "",
+                Style::Quiet,
+                false,
+            );
+            button(
+                page,
+                hud,
+                Action::Album,
+                "Album",
+                "album",
                 "",
                 Style::Quiet,
                 false,

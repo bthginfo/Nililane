@@ -8,7 +8,7 @@
 #import bevy_pbr::{
     forward_io::{Vertex, VertexOutput, FragmentOutput},
     mesh_functions,
-    mesh_view_bindings::{globals, lights},
+    mesh_view_bindings::{globals, lights, view},
     pbr_fragment::pbr_input_from_standard_material,
     pbr_types::STANDARD_MATERIAL_FLAGS_UNLIT_BIT,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
@@ -23,7 +23,7 @@ struct SurfaceSettings {
     ground: vec4<f32>,
     // rgb: colour of the rim light, a: depth of the cloud shadows
     rim: vec4<f32>,
-    // x: painted grain, y: how strongly this material takes cloud shadows
+    // x: painted grain, yzw: where Nili stands
     detail: vec4<f32>,
 };
 
@@ -103,6 +103,64 @@ fn noise3(p: vec3<f32>) -> f32 {
     return mix(mix(a, b, s.y), mix(c, d, s.y), s.z);
 }
 
+fn hash2(p: vec2<f32>) -> f32 {
+    var q = fract(vec3<f32>(p.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+fn noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let s = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash2(i), hash2(i + vec2<f32>(1.0, 0.0)), s.x),
+        mix(hash2(i + vec2<f32>(0.0, 1.0)), hash2(i + vec2<f32>(1.0, 1.0)), s.x),
+        s.y
+    );
+}
+
+// Draws lawn, soil and sand: tufts and blades where the ground is green, pebbles where
+// it is bare, and small flowers in the thick of the grass.
+fn ground(base: vec3<f32>, q: vec2<f32>, blur: f32) -> vec3<f32> {
+    let broad = noise2(q * 0.85 + 5.0);
+    let tufts = noise2(q * 4.3);
+    let fine = noise2(q * vec2<f32>(19.0, 11.0) + tufts * 2.0);
+    let sharp = 1.0 - clamp(blur * 9.0, 0.0, 1.0);
+    // The border between grass and soil frays along the tufts.
+    let green = smoothstep(-0.03, 0.05, base.g - base.r + (tufts - 0.5) * 0.07);
+    let lawn = 1.0 + (tufts - 0.5) * 0.36 + (fine - 0.5) * 0.44 * sharp;
+    let hue = mix(vec3<f32>(1.12, 1.03, 0.74), vec3<f32>(0.80, 1.00, 0.92), broad);
+    let soil = 1.0 + (tufts - 0.5) * 0.12 + (fine - 0.5) * 0.15 * sharp;
+    var color = base * mix(vec3<f32>(soil), hue * lawn, green);
+    // Flowers stand in drifts, pebbles lie everywhere on the bare ground.
+    let cell = floor(q * 3.4);
+    let seed = hash2(cell + 11.0);
+    let spot = fract(q * 3.4) - 0.3 - 0.4 * vec2<f32>(hash2(cell + 3.0), hash2(cell + 7.0));
+    let mark = 1.0 - smoothstep(0.07, 0.07 + max(blur * 3.4, 0.03), length(spot));
+    if seed > 0.86 - broad * 0.10 && green > 0.7 {
+        let bloom = mix(vec3<f32>(0.95, 0.90, 0.78), vec3<f32>(0.95, 0.62, 0.20), step(0.95, seed));
+        color = mix(color, bloom, mark * 0.85);
+    } else if seed > 0.72 && green < 0.3 {
+        color = color * mix(1.0, 1.22 - step(0.86, seed) * 0.42, mark * 0.8);
+    }
+    return color;
+}
+
+// How much of a wall is left where it stands between the camera and Nili.
+fn cover_left(p: vec3<f32>) -> f32 {
+    let nili = surface.detail.yzw + vec3<f32>(0.0, 0.45, 0.0);
+    let sight = nili - view.world_position.xyz;
+    let far = length(sight);
+    let way = sight / far;
+    let to = p - view.world_position.xyz;
+    let along = dot(to, way);
+    if p.y < surface.detail.z + 0.2 || along > far - 0.55 {
+        return 1.0;
+    }
+    return smoothstep(0.62, 1.12, length(to - way * along));
+}
+
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr = pbr_input_from_standard_material(in, is_front);
@@ -113,7 +171,17 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     finish = in.color.a;
     glow = in.color.rgb;
 #endif
-    pbr.material.base_color.a = 1.0;
+    // Slivers may extrapolate a dark corner below zero, which shows as black dots.
+    pbr.material.base_color = vec4<f32>(max(pbr.material.base_color.rgb, vec3<f32>(0.001)), 1.0);
+    // How much ground one pixel covers; derivatives must stay outside of branches.
+    let blur = max(length(fwidth(p.xz)), 0.0001);
+    if surface.detail.x > 0.0 {
+        let q = in.position.xy;
+        let grain = fract(52.9829189 * fract(dot(floor(q), vec2<f32>(0.06711056, 0.00583715))));
+        if cover_left(p) < grain * 0.94 + 0.03 {
+            discard;
+        }
+    }
 
     if (pbr.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) != 0u {
         var plain: FragmentOutput;
@@ -127,7 +195,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Broad brush strokes and a fine grain, so large walls and lawns are never one flat tone.
     let skin = finish > 0.985 && finish < 0.995;
     let gloss = finish > 0.965 && finish <= 0.985;
+    let floor_like = finish > 0.9601 && finish < 0.9649;
     var grain = surface.detail.x;
+    if floor_like {
+        grain = 0.0;
+        pbr.material.base_color = vec4<f32>(ground(pbr.material.base_color.rgb, p.xz, blur), 1.0);
+    }
     if skin || gloss {
         grain = 0.0;
     }
@@ -185,7 +258,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     );
 
     // Shadows of drifting clouds.
-    let cover = surface.rim.a * surface.detail.y;
+    let cover = surface.rim.a;
     if cover > 0.0 {
         let drift = vec2<f32>(globals.time * 0.42, globals.time * 0.17);
         let q = vec3<f32>((p.xz - drift) * 0.085, 0.5);

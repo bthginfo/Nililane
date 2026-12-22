@@ -14,7 +14,6 @@ use crate::model::Kind;
 const BRICK: Tint = [166, 81, 57];
 const TILE: Tint = [164, 69, 49];
 const TRAVERTINE: Tint = [217, 189, 153];
-const SANDSTONE: Tint = [185, 157, 130];
 const PLASTER: Tint = [220, 148, 105];
 const WINE: Tint = [143, 53, 62];
 const BASALT: Tint = [109, 113, 115];
@@ -860,79 +859,5 @@ pub fn quay_landmark(b: &mut Batch, x: f32, chapter: usize) {
         arch(b, v(x, 0.135, z), 0.97, 1.38, 0.25, 0.47, BRICK);
         b.slab(v(x, 2.28, z), v(1.54, 0.18, 0.55), TRAVERTINE);
         flowerpot(b, v(x - 0.84, 0.12, z + 0.47), 0.75, [194, 99, 119]);
-    }
-}
-
-pub fn paving(n: usize, row: usize) -> Tint {
-    [BASALT, [128, 130, 129], SANDSTONE, [146, 146, 140]][(n * 11 + row * 3) % 4]
-}
-
-pub fn far_bank(b: &mut Batch, chapter: usize) {
-    let mut grain = Grain::new(1713 + chapter as u32 * 391);
-    let z = -16.8;
-    for i in -20i32..=20 {
-        let x = i as f32 * 2.18;
-        let bank = 0.50 + (x * 0.19).cos() * 0.11;
-        let tint = shift([156, 178, 116], grain.span(-9.0, 8.0) as i16);
-        b.slab(v(x, bank - 0.42, z - 3.0), v(2.19, 1.25, 6.25), tint);
-        b.slab(
-            v(x, bank * 0.49, z + 0.18),
-            v(2.18, 0.70, 0.38),
-            shift([151, 159, 136], (i * 3).rem_euclid(9) as i16),
-        );
-        b.slab(
-            v(x, bank + 0.31, z + 0.17),
-            v(2.19, 0.15, 0.48),
-            [181, 184, 157],
-        );
-        let depth = grain.span(-3.0, -1.2);
-        if i % 3 == 0 {
-            b.leaves(
-                v(x, 1.05, z + depth),
-                0.39,
-                1.06,
-                0.35,
-                0.28,
-                [86, 132, 113],
-            );
-            continue;
-        }
-        let h = grain.span(0.76, 1.58);
-        let d = grain.span(0.58, 0.95);
-        b.slab(
-            v(x, bank + 0.18 + h / 2.0, z + depth),
-            v(1.69, h, d),
-            shift([190, 161, 135], i as i16),
-        );
-        let edge = z + depth + d * 0.5 + 0.01;
-        for offset in [-0.36, 0.37] {
-            b.slab(
-                v(x + offset, bank + h * 0.71, edge),
-                v(0.22, 0.30, 0.05),
-                [112, 118, 104],
-            );
-        }
-        let left = v(x - 0.92, bank + h + 0.24, edge);
-        let right = v(x + 0.92, bank + h + 0.24, edge);
-        let ridge = v(x, bank + h + 0.59, edge);
-        b.face(&[left, right, ridge], [168, 117, 100]);
-        b.face(
-            &[
-                left - Vec3::Z * (d + 0.16),
-                left,
-                ridge,
-                ridge - Vec3::Z * (d + 0.16),
-            ],
-            [172, 124, 108],
-        );
-        b.face(
-            &[
-                right,
-                right - Vec3::Z * (d + 0.16),
-                ridge - Vec3::Z * (d + 0.16),
-                ridge,
-            ],
-            [177, 129, 111],
-        );
     }
 }

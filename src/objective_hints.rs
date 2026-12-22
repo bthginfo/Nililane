@@ -248,6 +248,10 @@ pub(super) fn hint(goal: Goal, chapter: &Chapter) -> String {
                 .into()
         }
         Goal::Clean(_) => "Laub und Unrat liegen in der Gasse. Sammle sie mit Nili ein.".into(),
+        Goal::Play(play, _) => format!(
+            "„{}“ kommt jeden Tag in die Gasse. Lauf zum Zeichen und spiel mit. Ein Stern reicht.",
+            play.name()
+        ),
         Goal::GuestCare(age, minimum, _) => format!(
             "Halte die Lieblingswaren für {} bereit. Zählt ab {minimum} zufriedenen {} am Tag.",
             age_plural(age),

@@ -7,6 +7,7 @@ use crate::{
     campaign::{CHAPTERS, Region},
     cosmetics::{Category, Cosmetic},
     model::Kind,
+    play::Play,
 };
 
 use super::{
@@ -109,6 +110,34 @@ pub(super) fn shots(set: &str) -> Vec<Shot> {
             })
             .collect(),
         "symbole" => symbols(),
+        "funde" => {
+            let still = |mesh| vec![(mesh, Transform::IDENTITY)];
+            let mut shots: Vec<_> = Play::ALL
+                .into_iter()
+                .map(|play| {
+                    let name = play.icon();
+                    Shot::new(name, still(super::play::stand(play))).from(0.42, 0.30)
+                })
+                .collect();
+            for region in Region::ALL {
+                for play in Play::ALL {
+                    let name = format!("find_{}_{}", region as usize, play as usize);
+                    shots.push(
+                        Shot::new(name, still(super::finds::find(region, play))).from(0.28, 0.16),
+                    );
+                }
+            }
+            shots
+        }
+        "spielzeug" => super::play::THINGS
+            .into_iter()
+            .map(|thing| {
+                Shot::new(
+                    format!("{thing:?}"),
+                    vec![(super::play::model(thing), Transform::IDENTITY)],
+                )
+            })
+            .collect(),
         "abenteuer" => (0..Region::ALL.len()).map(cover).collect(),
         // A slice of the harbors, such as `haefen-20-40`.
         _ if set.starts_with("haefen-") => {

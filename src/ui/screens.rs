@@ -244,6 +244,16 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                     button(
                         info,
                         hud,
+                        Action::Album,
+                        "Album",
+                        "album",
+                        "",
+                        Style::Quiet,
+                        false,
+                    );
+                    button(
+                        info,
+                        hud,
                         Action::Wardrobe,
                         "Garderobe",
                         "nili",
@@ -693,13 +703,20 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                 ..row(8.0)
             })
             .with_children(|stats| {
-                stat(
-                    stats,
-                    hud,
-                    "coin",
-                    &town.coins.to_string(),
-                    Region::of(town.chapter).currency(),
-                );
+                stats.spawn(row(6.0)).with_children(|cell| {
+                    icon(cell, hud, "coin", 31.0);
+                    cell.spawn(column(0.0)).with_children(|numbers| {
+                        purse(numbers, hud, town, 25.0);
+                        label(
+                            numbers,
+                            hud,
+                            Region::of(town.chapter).currency(),
+                            14.0,
+                            Face::Body,
+                            MUTED,
+                        );
+                    });
+                });
                 stat(
                     stats,
                     hud,
@@ -778,7 +795,7 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                     actions,
                     hud,
                     Action::Speed,
-                    &format!("Tempo {}×", game.speed),
+                    game.pace_name(),
                     "",
                     "Y",
                     Style::Quiet,
@@ -966,12 +983,12 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                             false,
                         );
                     } else {
-                        let label = format!("Tempo {}×", game.speed);
+                        let label = game.pace_name();
                         button(
                             actions,
                             hud,
                             Action::Speed,
-                            &label,
+                            label,
                             "",
                             "Y",
                             Style::Quiet,
@@ -1006,6 +1023,21 @@ fn route_stops(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, route: crat
             );
         }
     });
+}
+
+/// The coins of the harbor, counting along with every sale.
+pub(super) fn purse(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, size: f32) {
+    p.spawn((
+        Dynamic::Coins,
+        Text::new(town.purse().to_string()),
+        TextFont {
+            font: hud.fonts[Face::Bold as usize].clone(),
+            font_size: size,
+            ..default()
+        },
+        TextColor(GOLD),
+        FocusPolicy::Pass,
+    ));
 }
 
 pub fn stat(p: &mut ChildSpawnerCommands, hud: &Hud, pic: &str, amount: &str, unit: &str) {

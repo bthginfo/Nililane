@@ -1,4 +1,5 @@
 mod adventure;
+mod album;
 mod campaign;
 mod campaign_orders;
 mod caravan;
@@ -11,6 +12,7 @@ mod layout;
 mod medals;
 mod model;
 mod patrons;
+mod play;
 mod quest_mix;
 mod save;
 mod street;
@@ -125,6 +127,7 @@ pub fn run() {
                 world::setup_weather,
                 world::setup_pets.after(world::setup),
                 world::trinkets::setup.after(world::setup),
+                world::play::setup.after(world::setup),
             ),
         )
         .add_systems(Last, ui::audit)
@@ -143,6 +146,7 @@ pub fn run() {
                     ui::animate_toast,
                     ui::animate_report,
                     ui::animate_walk_pad,
+                    ui::animate_play,
                     ui::refresh_guest_summary,
                     game::audio,
                 )
@@ -160,6 +164,7 @@ pub fn run() {
                     ui::update_reactions,
                     ui::update_lessons,
                     world::animate_construction,
+                    world::play::animate,
                 )
                     .chain(),
                 (
@@ -186,7 +191,7 @@ pub fn run() {
                         world::trinkets::animate_treasure,
                         ui::animate_pops,
                     ),
-                    world::haze,
+                    (world::haze, world::fit_shadows),
                     world::surface::shade,
                 )
                     .chain(),
@@ -354,6 +359,55 @@ fn embed_assets(app: &App) {
         "ui/medal_1.png",
         "ui/medal_2.png",
         "ui/medal_3.png",
+        "ui/album.png",
+        "ui/play_fishing.png",
+        "ui/play_gulls.png",
+        "ui/play_hide.png",
+        "ui/play_dig.png",
+        "ui/play_race.png",
+        "ui/play_dance.png",
+        "ui/play_orchard.png",
+        "ui/play_hens.png",
+        "ui/find_0_0.png",
+        "ui/find_0_1.png",
+        "ui/find_0_2.png",
+        "ui/find_0_3.png",
+        "ui/find_0_4.png",
+        "ui/find_0_5.png",
+        "ui/find_0_6.png",
+        "ui/find_0_7.png",
+        "ui/find_1_0.png",
+        "ui/find_1_1.png",
+        "ui/find_1_2.png",
+        "ui/find_1_3.png",
+        "ui/find_1_4.png",
+        "ui/find_1_5.png",
+        "ui/find_1_6.png",
+        "ui/find_1_7.png",
+        "ui/find_2_0.png",
+        "ui/find_2_1.png",
+        "ui/find_2_2.png",
+        "ui/find_2_3.png",
+        "ui/find_2_4.png",
+        "ui/find_2_5.png",
+        "ui/find_2_6.png",
+        "ui/find_2_7.png",
+        "ui/find_3_0.png",
+        "ui/find_3_1.png",
+        "ui/find_3_2.png",
+        "ui/find_3_3.png",
+        "ui/find_3_4.png",
+        "ui/find_3_5.png",
+        "ui/find_3_6.png",
+        "ui/find_3_7.png",
+        "ui/find_4_0.png",
+        "ui/find_4_1.png",
+        "ui/find_4_2.png",
+        "ui/find_4_3.png",
+        "ui/find_4_4.png",
+        "ui/find_4_5.png",
+        "ui/find_4_6.png",
+        "ui/find_4_7.png",
         "ui/patron_0_0.png",
         "ui/patron_0_1.png",
         "ui/patron_0_2.png",

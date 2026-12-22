@@ -126,18 +126,7 @@ pub(super) fn harbor(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town:
                 label(r, hud, format!("Tag {}", town.day), 22.0, Face::Bold, SAND);
             }
             icon(r, hud, "coin", 26.0);
-            label(
-                r,
-                hud,
-                format!(
-                    "{} {}",
-                    town.coins,
-                    crate::campaign::Region::of(town.chapter).currency()
-                ),
-                22.0,
-                Face::Bold,
-                SAND,
-            );
+            screens::purse(r, hud, town, 22.0);
         });
         if let Some(step) = coach_step {
             let (title, icon) = prompts::step_words(step);
@@ -169,19 +158,19 @@ pub(super) fn harbor(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town:
         );
         choice(menu, hud, Action::Feedback, "Gästebuch", "guest_book");
         if open.is_some() {
-            let speed = format!("Tempo {}×", game.speed);
+            let speed = game.pace_name();
             pair(
                 menu,
                 hud,
                 [
-                    (Action::Speed, &speed, "sun"),
+                    (Action::Speed, speed, "sun"),
                     (Action::Pause, "Pause", "pause"),
                 ],
             );
         } else {
             choice(menu, hud, Action::Pause, "Pause", "pause");
         }
-        camera(menu, hud, Action::CameraView, game.zoom > 0.1);
+        camera(menu, hud, Action::CameraView, game.zoom.abs() > 0.1);
     });
     if open.is_some() {
         pad(p, hud, !game.phone_walked);

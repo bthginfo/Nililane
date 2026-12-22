@@ -33,9 +33,13 @@ pub(super) fn hang(
     ));
 }
 
-pub fn dress(save: Res<Campaign>, mut clothes: Query<(&Costume, &mut Visibility)>) {
+pub fn dress(
+    save: Res<Campaign>,
+    game: Res<crate::game::Game>,
+    mut clothes: Query<(&Costume, &mut Visibility)>,
+) {
     for (item, mut visible) in &mut clothes {
-        let next = if save.wardrobe.wearing(item.0) {
+        let next = if game.wears(&save, item.0) {
             Visibility::Inherited
         } else {
             Visibility::Hidden
