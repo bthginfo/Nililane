@@ -242,7 +242,7 @@ pub fn lesson(town: &Town, step: Option<Step>, delivered: Option<Route>) -> Opti
         {
             return Some(note);
         }
-        if day.seconds >= 13.0
+        if day.seconds >= 26.0
             && let Some(visit) = day.visits.iter().rev().find(|v| v.resolved)
         {
             return offer(Guests, Prompt::Feedback(visit.shop.map(usize::from)));
@@ -310,7 +310,7 @@ mod tests {
         );
         assert!(town.aid(chapter, 2));
         assert_eq!(lesson(&town, next(&town), None), None);
-        town.tick(chapter, 8.0);
+        town.tick(chapter, 18.0);
         assert_eq!(
             lesson(&town, next(&town), None).unwrap().moment,
             Moment::Guests

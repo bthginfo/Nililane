@@ -631,6 +631,18 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                 panels::metric(today, hud, charm.icon(), charm.name());
             });
         }
+        if town.betting()
+            && let Phase::Open(day) = &town.phase
+            && let Some(bet) = town.wager_offer(&CHAPTERS[town.chapter])
+        {
+            let (have, need) = bet.progress(&day.tally);
+            let mut chip = frame_node(Val::Auto, 5.0, 8.0);
+            chip.align_self = AlignSelf::FlexStart;
+            card(stack, chip, INK).with_children(|today| {
+                let art = if have >= need { "check" } else { "star" };
+                panels::metric(today, hud, art, format!("Nilis Wette · {have}/{need}"));
+            });
+        }
         if let Some(voyage) = town.voyage {
             card(stack, frame_node(Val::Auto, 5.0, 8.0), INK).with_children(|ship| {
                 panels::metric(
@@ -708,7 +720,12 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                     stats,
                     hud,
                     "star",
-                    &town.totals.reputation.to_string(),
+                    &(town.totals.reputation
+                        + match &town.phase {
+                            Phase::Open(day) => day.tally.reputation,
+                            _ => 0,
+                        })
+                    .to_string(),
                     "Ansehen",
                 );
                 info_button(stats, hud, Info::Harbor, hud.info == Some(Info::Harbor));

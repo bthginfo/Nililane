@@ -237,6 +237,8 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
   den Einsatz verdoppeln. Gewinn und Verlust wachsen mit der Reise.
 - **Album.** Funde aus Gassen und Inseln sammelt Nili in einem Album.
 
+![Nili angelt auf dem Steg von Tusculum](docs/bilder/angeln.jpg)
+
 **Mehr zu tun auf den Inseln**
 
 - **Goldener Schlag.** Beim Sammeln läuft ein Balken. Triffst du das goldene
@@ -252,12 +254,16 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
   Strand eine Flaschenpost mit Schatzkarte.
 - **Mitbauen im Takt.** Auf der Baustelle zählt der Rhythmus der Schläge.
 
+![Blick vom Gipfel über die ganze Insel Salzgärten](docs/bilder/gipfel.jpg)
+
 **Licht und Landschaft**
 
 - Abends steht die Sonne tief, eine Lichtbahn liegt auf dem Meer und die
   Fenster gehen nacheinander an. Nachts übernimmt der Mond.
 - Hügel haben Felsstufen, Blumen wachsen in Gruppen, und auf den Inseln am
   Horizont stehen Dörfer.
+
+![Tusculum in der Abendsonne mit langen Schatten](docs/bilder/abend.jpg)
 
 ## Neu in 3.8.1
 

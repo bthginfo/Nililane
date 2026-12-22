@@ -124,8 +124,58 @@ pub fn request(chapter: usize, goal: Goal) -> &'static str {
             "Ich habe schon viele Häfen gesehen. Deiner hat das Zeug zu mehr!",
         ],
     };
-    lines[pick(chapter, goal)]
+    // Every other time somebody says what only people from here would say.
+    let turn = chapter + pick(chapter, goal);
+    if turn.is_multiple_of(2) {
+        LOCAL[CHAPTERS[chapter].region as usize][seat(theme(goal))]
+    } else {
+        lines[pick(chapter, goal)]
+    }
 }
+
+/// One line per person that fits nowhere but in their region.
+static LOCAL: [[&str; 6]; Region::ALL.len()] = [
+    [
+        "Weiße Mauern, blaue Tür, mehr braucht ein Haus am Meer nicht. Packst du an?",
+        "Mein Großvater hat hier schon gehämmert. Machen wir es noch schöner!",
+        "Oliven, Brot und ein Schwatz: So verkauft man in der Ägäis!",
+        "Ich kenn jede Abkürzung zwischen den Säulen. Komm mit!",
+        "Bei uns geht niemand hungrig vom Hof. Auch du nicht, Nili.",
+        "Von Kreta bis Rhodos fragt man schon nach diesem Hafen!",
+    ],
+    [
+        "Bogen für Bogen, so baut Rom. Reichst du mir den nächsten Stein?",
+        "Selbst der Senat hat klein angefangen. Bauen wir größer!",
+        "Wer auf dem Forum verkauft, braucht eine laute Stimme. Hast du eine?",
+        "Alle Wege führen nach Rom, aber ich kenne die schnellsten!",
+        "Erst ins Bad, dann an den Tisch. So wird ein Tag gut.",
+        "Mein Schiff liegt in Ostia und wartet nur auf Ware.",
+    ],
+    [
+        "Gutes Holz braucht keinen Nagel, nur geduldige Hände.",
+        "Jeden Tag ein kleines Stück besser. So machen wir das hier.",
+        "Wenn die Kirschen blühen, haben alle Hunger. Schnell, an den Stand!",
+        "Ich renne die Tempeltreppe hoch und runter. Schaffst du das auch?",
+        "Setz dich, trink einen Tee. Und dann kümmern wir uns um die Gäste.",
+        "Reis, Papier und Seide: Drei Dinge öffnen jede Tür.",
+    ],
+    [
+        "Gras aufs Dach und dicke Balken, dann kann der Winter kommen!",
+        "Der Sturm prüft jede Fuge. Machen wir sie fester!",
+        "Frisch aus dem Rauch! Bei dem Duft kommen sogar die Möwen.",
+        "Wer zuerst am Bootshaus ist, bekommt den größten Fisch!",
+        "Draußen pfeift der Wind, drinnen brennt das Feuer. Hol sie rein!",
+        "Mein Drachenboot ist bereit. Fehlt nur noch die Ladung.",
+    ],
+    [
+        "Dicke Mauern halten die Hitze draußen. Hilfst du mir beim Lehm?",
+        "Ein Tropfen Wasser mehr, und der ganze Garten dankt es dir.",
+        "Zimt, Safran, Datteln! Heute Nacht riecht die ganze Gasse danach.",
+        "Im Mondlicht ist der Sand kühl. Da läuft es sich am besten!",
+        "Ein Gast ist ein Geschenk der Wüste. Machen wir ihm Platz.",
+        "Meine Kamele kennen den Weg. Du kennst die richtigen Waren.",
+    ],
+];
 
 /// A cheer in the manner of the region, in front of the patron's thanks.
 fn cheer(chapter: usize, goal: Goal) -> &'static str {
@@ -199,10 +249,13 @@ pub enum Keepsake {
     Shell,
     Wreath,
     Purse,
+    Drum,
+    Bell,
+    Ledger,
 }
 
 impl Keepsake {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 11] = [
         Self::Trowel,
         Self::Lantern,
         Self::Basket,
@@ -211,6 +264,9 @@ impl Keepsake {
         Self::Shell,
         Self::Wreath,
         Self::Purse,
+        Self::Drum,
+        Self::Bell,
+        Self::Ledger,
     ];
     const MOST: u32 = 2;
 
@@ -224,6 +280,9 @@ impl Keepsake {
             Self::Shell => "Glücksmuschel",
             Self::Wreath => "Ehrenkranz",
             Self::Purse => "Voller Beutel",
+            Self::Drum => "Festtrommel",
+            Self::Bell => "Alarmglocke",
+            Self::Ledger => "Auftragsbuch",
         }
     }
 
@@ -237,6 +296,9 @@ impl Keepsake {
             Self::Shell => "Jedes Trinkgeld aus der Gasse ist eine Münze mehr wert.".to_owned(),
             Self::Wreath => "Jede Tour bringt zusätzlich drei Münzen und ein Ansehen.".to_owned(),
             Self::Purse => format!("Sofort {} Münzen auf die Hand.", purse(chapter)),
+            Self::Drum => "Jedes Gassenspiel mit Stern bringt vier Münzen mehr.".to_owned(),
+            Self::Bell => "Bei Zwischenfällen hast du zehn Sekunden mehr Zeit.".to_owned(),
+            Self::Ledger => "Das Extra für heute bringt sechs Münzen mehr.".to_owned(),
         }
     }
 
@@ -250,6 +312,9 @@ impl Keepsake {
             Self::Shell => "wear_shell",
             Self::Wreath => "wear_laurel",
             Self::Purse => "budget",
+            Self::Drum => "play_dance",
+            Self::Bell => "temple_bell",
+            Self::Ledger => "book",
         }
     }
 }
@@ -293,13 +358,19 @@ impl Town {
     }
 
     /// The three gifts to choose from. They stay the same when the game is reloaded.
+    /// Something new comes first, a second one of a kind only when nothing else is left.
     pub fn gift_offer(&self) -> [Keepsake; 3] {
         let seed = self.chapter as u32 * 1_511 + self.thanked.count_ones() * 389 + 7;
-        let mut choices: Vec<_> = Keepsake::ALL
+        let (mut fresh, mut again): (Vec<_>, Vec<_>) = Keepsake::ALL
             .into_iter()
             .filter(|&gift| gift == Keepsake::Purse || self.keepsakes(gift) < Keepsake::MOST)
-            .collect();
+            .partition(|&gift| self.keepsakes(gift) == 0);
         std::array::from_fn(|n| {
+            let choices = if fresh.is_empty() {
+                &mut again
+            } else {
+                &mut fresh
+            };
             let at = (unit(seed + n as u32 * 53) * choices.len() as f32) as usize;
             choices.remove(at.min(choices.len() - 1))
         })
@@ -394,6 +465,10 @@ mod tests {
             let sells = building.is_some_and(|b| b.kind.service().is_some());
             let more = u16::from(sells && poor.stock[lot] > 0) * 2;
             assert_eq!(rich.stock[lot], poor.stock[lot] + more);
+        }
+        // As long as there is something new, nobody offers a second one of a kind.
+        for gift in town.gift_offer() {
+            assert_eq!(town.keepsakes(gift), 0);
         }
         // Two of a kind are the most Nili can get.
         assert!(!town.gift_offer().contains(&Keepsake::Trowel));

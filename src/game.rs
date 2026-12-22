@@ -95,6 +95,8 @@ pub enum Action {
     WardrobeTab(Category),
     WardrobeRegion(Option<Region>),
     Wear(Cosmetic),
+    /// Pays for the piece Nili is trying on.
+    BuyWear(Cosmetic),
     Guide,
     GuideTab(usize),
     /// A volume control: a tap or A counts up and wraps, left/right steps.
@@ -287,6 +289,8 @@ pub struct Game {
     pub review_reason: Option<Miss>,
     /// The panel explanation that is open, if any.
     pub info: Option<ui::Info>,
+    /// Whether shops and the evening show every figure; the "?" there switches it.
+    pub figures: bool,
     pub return_to_guests: bool,
     /// The wardrobe was opened from the lane, not from the pause menu.
     pub from_lane: bool,
@@ -466,6 +470,7 @@ impl Default for Game {
             review_guest: None,
             review_reason: None,
             info: None,
+            figures: false,
             return_to_guests: false,
             from_lane: false,
             job: None,
@@ -625,7 +630,11 @@ impl Game {
         self.quick_menu = false;
         self.scroll_y = 0.0;
         self.lesson = None;
-        self.info = None;
+        self.info = match panel {
+            Panel::Details if self.figures => Some(ui::Info::Shop),
+            Panel::Report if self.figures => Some(ui::Info::Evening),
+            _ => None,
+        };
         self.focus = None;
         self.dirty = true;
     }
@@ -977,6 +986,8 @@ pub fn frame(
         }
         if live
             && game.job.is_none()
+            // Beside a running street game nobody would see the lesson that stops the clock.
+            && game.round.is_none()
             && save.active_town().and_then(active_route).is_none()
             && game.offer_lesson(&save, step)
         {
@@ -1497,7 +1508,11 @@ fn call_play(game: &mut Game, town: &Town) {
     let key = (town.chapter, town.day, open.slot);
     // Nobody can join in the middle of a tour, so the call waits for its end.
     let touring = matches!(&town.phase, Phase::Open(day) if day.route.is_some());
-    if game.called == Some(key) || game.round.is_some() || game.note_left > 0.0 || touring {
+    if game.called == Some(key) || game.round.is_some() || touring {
+        return;
+    }
+    // At high speed the sign would be gone before an earlier message ends.
+    if game.note_left > 0.0 && game.speed <= 1 {
         return;
     }
     game.called = Some(key);
@@ -2213,14 +2228,22 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             {
                 // The first tap only tries a piece on, whatever it costs.
                 game.trying = Some(item);
-                game.focus = Some(action);
+                game.focus = Some(Action::BuyWear(item));
                 game.cue = Some(Cue::Confirm);
                 game.dirty = true;
-            } else if game.panel == Panel::Wardrobe && save.equip(item) {
-                if game.trying.take().is_some() {
-                    game.cue = Some(Cue::Star);
-                }
+            } else if game.panel == Panel::Wardrobe && save.wardrobe.owns(item) && save.equip(item)
+            {
+                game.trying = None;
                 game.focus = Some(action);
+                game.dirty = true;
+                game.save(save);
+            }
+        }
+        Action::BuyWear(item) => {
+            if game.panel == Panel::Wardrobe && game.trying == Some(item) && save.equip(item) {
+                game.trying = None;
+                game.cue = Some(Cue::Star);
+                game.focus = Some(Action::Wear(item));
                 game.dirty = true;
                 game.save(save);
             }
@@ -2240,6 +2263,9 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
         }
         Action::Info(topic) => {
             game.info = (game.info != Some(topic)).then_some(topic);
+            if matches!(topic, ui::Info::Shop | ui::Info::Evening) {
+                game.figures = game.info.is_some();
+            }
             game.focus = Some(action);
             game.dirty = true;
         }

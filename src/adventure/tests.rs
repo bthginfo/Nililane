@@ -1056,6 +1056,7 @@ fn every_resource_and_landmark_is_on_land_and_outside_the_plots() {
 fn the_last_stop_pauses_a_workshop_without_consuming_inputs_again() {
     let mut adventure = Adventure::default();
     adventure.open(0, true);
+    adventure.active_mut().unwrap().stores.fill(0);
     adventure.screen = Screen::Lot(2);
     let map = adventure.terrain.clone().unwrap();
     let task = Task::Produce(2);
@@ -1148,6 +1149,7 @@ fn empty_inventory_stops_work_without_spending_and_starts_again_at_night() {
 fn nili_finishes_the_work_animation_then_unloads_once() {
     let mut adventure = Adventure::default();
     adventure.open(0, true);
+    adventure.active_mut().unwrap().stores.fill(0);
     adventure.screen = Screen::Walk;
     let mut campaign = Campaign::default();
     let mut game = Game::default();
@@ -1339,6 +1341,7 @@ fn the_left_stick_press_toggles_storage_and_allows_sorting() {
     let (buttons, pad) = state.get(&world);
     let mut a = Adventure::default();
     a.open(0, true);
+    a.active_mut().unwrap().stores.fill(0);
     a.screen = Screen::Walk;
     let mut game = Game::default();
     let mut save = Campaign::default();
@@ -2882,6 +2885,7 @@ fn a_chest_pays_once_and_the_last_one_adds_a_reward() {
 fn a_golden_blow_ends_the_work_early_and_pays_extra() {
     let mut a = Adventure::default();
     a.open(0, true);
+    a.active_mut().unwrap().stores.fill(0);
     a.screen = Screen::Walk;
     let mut game = Game::default();
     game.view = View::Adventure;
@@ -3029,4 +3033,16 @@ fn a_load_can_be_put_down_and_taken_up_again() {
         &mut save,
     );
     assert_eq!(a.active().unwrap().cargo.unwrap().units, 3);
+}
+
+#[test]
+fn a_fresh_island_brings_material_for_a_first_building() {
+    for index in 0..LEVELS {
+        let mut adventure = Adventure::default();
+        adventure.open(index, true);
+        let island = adventure.active().unwrap();
+        assert_eq!(island.amount(Good::Wood), 6);
+        assert_eq!(island.amount(Good::Stone), 4);
+        assert!(island.free_storage() > 0);
+    }
 }

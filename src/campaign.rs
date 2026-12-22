@@ -376,8 +376,8 @@ impl Goal {
             Self::Route(job, n) => Self::Route(job, at_most(n, 5)),
             Self::Bell(n) => Self::Bell(at_most(n, 5)),
             Self::Voyages(n) => Self::Voyages(at_most(n, 5)),
-            Self::Caravans(n) => Self::Caravans(at_most(n, 5)),
-            Self::SpiceRoutes(n) => Self::SpiceRoutes(at_most(n, 5)),
+            Self::Caravans(n) => Self::Caravans(at_most(n, 3)),
+            Self::SpiceRoutes(n) => Self::SpiceRoutes(at_most(n, 3)),
             goal => goal,
         }
     }

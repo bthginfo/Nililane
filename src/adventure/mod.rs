@@ -423,10 +423,10 @@ impl Adventure {
     pub fn open(&mut self, index: usize, practice: bool) {
         let level = Level::at(index);
         let terrain = Terrain::new(level);
-        self.practice = practice.then(|| Island::new(level));
+        self.practice = practice.then(|| Island::landing(level));
         if !practice {
             self.book.last = Some(index);
-            self.book.islands[index].get_or_insert_with(|| Island::new(level));
+            self.book.islands[index].get_or_insert_with(|| Island::landing(level));
         }
         if let Some(island) = self.active_mut() {
             island.prepare_logistics(&terrain);

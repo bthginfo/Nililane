@@ -275,7 +275,7 @@ pub(super) fn hint(goal: Goal, chapter: &Chapter) -> String {
             "Schick Nili an einem Tag auf {count} verschiedene Touren, etwa Nachschub und Wasser."
         ),
         Goal::Rush(_) => {
-            "Bei einem Zwischenfall läutet die Glocke. Lauf sofort mit Nili zur Markierung.".into()
+            "Bei einem Zwischenfall läutet die Glocke. Lauf sofort hin! Ab Tag 2 gibt es dafür jeden Tag einen.".into()
         }
         Goal::FanDay(age, _) => favorite_shop(chapter).map_or_else(
             || format!("Wähle morgens im Laden das Angebot für {}.", age_plural(age)),

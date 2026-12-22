@@ -1231,6 +1231,9 @@ fn construction_panel(
                     "adventure_labor",
                     match (workers, usize::from(site.crew)) {
                         (_, 0) => "Kein Bürger baut mit".to_owned(),
+                        (0, _) if island.staff() == 0 => {
+                            "Noch keine Bürger zum Mitbauen".to_owned()
+                        }
                         (1, 1) => "1 Bürger baut mit".to_owned(),
                         (done, crew) if done == crew => format!("{crew} Bürger bauen mit"),
                         (done, crew) => format!("{done} von {crew} Bürgern bauen mit"),

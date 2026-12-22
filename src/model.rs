@@ -2488,7 +2488,13 @@ impl Town {
             self.day.wrapping_mul(0x9e3779b9) ^ (self.chapter as u32).wrapping_mul(0x85ebca77);
         let seed = (seed ^ (seed >> 16)).wrapping_mul(0x45d9f3b);
         let stage = harbor_stage(self.chapter);
-        if stage >= 3 && self.day >= 2 && seed % 5 < 2 {
+        // Whoever is asked to solve incidents quickly does not have to wait for one.
+        let asked = || {
+            self.quests(chapter)
+                .iter()
+                .any(|(goal, state)| matches!(goal, Goal::Rush(_)) && *state == QuestState::Active)
+        };
+        if stage >= 3 && self.day >= 2 && (seed % 5 < 2 || asked()) {
             let rough = matches!(
                 self.weather(chapter),
                 Weather::Wind | Weather::Rain | Weather::Storm
@@ -3488,7 +3494,7 @@ impl Town {
         let contract_bonus = contract.map_or(0, |goal| {
             let (have, need) = goal.progress(&tally);
             if have >= need {
-                goal.reward(self.chapter)
+                goal.reward(self.chapter) + 6 * self.keepsakes(Keepsake::Ledger)
             } else {
                 0
             }
@@ -3568,8 +3574,11 @@ impl Town {
         } else {
             1.0
         };
-        (day.favor.incident() && day.favor_at.is_none())
-            .then(|| self.favor_ready_at(chapter, day.favor) + RUSH_SECONDS * patience)
+        (day.favor.incident() && day.favor_at.is_none()).then(|| {
+            self.favor_ready_at(chapter, day.favor)
+                + RUSH_SECONDS * patience
+                + 10.0 * self.keepsakes(Keepsake::Bell) as f32
+        })
     }
 
     pub fn advance(&mut self) -> bool {

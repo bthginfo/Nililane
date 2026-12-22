@@ -112,9 +112,9 @@ pub(crate) struct Veil(pub u64);
 #[derive(Component)]
 pub(crate) struct Backdrop(pub Color);
 
-/// The toast row with its resting distance from the top.
+/// The toast row with its resting distance from the top; at the lower edge it only fades.
 #[derive(Component)]
-pub(crate) struct ToastSlot(pub f32);
+pub(crate) struct ToastSlot(pub Option<f32>);
 
 #[derive(Component)]
 pub(crate) struct ToastText;
@@ -491,7 +491,10 @@ pub(crate) fn animate_toast(
         (GOLD, INK)
     };
     for (slot, mut node) in &mut slots {
-        let top = Val::Px(slot.0 - TOAST_SLIDE * (1.0 - ease_out(age / 0.18)));
+        let Some(rest) = slot.0 else {
+            continue;
+        };
+        let top = Val::Px(rest - TOAST_SLIDE * (1.0 - ease_out(age / 0.18)));
         if node.top != top {
             node.top = top;
         }

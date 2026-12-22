@@ -666,6 +666,14 @@ impl Island {
         }
     }
 
+    /// What the ship brings along, so the first building stands after a minute.
+    pub fn landing(level: Level) -> Self {
+        let mut island = Self::new(level);
+        island.stores[Good::Wood as usize] = 6;
+        island.stores[Good::Stone as usize] = 4;
+        island
+    }
+
     pub fn amount(&self, kind: Good) -> u16 {
         self.stores[kind as usize]
     }

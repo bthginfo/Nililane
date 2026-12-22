@@ -1073,6 +1073,8 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
         b.kind.service().map(|_| (Info::Shop, currency)),
         |page| {
             let before = town.production(chapter);
+            // In the morning the plain view shows three prices; the "?" adds the sums.
+            let every = hud.info == Some(Info::Shop) || !town.planning();
             if let Some(service) = b.kind.service() {
                 let stock = match &town.phase {
                     Phase::Open(day) => day.stock[lot],
@@ -1091,7 +1093,9 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
                         service_icon(service),
                         format!("{}{made}", stock_text(service, stock)),
                     );
-                    if service.priced() {
+                    if service.priced() && !every {
+                        // The cards below carry the price.
+                    } else if service.priced() {
                         metric(
                             stats,
                             hud,
@@ -1108,7 +1112,9 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
                     } else {
                         format!("{} Gäste erwartet", need.guests)
                     };
-                    if town.planning() {
+                    if !every && need.shortage() == 0 && !need.short_water {
+                        // Nothing is missing, so nothing needs saying.
+                    } else if town.planning() {
                         page.spawn(row(15.0)).with_children(|needs| {
                             metric(needs, hud, "guest_book", expected);
                             let missing = need.shortage();
@@ -1361,7 +1367,9 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
                             format!("{from} → {to} {unit}{when}")
                         };
                         metric(next, hud, art, change);
-                        metric(next, hud, "hammer", appearance);
+                        if every {
+                            metric(next, hud, "hammer", appearance);
+                        }
                     });
                     if let Some(kind) = estimate.short_water {
                         let words = if kind == b.kind {
@@ -1463,6 +1471,7 @@ fn offer_cards(
     chapter: &Chapter,
 ) {
     use crate::campaign::Goal;
+    let every = hud.info == Some(Info::Shop);
     let island = town.chapter;
     let currency = Region::of(island).currency();
     let requested = crate::campaign_orders::trade_order(chapter, island)
@@ -1484,14 +1493,16 @@ fn offer_cards(
     })
     .with_children(|header| {
         label(header, hud, "Angebot", 18.0, Face::Bold, GOLD);
-        label(
-            header,
-            hud,
-            "Passt das Angebot zum Gast, zahlt er etwas extra.",
-            15.0,
-            Face::Body,
-            SAND,
-        );
+        if every {
+            label(
+                header,
+                hud,
+                "Passt das Angebot zum Gast, zahlt er etwas extra.",
+                15.0,
+                Face::Body,
+                SAND,
+            );
+        }
         if let Some(choice) = requested.filter(|choice| !choice.unlocked(building.level)) {
             metric(
                 header,
@@ -1504,7 +1515,8 @@ fn offer_cards(
                 ),
             );
         } else if let Some(next) = Assortment::ALL.into_iter().find(|choice| {
-            !choice.unlocked(building.level)
+            every
+                && !choice.unlocked(building.level)
                 && choice.flavor().is_some_and(|age| age.available(island))
         }) {
             label(
@@ -1584,7 +1596,11 @@ fn offer_cards(
                         label(
                             tile,
                             hud,
-                            format!("Für {people} · {purchases} freuen sich"),
+                            if every {
+                                format!("Für {people} · {purchases} freuen sich")
+                            } else {
+                                format!("Für {people}")
+                            },
                             14.5,
                             Face::Body,
                             MUTED,
@@ -1598,7 +1614,18 @@ fn offer_cards(
                             GOLD,
                         );
                     } else {
-                        label(tile, hud, "Für alle · kein Extra", 14.5, Face::Body, MUTED);
+                        label(
+                            tile,
+                            hud,
+                            if every {
+                                "Für alle · kein Extra"
+                            } else {
+                                "Für alle"
+                            },
+                            14.5,
+                            Face::Body,
+                            MUTED,
+                        );
                     }
                 });
             }
@@ -1838,6 +1865,14 @@ fn caravan_routes(
         }
     };
     metric(page, hud, "water", format!("{water} Krüge in der Reserve"));
+    if town.planning() {
+        metric(
+            page,
+            hud,
+            "caravan",
+            "Losschicken kannst du eine Karawane, sobald der Tag läuft.",
+        );
+    }
     for contract in Contract::ALL
         .into_iter()
         .filter(|c| c.available(town.chapter))
@@ -1883,6 +1918,44 @@ fn caravan_routes(
     }
 }
 
+/// One price in the plain view: a face for the guests, the price and the takings.
+fn plain_price(
+    card: &mut ChildSpawnerCommands,
+    hud: &Hud,
+    (sales, misses): (u16, u16),
+    price: String,
+    takings: String,
+    best: bool,
+    suggested: bool,
+) {
+    let (face, mood) = match misses {
+        0 => ("guest_happy", "Alle kaufen gern".to_owned()),
+        _ if sales == 0 => ("guest_down", "Zu teuer für alle".to_owned()),
+        1 => ("guest_mixed", "1 Gast geht leer aus".to_owned()),
+        _ if misses < sales => ("guest_mixed", format!("{misses} gehen leer aus")),
+        _ => ("guest_down", format!("{misses} gehen leer aus")),
+    };
+    card.spawn(Node {
+        align_items: AlignItems::Center,
+        ..row(10.0)
+    })
+    .with_children(|line| {
+        icon(line, hud, face, 46.0);
+        line.spawn(column(1.0)).with_children(|words| {
+            label(words, hud, price, 21.0, Face::Bold, SAND);
+            label(words, hud, mood, 14.5, Face::Body, MUTED);
+        });
+    });
+    card.spawn(row(6.0)).with_children(|line| {
+        icon(line, hud, if best { "star" } else { "coin" }, 20.0);
+        let color = if best { GOLD } else { SAND };
+        label(line, hud, takings, 17.0, Face::Bold, color);
+        if suggested {
+            label(line, hud, "· Nilis Tipp", 14.5, Face::Bold, SAND);
+        }
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn price_cards(
     p: &mut ChildSpawnerCommands,
@@ -1901,6 +1974,7 @@ fn price_cards(
     let best = forecast.best();
     let top = forecast.coins.iter().copied().max().unwrap_or(0).max(1);
     let suggested = coach::recommended_price(town, lot);
+    let every = hud.info == Some(Info::Shop);
     p.spawn(Node {
         align_items: AlignItems::Stretch,
         ..row(9.0)
@@ -1945,6 +2019,18 @@ fn price_cards(
                 let each = price.coins(service);
                 let base = u32::from(sales) * each;
                 let extra = coins.saturating_sub(base);
+                if !every {
+                    plain_price(
+                        choice,
+                        hud,
+                        (sales, misses),
+                        format!("{each} {currency}"),
+                        format!("+{coins} am Tag"),
+                        best == Some(price),
+                        Some(price) == suggested,
+                    );
+                    return;
+                }
                 metric(choice, hud, "coin", format!("{each} pro Kauf"));
                 metric(
                     choice,
@@ -2618,7 +2704,10 @@ fn goals(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter
         |page| {
             objective_list(page, hud, town, chapter);
             keepsakes(page, hud, town, chapter);
-            hint(page, hud, chapter.hint, "nili");
+            // Long lists need the room, and their quests bring their own advice.
+            if town.quests(chapter).len() < 5 {
+                hint(page, hud, chapter.hint, "nili");
+            }
             page.spawn(row(16.0)).with_children(|stars| {
                 metric(
                     stars,
@@ -2663,7 +2752,7 @@ fn keepsakes(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Cha
         );
     }
     if town.gifts.is_empty() {
-        if town.quest_chain {
+        if town.quest_chain && town.quests(chapter).len() < 5 {
             hint(
                 p,
                 hud,
@@ -2764,7 +2853,8 @@ fn evening_quests(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter:
             hud,
             "check",
             match later {
-                0 => format!("{done} Aufträge erledigt · das sind die letzten!"),
+                0 if done == 1 => "1 Auftrag geschafft · danach kommt keiner mehr".to_owned(),
+                0 => format!("{done} Aufträge geschafft · danach kommt keiner mehr"),
                 _ if done == 0 => format!("Danach warten noch {later} Aufträge"),
                 1 => format!("{done} erledigt · danach noch ein Auftrag"),
                 _ => format!("{done} erledigt · danach noch {later} Aufträge"),
@@ -3584,13 +3674,15 @@ fn evening(
     } else {
         "Abend am Kai"
     };
-    modal(
+    let every = hud.info == Some(Info::Evening);
+    explained_modal(
         p,
         hud,
         872.0,
         &format!("{}  ·  TAG {}", chapter.district.to_uppercase(), town.day),
         title,
         if clear { "star" } else { "sun" },
+        Some((Info::Evening, Region::of(town.chapter).currency())),
         |page| {
             // The figures count up and the stars pop in once per report.
             let reveal = feel::report_key(town.chapter, town.day);
@@ -3684,7 +3776,7 @@ fn evening(
             if report.contract_bonus > 0 {
                 sources.push(format!("{} Extra für heute", report.contract_bonus));
             }
-            if sources.len() > 1 {
+            if every && sources.len() > 1 {
                 metric(
                     page,
                     hud,
@@ -3715,7 +3807,7 @@ fn evening(
                     },
                 );
             }
-            if tally.street_bonus > 0 || tally.streak_bonus > 0 {
+            if every && (tally.street_bonus > 0 || tally.streak_bonus > 0) {
                 page.spawn(row(14.0)).with_children(|bonuses| {
                     if tally.streak_bonus > 0 {
                         metric(
@@ -3837,7 +3929,10 @@ fn evening(
                 );
             } else {
                 evening_quests(page, hud, town, chapter);
-                if !tutorial && let Some(next) = onward {
+                if every
+                    && !tutorial
+                    && let Some(next) = onward
+                {
                     let bonus = crate::save::travel_bonus(
                         next,
                         town.totals.income + town.totals.caravan_income,
@@ -3867,6 +3962,18 @@ fn evening(
                         metric(games, hud, play.icon(), play.name());
                     }
                 });
+            }
+            if !tutorial && let Some((item, short)) = hud.wish {
+                metric(
+                    page,
+                    hud,
+                    item.icon(),
+                    match short {
+                        0 => format!("{}: Deine Sterne reichen dafür!", item.name()),
+                        1 => format!("Noch 1 Kleiderstern: {}", item.name()),
+                        _ => format!("Noch {short} Kleidersterne: {}", item.name()),
+                    },
+                );
             }
             if town.last_visits.is_empty() {
                 let (advice, image) = guests::evening_hint(town, &report.tally);
@@ -3946,7 +4053,11 @@ fn evening(
                         actions,
                         hud,
                         Action::NextDay,
-                        "Nächster Morgen",
+                        if chapter.shift.night() {
+                            "Nächste Nacht"
+                        } else {
+                            "Nächster Morgen"
+                        },
                         "sun",
                         "A",
                         Style::Primary,

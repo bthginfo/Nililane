@@ -11,6 +11,7 @@ use crate::{
     campaign::{Chapter, Goal},
     layout::{LOT_SPACING, Layout},
     model::{Phase, QuestState, Town},
+    patrons::Keepsake,
 };
 
 pub const KINDS: usize = 8;
@@ -147,11 +148,23 @@ pub struct Offer {
     pub at: Vec2,
 }
 
+/// Every harbor has its own order; all eight games come up before one returns.
+fn order(chapter: usize) -> [Play; KINDS] {
+    let mut order = std::array::from_fn(|n| Play::ALL[n * 3 % KINDS]);
+    if chapter > 0 {
+        for last in (1..KINDS).rev() {
+            let at = unit(chapter as u32 * 977 + last as u32 * 131) * (last + 1) as f32;
+            order.swap(last, (at as usize).min(last));
+        }
+    }
+    order
+}
+
 /// The games of one day. They change daily, and a quest gets its game every day.
 pub fn plan(town: &Town, chapter: &Chapter) -> [Play; SLOTS] {
-    let start = town.chapter * 5 + town.day as usize * 3;
-    // Going round in steps of three visits all eight games before one comes back.
-    let mut plays = std::array::from_fn(|slot| Play::ALL[(start + slot) * 3 % KINDS]);
+    let start = town.day as usize * 3;
+    let order = order(town.chapter);
+    let mut plays = std::array::from_fn(|slot| order[(start + slot) % KINDS]);
     let wanted = town
         .quests(chapter)
         .into_iter()
@@ -162,7 +175,8 @@ pub fn plan(town: &Town, chapter: &Chapter) -> [Play; SLOTS] {
     if let Some(play) = wanted
         && !plays.contains(&play)
     {
-        plays[1] = play;
+        // It takes turns between the slots, so the other games keep coming up too.
+        plays[2 - town.day as usize % SLOTS] = play;
     }
     plays
 }
@@ -387,7 +401,7 @@ impl Round {
                 round.centre.x = x.clamp(-room(half), room(half));
                 for n in 0..8 {
                     let t = n as f32 / 7.0 * 2.0 - 1.0;
-                    let z = if n % 2 == 0 { -1.12 } else { 1.12 };
+                    let z = if n % 2 == 0 { -1.12 } else { 0.78 };
                     let at = Vec2::new(round.centre.x + t * half, z);
                     round.bits.push(Bit::new(Thing::Basket, at));
                 }
@@ -996,7 +1010,10 @@ fn turn(from: f32, to: f32, share: f32) -> f32 {
 
 /// Books a finished game: coins, renown and the count for the quests.
 pub fn finish(town: &mut Town, slot: usize, play: Play, stars: u8) -> (u32, u32) {
-    let (coins, renown) = PRIZES[usize::from(stars.min(3))];
+    let (mut coins, renown) = PRIZES[usize::from(stars.min(3))];
+    if stars > 0 {
+        coins += 4 * town.keepsakes(Keepsake::Drum);
+    }
     let Phase::Open(day) = &mut town.phase else {
         return (0, 0);
     };

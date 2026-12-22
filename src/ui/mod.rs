@@ -67,6 +67,8 @@ pub struct Hud {
     scroll_y: f32,
     /// The "?" explanation open on this screen, if any.
     info: Option<Info>,
+    /// The next piece for the wardrobe and how many stars it still needs.
+    wish: Option<(crate::cosmetics::Cosmetic, u16)>,
     /// The height of the screen in interface pixels.
     height: f32,
 }
@@ -127,6 +129,8 @@ pub enum Info {
     Workshop,
     /// The citizens' tasks on an adventure island.
     Citizens,
+    /// The evening report with every sum.
+    Evening,
 }
 
 impl Info {
@@ -142,6 +146,11 @@ impl Info {
                 "Jeden Morgen macht der Laden neue Ware. Gäste kaufen, bis alles weg ist.".into(),
                 "Ist der Preis zu hoch für einen Gast, geht er ohne Kauf weiter.".into(),
                 "Ausbauen bringt mehr Ware am Tag und neue Angebote.".into(),
+            ],
+            Info::Evening => [
+                "Oben steht, was der Tag gebracht hat. Darunter siehst du, woher es kommt.".into(),
+                format!("{currency} vom Tag kannst du am nächsten Morgen ausgeben."),
+                "Mit dem ? blendest du die Einzelheiten wieder aus.".into(),
             ],
             Info::Workshop => [
                 "Hier machen Bürger aus Rohstoffen aus dem Lager neue Waren.".into(),
@@ -164,6 +173,7 @@ fn info_topic(game: &Game, expedition: &crate::adventure::Adventure) -> Option<I
     match (game.view, game.panel) {
         (View::Street, Panel::None) => Some(Info::Harbor),
         (View::Street, Panel::Details) => Some(Info::Shop),
+        (View::Street, Panel::Report) => Some(Info::Evening),
         (View::Adventure, Panel::None) => match expedition.screen {
             Screen::Lot(_) => Some(Info::Workshop),
             Screen::Labor => Some(Info::Citizens),
@@ -285,6 +295,7 @@ pub fn draw(
         game.info = None;
     }
     hud.info = game.info;
+    hud.wish = save.next_wish();
     hud.close_modal = Some(
         if game.view == View::Adventure && game.panel == Panel::None {
             Action::Adventure(crate::adventure::Command::Close)
@@ -388,15 +399,15 @@ pub fn draw(
                     (false, false) => (28.0, 0.0, 0.0),
                 };
                 // Over an open panel they move to its lower edge, off the heading.
-                let low = game.panel != Panel::None || island && !walking;
-                let top = if low { hud.height - 58.0 } else { top };
+                let low = game.panel != Panel::None || island && !walking || game.round.is_some();
                 base.spawn((
-                    ToastSlot(top),
+                    ToastSlot((!low).then_some(top)),
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(left),
                         right: Val::Px(right),
-                        top: Val::Px(top),
+                        top: if low { Val::Auto } else { Val::Px(top) },
+                        bottom: if low { Val::Px(12.0) } else { Val::Auto },
                         justify_content: JustifyContent::Center,
                         ..default()
                     },

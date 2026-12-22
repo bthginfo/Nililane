@@ -396,6 +396,17 @@ impl Campaign {
         self.cosmetic_available(item) && self.wardrobe.equip(item, self.available_stars())
     }
 
+    /// The piece for the wardrobe that is closest to being affordable, and how
+    /// many stars it still takes.
+    pub fn next_wish(&self) -> Option<(Cosmetic, u16)> {
+        let stars = self.available_stars();
+        Cosmetic::ALL
+            .into_iter()
+            .filter(|&item| !self.wardrobe.owns(item) && self.cosmetic_available(item))
+            .min_by_key(|item| item.cost())
+            .map(|item| (item, item.cost().saturating_sub(stars)))
+    }
+
     pub fn cosmetic_available(&self, item: Cosmetic) -> bool {
         self.wardrobe.owns(item)
             || item

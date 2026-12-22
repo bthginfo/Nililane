@@ -56,14 +56,14 @@ impl Wording {
             Prompt::Action(Step::Price(_)) if chapter == 2 => (
                 "budget",
                 "Was darf eine Schale kosten?",
-                "Die Balken zeigen, wie viele Gäste den Preis zahlen können.",
+                "Das Gesicht zeigt, was die Gäste vom Preis halten.",
                 "Preise ansehen",
                 true,
             ),
             Prompt::Action(Step::Price(_)) => (
                 "budget",
                 "Was darf das Brot kosten?",
-                "Die Balken zeigen, wie viele Gäste den Preis zahlen können.",
+                "Das Gesicht zeigt, was die Gäste vom Preis halten.",
                 "Preise ansehen",
                 true,
             ),

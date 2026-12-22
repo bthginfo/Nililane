@@ -171,14 +171,18 @@ pub(super) fn draw(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, gam
                 let title = if locked {
                     "Noch verschlossen · Anprobe".to_owned()
                 } else if short > 0 {
-                    format!("Dir fehlen noch {short} Sterne")
+                    if short == 1 {
+                        "Dir fehlt noch 1 Stern".to_owned()
+                    } else {
+                        format!("Dir fehlen noch {short} Sterne")
+                    }
                 } else {
                     format!("{} kaufen · {} Sterne", item.name(), item.cost())
                 };
                 button(
                     closet,
                     hud,
-                    Action::Wear(item),
+                    Action::BuyWear(item),
                     &title,
                     "star",
                     "A",
