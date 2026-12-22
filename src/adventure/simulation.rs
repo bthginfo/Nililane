@@ -605,6 +605,15 @@ pub struct Island {
     /// Nili has found the bottle on the beach.
     #[serde(default)]
     pub bottle: bool,
+    /// The pearls Nili brought up, one bit per reef.
+    #[serde(default)]
+    pub pearls: u8,
+    /// The carved stones Nili has read, one bit per step of the tune.
+    #[serde(default)]
+    pub signs: u8,
+    /// The old gate on the islet stands open.
+    #[serde(default)]
+    pub gate: bool,
     #[serde(default)]
     pub base_crafted: u16,
     #[serde(default)]
@@ -659,6 +668,9 @@ impl Island {
             heirlooms: Vec::new(),
             lookout: false,
             bottle: false,
+            pearls: 0,
+            signs: 0,
+            gate: false,
             base_crafted: 0,
             masterwork_lots: Vec::new(),
             tally: Tally::default(),
@@ -789,8 +801,16 @@ impl Island {
     pub fn has_cargo(&self) -> bool {
         self.cargo.is_some()
             || self.shipment.is_some()
-            || self.encounters.carrying().is_some()
+            || self.holds_visit_cargo()
             || self.market.packed.is_some()
+    }
+
+    /// Whether a visitor's cargo is in Nili's arms. A runaway animal walks by itself.
+    pub fn holds_visit_cargo(&self) -> bool {
+        self.encounters.carrying().is_some_and(|slot| {
+            self.encounter(Level::at(self.index), slot)
+                .is_none_or(|spec| spec.event != super::Event::Stray)
+        })
     }
 
     pub fn order_ready(&self, level: Level) -> bool {

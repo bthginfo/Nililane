@@ -273,6 +273,25 @@ beginnst.
 
 ![Kampagnenkarte mit eingeschalteter Rauer See](docs/bilder/raue-see.jpg)
 
+**Rund um die Inseln**
+
+- **Schwimmen.** Nili kann ins Meer und rund um jede Insel schwimmen. Nur mit
+  vollen Armen bleibt Nili am Strand.
+- **Perlen tauchen.** Vor jeder Insel liegen vier Korallenriffe mit je einer
+  Perle. Unten wird die Luft knapp, und der Weg nach oben braucht auch welche.
+  Wer zu lange bleibt, verliert den Fang. Vier Perlen sind ein Kleiderstern.
+- **Das alte Tor.** Auf einem Inselchen vor jeder Insel steht ein Tor mit vier
+  Platten. Vier Zeichensteine auf der Hauptinsel verraten die Reihenfolge.
+  Dahinter warten Waren und ein Kleiderstern.
+- **Weggelaufene Tiere.** Manchmal fehlt jemandem ein Kätzchen oder ein Welpe.
+  Findet Nili das Tier, läuft es hinterher bis nach Hause.
+- **Neue Inselziele.** Eine Perle gehört schon zur ersten Insel jedes Gebiets.
+  Später kommen zwei Perlen oder das Tor dazu.
+
+![Nili steht vor dem offenen Tor auf dem Inselchen](docs/bilder/altes-tor.jpg)
+
+![Nili taucht am Korallenriff, der Balken zeigt die Luft](docs/bilder/perlentauchen.jpg)
+
 **Mehr zu tun auf den Inseln**
 
 - **Goldener Schlag.** Beim Sammeln läuft ein Balken. Triffst du das goldene

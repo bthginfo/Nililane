@@ -1,10 +1,10 @@
 use super::*;
 use crate::{
     adventure::{
-        Adventure, Build, BuildingSite, Command, EncounterStatus, Event, Export, Good,
+        Adventure, Build, BuildingSite, Command, Dive, EncounterStatus, Event, Export, Good,
         HALL_STORAGE, IMPORT_PRICE, IMPORT_UNITS, Island, LANDMARK_REACH, Level, MAX_BUILD_CREW,
-        Objective, PLAN_PRICE, Quest, Screen, Strike, Target, Task, Terrain, landmark_bonus,
-        monument_name,
+        Objective, PLAN_PRICE, Quest, SYMBOL_ART, SYMBOLS, Screen, Strike, Target, Task, Terrain,
+        landmark_bonus, monument_name,
     },
     campaign::{CORE_HARBORS, Region},
     world::StreetCamera,
@@ -640,7 +640,8 @@ fn walk(
             });
         } else if let Some(spec) = island.encounters.carrying().and_then(|slot| island.encounter(level, slot)) {
             card(corner, frame_node(Val::Auto, 0.0, 10.0), INK).with_children(|chip| {
-                panels::metric(chip, hud, spec.icon(), format!("Fracht für {}", spec.author.split(" · ").next().unwrap_or(spec.author)));
+                let what = if spec.event == Event::Stray { "Ein Tier" } else { "Fracht" };
+                panels::metric(chip, hud, spec.icon(), format!("{what} für {}", spec.author.split(" · ").next().unwrap_or(spec.author)));
             });
         } else if island.market.packed.is_some() {
             card(corner, frame_node(Val::Auto, 0.0, 10.0), INK).with_children(|chip| {
@@ -699,7 +700,9 @@ fn walk(
                     });
                 });
         }
-        if let Some(harvest) = a.harvesting {
+        if let Some(dive) = &a.dive {
+            dive_card(corner, hud, dive);
+        } else if let Some(harvest) = a.harvesting {
             let kind = a.terrain.as_ref().unwrap().deposits[harvest.site].kind;
             let node = frame_node(Val::Px(330.0), 7.0, 10.0);
             card(corner, node, INK).with_children(|chip| {
@@ -827,6 +830,9 @@ fn walk(
                 });
             });
         } else if let Some(target) = a.target {
+            if matches!(target, Target::Plate(_)) {
+                tune_card(corner, hud, a.terrain.as_ref().unwrap(), island, &a.played);
+            }
             corner.spawn(row(8.0)).with_children(|r| {
                 if matches!(target, Target::Deposit(_)) {
                     action(
@@ -942,6 +948,9 @@ fn walk(
                         ("Lieferung ansehen", "adventure_craft")
                     }
                     Target::Dig(_) => ("Graben!", "play_dig"),
+                    Target::Reef(_) => ("Tauchen", "pearl"),
+                    Target::Plate(symbol) => ("Auftreten", SYMBOL_ART[symbol]),
+                    Target::Sign(_) | Target::Islet => ("Ansehen", "gate"),
                     Target::Relic => ("Fundstück nehmen", "adventure_blueprint"),
                     Target::Shrine => ("Auftrag ansehen", "book"),
                 };
@@ -2312,6 +2321,14 @@ fn map(
                             if island.quest == Quest::Searching {
                                 pins.push((Target::Relic, terrain.relic));
                             }
+                            pins.extend(
+                                (0..terrain.reefs.len())
+                                    .filter(|&id| !island.pearl_taken(id))
+                                    .map(|id| (Target::Reef(id), terrain.reefs[id])),
+                            );
+                            if !island.gate {
+                                pins.push((Target::Islet, terrain.islet));
+                            }
                             // Pins close together are nudged apart, so each one stays
                             // visible and can be tapped on its own.
                             let mut spots: Vec<Vec2> =
@@ -2646,7 +2663,7 @@ pub(super) fn map_image(terrain: &Terrain) -> Image {
         ([103, 142, 124], [167, 184, 179], [194, 181, 143]),
         ([154, 143, 96], [198, 150, 107], [226, 181, 123]),
     ][region as usize];
-    let span = terrain.radius / 0.82;
+    let span = terrain.span();
     for y in 0..SIZE {
         for x in 0..SIZE {
             let p = (Vec2::new(x as f32, y as f32) / (SIZE - 1) as f32 * 2.0 - Vec2::ONE) * span;
@@ -2699,7 +2716,7 @@ fn pin_node(at: Vec2, terrain: &Terrain, size: f32) -> Node {
 
 /// Where a point of the island lies on the 400 px map, in percent of its side.
 fn map_spot(at: Vec2, terrain: &Terrain) -> Vec2 {
-    Vec2::splat(50.0) + at / terrain.radius * 41.0
+    Vec2::splat(50.0) + at / terrain.span() * 50.0
 }
 
 /// A map pin of `size` pixels centred on `spot`, see [`map_spot`].
@@ -3311,7 +3328,8 @@ fn encounter_panel(
     if let Some(target) = a.encounter_target(slot) {
         let nearby = a.close_enough(target);
         let blocked = matches!(target, Target::EncounterSource(_))
-            && (island.has_cargo() || spec.cargo.is_some_and(|cargo| !island.ready(&[cargo])));
+            && (!island.free_for(spec.event)
+                || spec.cargo.is_some_and(|cargo| !island.ready(&[cargo])));
         action(
             p,
             hud,
@@ -4270,6 +4288,9 @@ fn target_icon(target: Target, a: &Adventure) -> &'static str {
         Target::Relic => "adventure_blueprint",
         Target::Outpost => "storehouse",
         Target::Dig(_) => "play_dig",
+        Target::Reef(_) => "pearl",
+        Target::Sign(_) | Target::Islet => "gate",
+        Target::Plate(symbol) => SYMBOL_ART[symbol],
     }
 }
 
@@ -4278,6 +4299,10 @@ fn target_name(target: Target, a: &Adventure) -> &'static str {
     match target {
         Target::TradeHarbor => "Handelshafen",
         Target::Dig(_) => "Vergrabener Schatz",
+        Target::Reef(_) => "Perlenriff",
+        Target::Sign(_) => "Zeichenstein",
+        Target::Islet => "Altes Tor",
+        Target::Plate(symbol) => SYMBOLS[symbol],
         Target::Deposit(id) if terrain.deposits[id].rich() => "Erzader",
         Target::Deposit(id) => terrain.deposits[id].kind.name(terrain.level.region),
         Target::Dropped(id) => a
@@ -4300,6 +4325,7 @@ fn target_name(target: Target, a: &Adventure) -> &'static str {
                         }
                     }
                     Event::Relic => "Fundstück",
+                    Event::Stray => "Weggelaufenes Tier",
                     _ => "Auftragsfracht",
                 })
         }
@@ -4405,6 +4431,134 @@ pub(crate) fn animate_scent(
         node.width = Val::Percent(scent * 100.0);
         color.0 = heat;
     }
+}
+
+#[derive(Component)]
+pub(crate) enum DiveBar {
+    Air,
+    Need,
+}
+
+/// Air, the way up and what Nili has found so far.
+fn dive_card(corner: &mut ChildSpawnerCommands, hud: &Hud, dive: &Dive) {
+    card(corner, frame_node(Val::Px(350.0), 7.0, 10.0), INK).with_children(|chip| {
+        chip.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            ..row(8.0)
+        })
+        .with_children(|line| {
+            let words = if dive.rising.is_some() {
+                "Auf dem Weg nach oben"
+            } else {
+                "Nili taucht"
+            };
+            panels::metric(line, hud, "water", words);
+            action(
+                line,
+                hud,
+                Command::Surface,
+                "Auftauchen",
+                "",
+                "A",
+                Style::Primary,
+                dive.rising.is_some(),
+            );
+        });
+        chip.spawn((
+            Node {
+                height: Val::Px(16.0),
+                width: Val::Percent(100.0),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(CARD),
+            BorderRadius::all(Val::Px(5.0)),
+        ))
+        .with_children(|bar| {
+            for (part, width, color) in [
+                (DiveBar::Air, dive.air(), Color::srgb(0.45, 0.80, 0.94)),
+                // As much air as the way up takes. Below that it gets tight.
+                (DiveBar::Need, dive.need(), WARN.with_alpha(0.85)),
+            ] {
+                bar.spawn((
+                    part,
+                    Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Percent(width * 100.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                ));
+            }
+        });
+        chip.spawn(row(5.0)).with_children(|line| {
+            if dive.bag.is_empty() {
+                label(
+                    line,
+                    hud,
+                    "Auftauchen, bevor Blau das Rot erreicht!",
+                    15.0,
+                    Face::Body,
+                    MUTED,
+                );
+            }
+            for catch in &dive.bag {
+                icon(line, hud, catch.icon(), 26.0);
+            }
+        });
+    });
+}
+
+/// The bars run on between two redraws of the card.
+pub(crate) fn animate_dive(a: Res<Adventure>, mut bars: Query<(&DiveBar, &mut Node)>) {
+    let Some(dive) = &a.dive else { return };
+    for (bar, mut node) in &mut bars {
+        node.width = Val::Percent(match bar {
+            DiveBar::Air => dive.air() * 100.0,
+            DiveBar::Need => dive.need() * 100.0,
+        });
+    }
+}
+
+/// The order of the plates as far as Nili has read it on the stones.
+fn tune_card(
+    corner: &mut ChildSpawnerCommands,
+    hud: &Hud,
+    terrain: &Terrain,
+    island: &Island,
+    played: &[usize],
+) {
+    card(corner, frame_node(Val::Auto, 5.0, 10.0), INK).with_children(|chip| {
+        label(
+            chip,
+            hud,
+            "Reihenfolge der Platten",
+            15.0,
+            Face::Body,
+            MUTED,
+        );
+        chip.spawn(row(7.0)).with_children(|line| {
+            for (step, symbol) in island.known_tune(terrain).into_iter().enumerate() {
+                let done = played.get(step).copied();
+                line.spawn((
+                    Node {
+                        width: Val::Px(50.0),
+                        height: Val::Px(50.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(if done.is_some() { JADE } else { CARD }),
+                    BorderRadius::all(Val::Px(10.0)),
+                ))
+                .with_children(|slot| match done.or(symbol) {
+                    Some(symbol) => icon(slot, hud, SYMBOL_ART[symbol], 40.0),
+                    None => label(slot, hud, "?", 24.0, Face::Bold, MUTED),
+                });
+            }
+        });
+    });
 }
 
 /// Why nothing more fits into Nili's arms.
@@ -4751,7 +4905,9 @@ mod tests {
                     terrain.trade_pier,
                     terrain.shrine,
                     terrain.relic,
+                    terrain.islet,
                 ])
+                .chain(terrain.reefs.iter().copied())
                 .map(|at| map_spot(at, &terrain))
                 .collect();
             spread_pins(&mut spots, gap);

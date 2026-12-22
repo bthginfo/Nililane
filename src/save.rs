@@ -429,6 +429,8 @@ impl Campaign {
             + medals::stars(self)
             + self.album.pay()
             + self.feats.wagers
+            + self.feats.gates
+            + (self.feats.pearls / crate::adventure::PEARLS_PER_STAR) as u16
             + welcome)
             .saturating_sub(self.wardrobe.spent())
     }

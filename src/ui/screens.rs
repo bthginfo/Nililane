@@ -263,7 +263,7 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                     );
                 });
             });
-            // One wrapping row: with little room the route tabs move to a second line.
+            // One wrapping row: with little room both route tabs move to a second line.
             body.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: Val::Px(7.0),
@@ -291,26 +291,29 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                     flex_grow: 1.0,
                     ..default()
                 });
-                button(
-                    tabs,
-                    hud,
-                    Action::ChartPage(false),
-                    "Hauptreise",
-                    "",
-                    "LB",
-                    if !second { Style::TabOn } else { Style::Tab },
-                    false,
-                );
-                button(
-                    tabs,
-                    hud,
-                    Action::ChartPage(true),
-                    "Bonusroute",
-                    "star",
-                    "RB",
-                    if second { Style::TabOn } else { Style::Tab },
-                    false,
-                );
+                // Both routes stay side by side when the row wraps.
+                tabs.spawn(row(7.0)).with_children(|routes| {
+                    button(
+                        routes,
+                        hud,
+                        Action::ChartPage(false),
+                        "Hauptreise",
+                        "",
+                        "LB",
+                        if !second { Style::TabOn } else { Style::Tab },
+                        false,
+                    );
+                    button(
+                        routes,
+                        hud,
+                        Action::ChartPage(true),
+                        "Bonusroute",
+                        "star",
+                        "RB",
+                        if second { Style::TabOn } else { Style::Tab },
+                        false,
+                    );
+                });
             });
             for start in [start, start + 6] {
                 body.spawn(row(8.0)).with_children(|strip| {

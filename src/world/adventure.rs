@@ -138,7 +138,7 @@ pub(crate) struct Scene {
 }
 
 pub(crate) fn position(terrain: &Terrain, at: Vec2) -> Vec3 {
-    ORIGIN + v(at.x, terrain.height(at), at.y)
+    ORIGIN + v(at.x, terrain.height(at).max(crate::adventure::SEA), at.y)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -208,6 +208,15 @@ pub(crate) fn sync(
                         NotShadowCaster,
                     ));
                     super::trinkets::hide_chests(root, terrain, &art.glow, &mut meshes, &art.matte);
+                    super::coast::spawn(
+                        root,
+                        terrain,
+                        &earth,
+                        &art.glow,
+                        &mut meshes,
+                        &mut materials,
+                        &art.matte,
+                    );
                     if !terrain.fishing.is_empty() {
                         let boat = meshes.add(workboat());
                         let fish = meshes.add(school_model());
@@ -817,7 +826,11 @@ fn trail_arrows(terrain: &Terrain, path: &[Vec2]) -> Batch {
             for (size, lift, tint) in [(1.0, 0.24, [26, 72, 75]), (0.70, 0.26, [144, 255, 212])] {
                 let point = |x: f32, y: f32| {
                     let q = center + (forward * x + side * y) * size;
-                    v(q.x, terrain.height(q) + lift, q.y)
+                    v(
+                        q.x,
+                        terrain.height(q).max(crate::adventure::SEA) + lift,
+                        q.y,
+                    )
                 };
                 let tip = point(0.39, 0.0);
                 let notch = point(0.07, 0.0);
@@ -1168,8 +1181,15 @@ pub(crate) fn animate(
         } else {
             0.0
         };
-        nili.translation = at + Vec3::Y * (0.026 + bob);
-        nili.rotation = Quat::from_rotation_y(adventure.heading);
+        let (level, lean) = super::coast::afloat(&adventure, terrain, p, game.clock);
+        nili.translation = v(at.x, level + 0.026 + bob, at.z);
+        let turn = Quat::from_rotation_y(adventure.heading) * Quat::from_rotation_x(lean);
+        nili.rotation = if lean > 0.0 || terrain.depth(p) > 0.0 {
+            nili.rotation
+                .slerp(turn, 1.0 - (-9.0 * time.delta_secs()).exp())
+        } else {
+            turn
+        };
         nili.scale = Vec3::splat(0.94);
     }
     for (limb, mut transform) in &mut scene.p2() {
@@ -1182,6 +1202,9 @@ pub(crate) fn animate(
             -0.43 + (game.clock * 9.0 + limb.side * 0.18).sin() * 0.55
         } else if !limb.leg && island.has_cargo() {
             -0.77 + adventure.gait.sin() * 0.055
+        } else if !limb.leg && adventure.moved && terrain.depth(p) > 0.4 {
+            // Paddling: the arms reach forward in turns.
+            -1.25 + (adventure.gait * 0.8 + limb.side * 1.57).sin() * 0.75
         } else if adventure.moved {
             (adventure.gait + limb.side * 1.16).sin() * if limb.leg { 0.54 } else { 0.38 }
         } else if !limb.leg {
@@ -1399,16 +1422,16 @@ pub(crate) fn animate(
 }
 
 #[derive(Clone, Copy)]
-struct Palette {
-    turf: Tint,
-    coast: Tint,
-    rock: Tint,
+pub(super) struct Palette {
+    pub turf: Tint,
+    pub coast: Tint,
+    pub rock: Tint,
     wood: Tint,
-    leaves: Tint,
+    pub leaves: Tint,
     flag: Tint,
 }
 
-fn palette(region: Region) -> Palette {
+pub(super) fn palette(region: Region) -> Palette {
     let (turf, coast, rock, wood, leaves, flag) = match region {
         Region::Greece => (
             [126, 159, 92],
@@ -1551,7 +1574,7 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
     let earth = mix(shift(colors.coast, -30), colors.rock, 0.38);
     let worn = mix(colors.turf, colors.coast, 0.50);
     let ground = |p: Vec2, height: f32, t: f32| -> Tint {
-        let edge = terrain.shore(p);
+        let edge = terrain.beach(p);
         let shore = edge < 4.2 + t * 2.6;
         let snow = terrain.level.region == Region::Nordic && height > 6.7 + t * 2.8;
         if snow {
@@ -1610,7 +1633,7 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
                 (col as f32 + 0.5 - span as f32) * step,
                 (row as f32 + 0.5 - span as f32) * step,
             );
-            if terrain.shore(middle) < -2.7 {
+            if terrain.beach(middle) < -2.7 {
                 continue;
             }
             for triangle in [
@@ -1634,7 +1657,7 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
         if left == 0 {
             break;
         }
-        if terrain.shore(p) < 2.0 || bareness(terrain, p, 0.35) < 0.75 {
+        if terrain.beach(p) < 2.0 || bareness(terrain, p, 0.35) < 0.75 {
             continue;
         }
         left -= 1;
@@ -1779,14 +1802,10 @@ fn sea(terrain: &Terrain) -> Mesh {
     let mut corners = Vec::new();
     let mut triangles = Vec::new();
     let mut known = std::collections::HashMap::new();
-    let mut quad = |p: Vec2, size: f32| {
-        let ring = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)].map(|(dx, dz)| {
-            let q = p + Vec2::new(dx, dz) * size;
-            // Neighbouring cells share their corners.
-            let key = ((q.x * 10.0).round() as i32, (q.y * 10.0).round() as i32);
-            if let Some(&index) = known.get(&key) {
-                return index;
-            }
+    let mut corner = |q: Vec2| {
+        // Neighbouring cells share their corners.
+        let key = ((q.x * 10.0).round() as i32, (q.y * 10.0).round() as i32);
+        *known.entry(key).or_insert_with(|| {
             // The beach dips under the sea a hand's breadth inside the shore.
             let out = 0.21 - terrain.shore(q);
             let banks = (value_noise(q * 0.11, 40) - 0.5) * 4.0 * (out / 5.0).clamp(0.0, 1.0);
@@ -1795,34 +1814,63 @@ fn sea(terrain: &Terrain) -> Mesh {
                 v(q.x, LEVEL, q.y),
                 rgba(mix(shallow, deep, depth), (out / reach).clamp(0.0, 1.0)),
             ));
-            let index = corners.len() as u32 - 1;
-            known.insert(key, index);
-            index
-        });
-        triangles.push([ring[0], ring[1], ring[2]]);
-        triangles.push([ring[0], ring[2], ring[3]]);
+            corners.len() as u32 - 1
+        })
     };
     // Fine cells along the coast, broad ones on the open sea where they read the same.
     const CELL: f32 = 7.2;
     let blocks = (terrain.radius * 2.2 / CELL).ceil() as i32 + 1;
+    let parts_at = |col: i32, row: i32| {
+        let middle = Vec2::new(col as f32 + 0.5, row as f32 + 0.5) * CELL;
+        let shore = terrain.shore(middle);
+        let there = (-blocks..blocks).contains(&col) && (-blocks..blocks).contains(&row);
+        if shore > CELL || !there {
+            0
+        } else if shore < -CELL - 9.0 {
+            1
+        } else if shore < -CELL - 0.6 {
+            3
+        } else {
+            6
+        }
+    };
     for row in -blocks..blocks {
         for col in -blocks..blocks {
-            let corner = Vec2::new(col as f32, row as f32) * CELL;
-            let shore = terrain.shore(corner + Vec2::splat(CELL * 0.5));
-            let parts = if shore > CELL {
+            let parts = parts_at(col, row);
+            if parts == 0 {
                 continue;
-            } else if shore < -CELL - 13.0 {
-                1
-            } else if shore < -CELL - 2.0 {
-                3
-            } else {
-                6
-            };
+            }
+            let base = Vec2::new(col as f32, row as f32) * CELL;
             let size = CELL / parts as f32;
+            // Along a finer neighbour an edge takes over its corners; otherwise the
+            // waves would tear the surface open there.
+            let finer = [(-1, 0), (0, 1), (1, 0), (0, -1)]
+                .map(|(x, y)| (parts_at(col + x, row + y) / parts).max(1));
             for k in 0..parts * parts {
-                let p = corner + Vec2::new((k % parts) as f32, (k / parts) as f32) * size;
-                if terrain.shore(p + Vec2::splat(size * 0.5)) < 4.5 {
-                    quad(p, size);
+                let (x, y) = (k % parts, k / parts);
+                let p = base + Vec2::new(x as f32, y as f32) * size;
+                if terrain.shore(p + Vec2::splat(size * 0.5)) >= 4.5 {
+                    continue;
+                }
+                let last = parts - 1;
+                let outer = [x == 0, y == last, x == last, y == 0];
+                let ring = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0), (1.0, 0.0)];
+                let mut edge = Vec::with_capacity(8);
+                for side in 0..4 {
+                    let at = |n: usize| p + Vec2::from(ring[n % 4]) * size;
+                    let steps = if outer[side] { finer[side] } else { 1 };
+                    for step in 0..steps {
+                        let share = step as f32 / steps as f32;
+                        edge.push(corner(at(side).lerp(at(side + 1), share)));
+                    }
+                }
+                if let [a, b, c, d] = edge[..] {
+                    triangles.extend([[a, b, c], [a, c, d]]);
+                } else {
+                    let middle = corner(p + Vec2::splat(size * 0.5));
+                    for n in 0..edge.len() {
+                        triangles.push([middle, edge[n], edge[(n + 1) % edge.len()]]);
+                    }
                 }
             }
         }
@@ -1864,7 +1912,7 @@ fn woods(terrain: &Terrain, colors: Palette) -> impl Iterator<Item = Mesh> {
             unit(seed + i * 335 + 8203) * 2.0 - 1.0,
             unit(seed + i * 855 + 9272) * 2.0 - 1.0,
         ) * terrain.radius;
-        if terrain.shore(p) < 3.2
+        if terrain.beach(p) < 3.2
             || p.x.abs() < 1.65
             || p.length() < 3.8
             || terrain.plots.iter().any(|plot| plot.distance(p) < 1.9)
@@ -1916,7 +1964,7 @@ fn woods(terrain: &Terrain, colors: Palette) -> impl Iterator<Item = Mesh> {
         } else {
             Vec2::new(unit(n + 1) * 2.0 - 1.0, unit(n + 2) * 2.0 - 1.0) * terrain.radius
         };
-        if terrain.shore(p) < 2.6
+        if terrain.beach(p) < 2.6
             || p.length() < 4.0
             || lanes.distance(p) < 0.75
             || terrain.height(p) > 3.2

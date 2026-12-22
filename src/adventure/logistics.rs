@@ -162,9 +162,11 @@ impl Island {
                 walk.relocate(free);
             }
         }
-        self.position = map
-            .free_spot(Vec2::from_array(self.position), &lots)
-            .to_array();
+        // Nili may also rest in the sea.
+        let here = Vec2::from_array(self.position);
+        if !map.swimmable(here) {
+            self.position = map.free_spot(here, &lots).to_array();
+        }
     }
 
     pub fn send_courier(&mut self, level: Level) -> bool {
@@ -275,10 +277,7 @@ impl Island {
     }
 
     pub fn room_for(&self, kind: Good) -> u16 {
-        if self.shipment.is_some()
-            || self.encounters.carrying().is_some()
-            || self.market.packed.is_some()
-        {
+        if self.shipment.is_some() || self.holds_visit_cargo() || self.market.packed.is_some() {
             return 0;
         }
         let capacity = self.capacity();

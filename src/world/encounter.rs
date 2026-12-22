@@ -243,6 +243,13 @@ fn meeting(region: Region, event: Event) -> Mesh {
             }
             amphora(&mut b, v(-0.54, 0.085, 0.18), 0.53, [127, 158, 118]);
         }
+        Event::Stray => {
+            // A basket with a cushion waits for the runaway.
+            b.frustum(v(0.0, 0.10, -0.06), 0.36, 0.46, 0.20, 14, c.wood);
+            b.gem(v(0.0, 0.29, -0.06), 0.38, 0.08, 0.38, 0.0, c.cloth);
+            b.frustum(v(0.58, 0.09, 0.22), 0.13, 0.17, 0.09, 12, shift(c.wall, 14));
+            b.gem(v(0.58, 0.18, 0.22), 0.13, 0.03, 0.13, 0.0, [206, 146, 92]);
+        }
         Event::Relic => {
             for (r, end, h, y) in [
                 (0.42, 0.38, 0.13, 0.09),

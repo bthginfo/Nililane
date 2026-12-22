@@ -59,6 +59,10 @@ pub enum Challenge {
     Vein(u16),
     /// So many units were collected from the island's nodes of one good.
     Harvest(Good, u16),
+    /// So many pearls came up from the reefs.
+    Pearls(u8),
+    /// The old gate on the islet is open.
+    Gate,
 }
 
 impl Challenge {
@@ -124,15 +128,15 @@ impl Level {
         Building::new(self.home()).residents().saturating_sub(1)
     }
 
-    /// The richer goals of this island. The first island of a region has none. Every
-    /// later one has a goal for its twist; the second and third add their first
+    /// The richer goals of this island. The first island of a region only asks for a
+    /// pearl. Every later one has a goal for its twist; the second and third add their first
     /// visitor, from the fourth on a citizen goal joins, and from the fifth on one more
     /// goal that changes from island to island.
     pub fn challenges(self) -> Vec<Challenge> {
         use Challenge as C;
         use Good::*;
         if self.stage == 0 {
-            return Vec::new();
+            return vec![C::Pearls(1)];
         }
         let stage = self.stage as u16;
         let mut list = Vec::new();
@@ -176,6 +180,12 @@ impl Level {
                 .flatten()
                 .find(|option| twist.is_none_or(|twist| !twist.same_kind(*option))),
         );
+        // Two of three islands lead into the sea.
+        match self.stage % 3 {
+            1 => list.push(C::Gate),
+            2 => list.push(C::Pearls(2)),
+            _ => {}
+        }
         list
     }
 
@@ -220,6 +230,8 @@ impl Objective {
                 Challenge::Crossings(_) => "Handel",
                 Challenge::Vein(_) => "Erzader",
                 Challenge::Harvest(..) => "Ernte",
+                Challenge::Pearls(_) => "Perlen",
+                Challenge::Gate => "Tor",
             },
         }
     }
@@ -264,6 +276,9 @@ impl Objective {
                     format!("{} aus den Wäldern", Good::Wood.name(region))
                 }
                 Challenge::Harvest(good, _) => format!("{} ernten", good.name(region)),
+                Challenge::Pearls(1) => "Nach einer Perle tauchen".to_owned(),
+                Challenge::Pearls(_) => "Nach Perlen tauchen".to_owned(),
+                Challenge::Gate => "Das alte Tor öffnen".to_owned(),
             },
         }
     }
@@ -290,6 +305,8 @@ impl Objective {
                 Challenge::Crossings(_) => "sea_trade",
                 Challenge::Vein(_) => Good::Ore.icon(region),
                 Challenge::Harvest(good, _) => good.icon(region),
+                Challenge::Pearls(_) => "pearl",
+                Challenge::Gate => "gate",
             },
         }
     }
@@ -404,6 +421,22 @@ impl Objective {
                     "Sammle {} auf den Feldern oder schick Bürger zum Sammeln.",
                     name(good)
                 ),
+                Challenge::Pearls(_) => {
+                    "Schwimm zu den Korallen und tauch. Tauch auf, bevor die Luft ausgeht!"
+                        .to_owned()
+                }
+                Challenge::Gate => {
+                    let known = island.signs.count_ones() as usize;
+                    if known < super::SIGNS {
+                        format!(
+                            "Lies die Zeichensteine auf der Insel ({known} von {}). Schwimm dann zum Tor.",
+                            super::SIGNS
+                        )
+                    } else {
+                        "Schwimm zum Inselchen und tritt auf die Platten in der Reihenfolge der Steine."
+                            .to_owned()
+                    }
+                }
             },
         }
     }
@@ -493,6 +526,8 @@ impl Island {
             Challenge::Crossings(n) => Progress::counted(self.market.crossings, n),
             Challenge::Vein(n) => Progress::counted(tally.vein, n),
             Challenge::Harvest(good, n) => Progress::counted(tally.gathered[good as usize], n),
+            Challenge::Pearls(n) => Progress::counted(self.pearl_count(), u16::from(n)),
+            Challenge::Gate => Progress::flag(self.gate),
         }
     }
 
@@ -541,6 +576,7 @@ impl Event {
             Self::Fever => "Kranke gesund pflegen",
             Self::Festival => "Ein Fest feiern",
             Self::Relic => "Ein Fundstück zurückbringen",
+            Self::Stray => "Ein Tier nach Hause bringen",
         }
     }
 
@@ -554,6 +590,7 @@ impl Event {
             Self::Fever => "Braucht jemand Pflege, bring Mahlzeiten aus dem Lager.",
             Self::Festival => "Kommt das Fest, bring Mahlzeiten zu den Festtischen.",
             Self::Relic => "Fehlt ein Fundstück, hol es vom Hang und bring es zum Heiligtum.",
+            Self::Stray => "Ist ein Tier weggelaufen, such es. Es folgt dir dann nach Hause.",
         }
     }
 }

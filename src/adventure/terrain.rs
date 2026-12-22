@@ -4,6 +4,7 @@ use std::collections::{HashMap, VecDeque};
 use super::{
     Good, Level, Property,
     encounters::SLOTS,
+    sea::ISLET,
     simulation::{Deposit, Scenery},
     twists::{FERTILE_SOIL, ORE_VEIN, RICH_WOODS, Twist},
 };
@@ -58,6 +59,12 @@ pub struct Terrain {
     pub bottle: Vec2,
     pub shore_intake: Vec2,
     pub trade_pier: Vec2,
+    /// The little island off the coast with the old gate.
+    pub islet: Vec2,
+    /// Where Nili dives for pearls.
+    pub reefs: Vec<Vec2>,
+    /// The carved stones, in the order of the tune.
+    pub signs: Vec<Vec2>,
     pub radius: f32,
     shape: f32,
     angle: f32,
@@ -129,6 +136,9 @@ impl Terrain {
             bottle: Vec2::ZERO,
             shore_intake: Vec2::ZERO,
             trade_pier: Vec2::ZERO,
+            islet: Vec2::splat(1.0e5),
+            reefs: Vec::new(),
+            signs: Vec::new(),
             radius,
             shape,
             angle,
@@ -198,6 +208,7 @@ impl Terrain {
         map.hide_chests();
         map.bury();
         map.place_secrets();
+        map.open_sea();
         map
     }
 
@@ -654,9 +665,22 @@ impl Terrain {
                 + 0.11 * (angle * 2.0).sin())
     }
 
+    /// How far `p` lies inside the coast; negative in the sea.
     pub fn shore(&self, p: Vec2) -> f32 {
+        self.beach(p).max(ISLET - p.distance(self.islet))
+    }
+
+    /// Like [`Terrain::shore`], for the main island alone.
+    pub fn beach(&self, p: Vec2) -> f32 {
         let angle = p.y.atan2(p.x);
         self.radius_at(angle) - p.length()
+    }
+
+    /// Half the side of a map that shows the island, the islet and the reefs.
+    pub fn span(&self) -> f32 {
+        let far = self.islet.abs().max_element() + ISLET + 1.0;
+        let reefs = self.reefs.iter().map(|reef| reef.abs().max_element() + 1.5);
+        reefs.fold(far.max(self.radius / 0.82), f32::max)
     }
 
     pub fn height(&self, p: Vec2) -> f32 {
@@ -664,6 +688,10 @@ impl Terrain {
         let base = (edge / 8.0).clamp(-1.4, 1.0) * 1.51 - 1.22;
         if edge < 0.0 {
             return base;
+        }
+        if self.beach(p) < 0.0 {
+            let t = (edge / 2.4).min(1.0);
+            return -1.22 + 1.02 * t * t * (3.0 - 2.0 * t);
         }
         let fold = (p.x * 0.151 + self.angle).sin() * (p.y * 0.162).cos() * 0.42;
         let hill = self
@@ -734,6 +762,7 @@ impl Terrain {
     pub fn walkable(&self, at: Vec2, lots: &[Option<Property>]) -> bool {
         self.accessible(at)
             && !Self::inside_hall(at)
+            && !self.inside_gate(at)
             && self
                 .plots
                 .iter()
@@ -763,13 +792,18 @@ impl Terrain {
     }
 
     pub fn walk(&self, start: Vec2, delta: Vec2, lots: &[Option<Property>]) -> Vec2 {
+        Self::stride(start, delta, |at| self.walkable(at, lots))
+    }
+
+    /// Moves in short steps while `free` allows it, sliding along what is in the way.
+    pub(super) fn stride(start: Vec2, delta: Vec2, free: impl Fn(Vec2) -> bool) -> Vec2 {
         let steps = (delta.length() / 0.28).ceil().max(1.0) as u32;
         let stride = delta / steps as f32;
         let mut here = start;
         for _ in 0..steps {
             let candidate = [stride, Vec2::new(stride.x, 0.0), Vec2::new(0.0, stride.y)]
                 .into_iter()
-                .find(|&step| step != Vec2::ZERO && self.walkable(here + step, lots));
+                .find(|&step| step != Vec2::ZERO && free(here + step));
             if let Some(step) = candidate {
                 here += step;
             } else {
@@ -786,7 +820,15 @@ impl Terrain {
         reach: f32,
         lots: &[Option<Property>],
     ) -> Option<Vec<Vec2>> {
-        let can_walk = |at| self.walkable(at, lots);
+        Self::find_way(start, goal, reach, |at| self.walkable(at, lots))
+    }
+
+    pub(super) fn find_way(
+        start: Vec2,
+        goal: Vec2,
+        reach: f32,
+        can_walk: impl Fn(Vec2) -> bool,
+    ) -> Option<Vec<Vec2>> {
         let clear = |from: Vec2, to: Vec2| {
             let steps = (from.distance(to) / 0.35).ceil().max(1.0) as u32;
             (1..=steps).all(|i| can_walk(from.lerp(to, i as f32 / steps as f32)))

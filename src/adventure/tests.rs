@@ -46,9 +46,10 @@ fn island_encounters_appear_through_play_and_use_walkable_locations() {
         Event::Fever,
         Event::Festival,
         Event::Relic,
+        Event::Stray,
     ];
     for region in Region::ALL {
-        let mut seen = [false; 6];
+        let mut seen = [false; 7];
         for stage in 1..CORE_HARBORS {
             let level = Level::at(region as usize * CORE_HARBORS + stage);
             let map = Terrain::new(level);
@@ -68,7 +69,7 @@ fn island_encounters_appear_through_play_and_use_walkable_locations() {
             }
             let events = island.update_encounters(level, 200.0);
             assert_eq!(events.offered.len(), level.encounter_count());
-            let mut on_island = [false; 6];
+            let mut on_island = [false; 7];
             for id in events.offered {
                 let spec = level.encounter(id).unwrap();
                 let kind = kinds.iter().position(|&kind| kind == spec.event).unwrap();
@@ -109,8 +110,9 @@ fn island_encounters_appear_through_play_and_use_walkable_locations() {
                     island.add(good, count - island.amount(good));
                 }
                 assert!(island.encounter_pickup(level, id));
-                assert!(island.has_cargo());
-                assert!(!island.pack_order(level));
+                let walks = spec.event == Event::Stray;
+                assert_eq!(island.has_cargo(), !walks);
+                assert!(walks || !island.pack_order(level));
                 island.encounters.changed(id, EncounterStatus::Working);
                 let before = island.amount(spec.reward.0);
                 assert_eq!(island.update_encounters(level, 10.1).finished, [id]);
@@ -269,6 +271,16 @@ impl Expedition {
                 )
             });
         self.island.position = route.first().copied().unwrap_or(here).to_array();
+        self.visits += 1;
+    }
+
+    fn swim_to(&mut self, position: Vec2) {
+        let here = Vec2::from_array(self.island.position);
+        let way = self
+            .terrain
+            .voyage(here, position, 0.75, &self.island.lots)
+            .unwrap_or_else(|| panic!("{}: {here:?} → {position:?}", self.terrain.level.name));
+        self.island.position = way.first().copied().unwrap_or(here).to_array();
         self.visits += 1;
     }
 
@@ -447,6 +459,39 @@ impl Expedition {
                         .unwrap_or_else(|| panic!("{}: kein {good:?} mehr", level.name));
                     self.haul(index, true);
                 }
+            }
+            Challenge::Pearls(count) => {
+                for id in 0..usize::from(count) {
+                    let reef = self.terrain.reefs[id];
+                    self.swim_to(reef);
+                    let mut dive = Dive::new(id, id as u32 * 31);
+                    let end = loop {
+                        match dive.step(0.1) {
+                            Dip::Found(Catch::Pearl) => dive.surface(),
+                            Dip::Under | Dip::Found(_) => {}
+                            end => break end,
+                        }
+                    };
+                    assert_eq!(end, Dip::Surfaced);
+                    self.island.pearls |= 1 << id;
+                }
+                self.swim_to(terrain::HALL_DOOR);
+            }
+            Challenge::Gate => {
+                for step in 0..SIGNS {
+                    self.walk_to(self.terrain.signs[step], 1.5);
+                    self.island.signs |= 1 << step;
+                }
+                self.swim_to(self.terrain.landing());
+                let mut played = Vec::new();
+                let known = self.island.known_tune(&self.terrain);
+                for symbol in known.into_iter().flatten() {
+                    self.swim_to(self.terrain.plate(symbol));
+                    self.island.gate = sea::tread(&self.terrain.tune(), &mut played, symbol)
+                        .inspect(|&open| assert!(open))
+                        .is_some();
+                }
+                self.swim_to(terrain::HALL_DOOR);
             }
         }
         assert!(
@@ -2368,6 +2413,7 @@ fn the_last_goal_plays_a_fanfare_and_the_summary_opens_after_a_beat() {
     }
     let (stock, count) = level.reserve();
     island.add(stock, count);
+    island.pearls = 1;
     check_victory(&mut a, &mut game, &mut save);
     assert!(a.active().unwrap().completed);
     assert_eq!(a.screen, Screen::Walk);
@@ -2437,12 +2483,13 @@ fn first_islands_stay_simple_and_later_ones_mix_one_stock_goal_with_richer_goals
             .count();
         assert_eq!(stock, 1, "{}", level.name);
         if level.stage == 0 {
-            assert!(challenges.is_empty(), "{}", level.name);
-            assert!(rows.iter().all(|row| row.plain()), "{}", level.name);
+            // One pearl from the sea, everything else is plain.
+            assert_eq!(challenges, [Challenge::Pearls(1)], "{}", level.name);
+            assert_eq!(rows.iter().filter(|row| !row.plain()).count(), 1);
             continue;
         }
         assert!(
-            (2..=4).contains(&challenges.len()),
+            (2..=5).contains(&challenges.len()),
             "{}: {challenges:?}",
             level.name
         );
@@ -2477,6 +2524,8 @@ fn first_islands_stay_simple_and_later_ones_mix_one_stock_goal_with_richer_goals
         "Handel",
         "Erzader",
         "Ernte",
+        "Perlen",
+        "Tor",
     ] {
         assert!(
             mix.get(family).is_some_and(|&n| n >= 4),
@@ -2774,6 +2823,10 @@ fn advice_leads_to_busy_workshops_urgent_visitors_the_golden_vein_and_explains_w
     island.orders_delivered = level.order_count();
     let (stock, count) = level.reserve();
     island.add(stock, count);
+    // Diving gives something to do in the meantime.
+    let advice = a.advice().unwrap();
+    assert!(matches!(advice.target, Some(Target::Reef(_))), "{advice:?}");
+    a.active_mut().unwrap().pearls = 0b11;
     let advice = a.advice().unwrap();
     assert_eq!(advice.target, None, "{advice:?}");
     assert_eq!(advice.text, Event::Fire.how());
@@ -3045,4 +3098,154 @@ fn a_fresh_island_brings_material_for_a_first_building() {
         assert_eq!(island.amount(Good::Stone), 4);
         assert!(island.free_storage() > 0);
     }
+}
+
+/// An adventure on `index` with Nili next to `at`.
+fn beside(index: usize, at: impl Fn(&Terrain) -> Vec2) -> (Adventure, Game, Campaign) {
+    let mut a = Adventure {
+        book: Book::default(),
+        ..Adventure::default()
+    };
+    a.open(index, false);
+    a.screen = Screen::Walk;
+    let place = at(a.terrain.as_ref().unwrap());
+    a.active_mut().unwrap().position = place.to_array();
+    (a, Game::default(), Campaign::default())
+}
+
+#[test]
+fn nili_swims_but_stays_on_the_beach_with_full_arms() {
+    for index in (0..LEVELS).step_by(7) {
+        let terrain = Terrain::new(Level::at(index));
+        let lots = vec![None; terrain.plots.len()];
+        let reef = terrain.reefs[0];
+        let out = reef.normalize();
+        let beach = (0..200)
+            .map(|n| reef - out * n as f32 * 0.1)
+            .find(|&at| terrain.accessible(at))
+            .unwrap();
+        let mut here = beach;
+        let mut dry = beach;
+        for _ in 0..200 {
+            here = terrain.roam(here, out * 0.1, &lots);
+            dry = terrain.walk(dry, out * 0.1, &lots);
+        }
+        assert!(terrain.swimmable(here) && terrain.depth(here) > 0.6);
+        assert!(terrain.accessible(dry), "{}", terrain.level.name);
+        // Nobody gets lost at sea.
+        for _ in 0..600 {
+            here = terrain.roam(here, out * 0.1, &lots);
+        }
+        assert!(terrain.shore(here) >= -9.0, "{}", terrain.level.name);
+    }
+}
+
+#[test]
+fn a_dive_brings_goods_and_one_pearl_per_reef_that_count_for_stars() {
+    let (mut a, mut game, mut save) = beside(3, |map| map.reefs[1]);
+    let stars = save.available_stars();
+    let before = a.active().unwrap().stores;
+    act(Command::Use(Target::Reef(1)), &mut a, &mut game, &mut save);
+    assert!(a.dive.is_some());
+    for _ in 0..400 {
+        if a.dive
+            .as_ref()
+            .is_some_and(|dive| dive.bag.contains(&Catch::Pearl))
+        {
+            act(Command::Surface, &mut a, &mut game, &mut save);
+        }
+        process_work(&mut a, &mut game, &mut save, 0.05);
+    }
+    let island = a.active().unwrap();
+    assert!(a.dive.is_none() && island.pearl_taken(1) && island.pearl_count() == 1);
+    assert_ne!(island.stores, before);
+    assert_eq!(save.feats.pearls, 1);
+    // The empty reef can not be dived again.
+    act(Command::Use(Target::Reef(1)), &mut a, &mut game, &mut save);
+    assert!(a.dive.is_none());
+    save.feats.pearls = PEARLS_PER_STAR;
+    assert_eq!(save.available_stars(), stars + 1);
+
+    // Out of breath there is no pearl, and the reef stays.
+    a.active_mut().unwrap().position = a.terrain.as_ref().unwrap().reefs[2].to_array();
+    act(Command::Use(Target::Reef(2)), &mut a, &mut game, &mut save);
+    for _ in 0..400 {
+        process_work(&mut a, &mut game, &mut save, 0.05);
+    }
+    assert!(a.dive.is_none() && !a.active().unwrap().pearl_taken(2));
+}
+
+#[test]
+fn the_stones_tell_the_order_and_the_gate_pays_once() {
+    let (mut a, mut game, mut save) = beside(1, |map| map.signs[0]);
+    for step in 0..SIGNS {
+        let at = a.terrain.as_ref().unwrap().signs[step];
+        a.active_mut().unwrap().position = at.to_array();
+        read_signs(&mut a, &mut game);
+        assert!(a.active().unwrap().knows_sign(step));
+    }
+    let tune = a.terrain.as_ref().unwrap().tune();
+    let known = a.active().unwrap().known_tune(a.terrain.as_ref().unwrap());
+    assert_eq!(known, tune.map(Some));
+    let tread = |a: &mut Adventure, game: &mut Game, save: &mut Campaign, symbol| {
+        let at = a.terrain.as_ref().unwrap().plate(symbol);
+        a.active_mut().unwrap().position = at.to_array();
+        act(Command::Use(Target::Plate(symbol)), a, game, save);
+    };
+    // A wrong plate starts over.
+    tread(&mut a, &mut game, &mut save, tune[0]);
+    tread(&mut a, &mut game, &mut save, tune[2]);
+    assert!(a.played.is_empty() && !a.active().unwrap().gate);
+    let stars = save.available_stars();
+    for _ in 0..2 {
+        for symbol in tune {
+            tread(&mut a, &mut game, &mut save, symbol);
+        }
+    }
+    let island = a.active().unwrap();
+    assert!(island.gate && island.amount(Good::Craft) >= 8);
+    assert_eq!((save.feats.gates, save.available_stars()), (1, stars + 1));
+}
+
+#[test]
+fn runaway_animals_turn_up_in_every_region_and_can_be_brought_home() {
+    for region in Region::ALL {
+        let level = Level::at(region as usize * CORE_HARBORS + 4);
+        let found = (0..level.encounter_count()).any(|slot| {
+            (0..12).any(|round| {
+                level
+                    .encounter_in(slot, round)
+                    .is_some_and(|spec| spec.event == Event::Stray && !spec.title.is_empty())
+            })
+        });
+        assert!(found, "{}", level.name);
+    }
+}
+
+#[test]
+fn an_animal_that_follows_leaves_the_arms_free() {
+    let level = Level::at(5);
+    let mut island = Island::new(level);
+    let spec = level.encounter_in(0, 0).unwrap();
+    assert_eq!(spec.event, Event::Stray);
+    island.encounters.visits[0].status = EncounterStatus::Seeking;
+    assert!(island.encounter_pickup(level, 0));
+    assert_eq!(
+        island.encounters.visits[0].status,
+        EncounterStatus::Carrying
+    );
+    assert!(!island.has_cargo() && island.room_for(Good::Wood) > 0);
+    // One errand at a time.
+    assert!(!island.free_for(Event::Fire));
+}
+
+#[test]
+fn books_from_before_the_sea_still_open() {
+    let mut value = serde_json::to_value(Island::new(Level::at(4))).unwrap();
+    let fields = value.as_object_mut().unwrap();
+    for name in ["pearls", "signs", "gate"] {
+        assert!(fields.remove(name).is_some());
+    }
+    let island: Island = serde_json::from_value(value).unwrap();
+    assert_eq!((island.pearl_count(), island.gate), (0, false));
 }

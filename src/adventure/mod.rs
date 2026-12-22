@@ -6,6 +6,7 @@ mod goals;
 mod levels;
 mod logistics;
 mod port_trade;
+mod sea;
 mod simulation;
 pub(crate) mod terrain;
 #[cfg(test)]
@@ -32,6 +33,9 @@ pub(crate) use goals::{Challenge, Objective};
 pub(crate) use levels::{LEVELS, Level};
 pub(crate) use logistics::{DroppedLoad, RESOURCE_REACH};
 pub(crate) use port_trade::{Export, IMPORT_PRICE, IMPORT_UNITS, PLAN_PRICE, monument_name};
+pub(crate) use sea::{
+    Catch, Dip, Dive, ISLET, PEARLS_PER_STAR, REEFS, SEA, SIGNS, SYMBOL_ART, SYMBOLS,
+};
 pub(crate) use simulation::{
     Build, Good, HALL_STORAGE, Island, LANDMARK_REACH, Property, Quest, Task, landmark_bonus,
 };
@@ -52,6 +56,14 @@ pub enum Target {
     Outpost,
     /// A buried treasure right under Nili's nose.
     Dig(usize),
+    /// A place in the sea to dive for a pearl.
+    Reef(usize),
+    /// A carved stone, by its step in the tune.
+    Sign(usize),
+    /// The islet with the old gate.
+    Islet,
+    /// A plate in front of the gate, by its symbol.
+    Plate(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +88,8 @@ pub enum Command {
     CameraView,
     /// The well-timed blow while Nili gathers.
     Strike,
+    /// Up to the air again.
+    Surface,
     /// Nili puts the load on the ground to have her arms free.
     PutDown,
     Use(Target),
@@ -165,6 +179,11 @@ pub struct Adventure {
     pub gait: f32,
     pub work_swing: f32,
     pub harvesting: Option<Harvest>,
+    pub dive: Option<Dive>,
+    /// The plates Nili has stepped on so far.
+    pub played: Vec<usize>,
+    /// Nili was told that she cannot swim with a load.
+    warned: bool,
     /// Golden blows in a row.
     pub rhythm: u32,
     /// Where the hammer is in its beat while Nili builds, in seconds.
@@ -301,7 +320,8 @@ impl Book {
                 damaged = true;
                 continue;
             }
-            if !terrain.accessible(Vec2::from_array(island.position)) {
+            let here = Vec2::from_array(island.position);
+            if !terrain.accessible(here) && !terrain.swimmable(here) {
                 island.position = terrain::HALL_DOOR.to_array();
             }
             if !island.phase.is_finite() {
@@ -356,6 +376,9 @@ impl Default for Adventure {
             gait: 0.0,
             work_swing: 0.0,
             harvesting: None,
+            dive: None,
+            played: Vec::new(),
+            warned: false,
             hammer: 0.0,
             vista: 0.0,
             rhythm: 0,
@@ -441,6 +464,8 @@ impl Adventure {
         self.hand_clock = 0.0;
         self.work_swing = 0.0;
         self.harvesting = None;
+        self.dive = None;
+        self.played.clear();
         self.building = None;
         self.supply_for = None;
         self.finale = None;
@@ -452,7 +477,8 @@ impl Adventure {
 
     fn save(&mut self, game: &mut Game) {
         self.save_clock = 0.0;
-        if self.practice() {
+        // Tests never touch the book of whoever runs them.
+        if self.practice() || cfg!(test) {
             return;
         }
         let result = (|| -> io::Result<()> {
@@ -525,7 +551,7 @@ impl Adventure {
                     Event::Fire => self
                         .encounter_well(slot)
                         .map_or(terrain.shore_intake, |lot| terrain.plots[lot]),
-                    Event::Relic => terrain.finds[slot],
+                    Event::Relic | Event::Stray => terrain.finds[slot],
                     _ => terrain::HALL_DOOR + Vec2::new(-0.53, 0.26),
                 })
             }
@@ -536,6 +562,14 @@ impl Adventure {
             Target::Relic => Some(terrain.relic),
             Target::Outpost => (terrain.level.order_count() > 0).then_some(terrain.outpost),
             Target::Dig(id) => terrain.buried.get(id).copied(),
+            Target::Reef(id) => terrain
+                .reefs
+                .get(id)
+                .copied()
+                .filter(|_| self.active().is_some_and(|i| !i.pearl_taken(id))),
+            Target::Sign(step) => terrain.signs.get(step).copied(),
+            Target::Islet => Some(terrain.landing()),
+            Target::Plate(symbol) => Some(terrain.plate(symbol)),
         }
     }
 
@@ -577,7 +611,7 @@ impl Adventure {
         let island = self.active()?;
         let here = Vec2::from_array(island.position);
         let destination = self.target_position(target)?;
-        let mut path = terrain.route(here, destination, reach(target) - 0.12, &island.lots)?;
+        let mut path = terrain.voyage(here, destination, reach(target) - 0.12, &island.lots)?;
         path.push(here);
         path.reverse();
         Some(path)
@@ -593,7 +627,7 @@ impl Adventure {
         let island = self.active()?;
         let level = self.terrain.as_ref()?.level;
         level.order(island.orders_delivered)?;
-        if island.market.packed.is_some() || island.encounters.carrying().is_some() {
+        if island.market.packed.is_some() || island.holds_visit_cargo() {
             return None;
         }
         if island.shipment.is_some() {
@@ -729,6 +763,9 @@ impl Adventure {
                     Target::Shrine | Target::Outpost => 2.9,
                     Target::Relic => 1.15,
                     Target::Dig(_) => 0.4,
+                    Target::Reef(_) | Target::Plate(_) => 0.5,
+                    Target::Sign(_) => 1.4,
+                    Target::Islet => 1.8,
                     Target::Dropped(_) => 0.55,
                     Target::Encounter(_) | Target::EncounterSource(_) => 1.03,
                     Target::TradeHarbor => 1.50,
@@ -970,6 +1007,12 @@ fn targets(terrain: &Terrain, island: &Island) -> impl Iterator<Item = Target> {
             buried(terrain, island)
                 .filter_map(|(id, gap)| (gap < DIG_REACH).then_some(Target::Dig(id))),
         )
+        .chain(
+            (0..terrain.reefs.len())
+                .filter(|&id| !island.pearl_taken(id))
+                .map(Target::Reef),
+        )
+        .chain((0..if island.gate { 0 } else { SIGNS }).map(Target::Plate))
 }
 
 const DIG_REACH: f32 = 1.35;
@@ -997,6 +1040,10 @@ fn reach(target: Target) -> f32 {
         Target::EncounterSource(_) => 2.55,
         Target::TradeHarbor => 2.65,
         Target::Dig(_) => DIG_REACH,
+        Target::Reef(_) => 1.9,
+        Target::Plate(_) => 0.85,
+        Target::Sign(_) => 1.7,
+        Target::Islet => 1.6,
         _ => 2.4,
     }
 }
@@ -1018,6 +1065,12 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
     match command {
         Command::Enter => {}
         Command::Strike => strike(adventure, game),
+        Command::Surface => {
+            if let Some(dive) = &mut adventure.dive {
+                dive.surface();
+                game.dirty = true;
+            }
+        }
         Command::Atlas => {
             adventure.save(game);
             adventure.practice = None;
@@ -1253,7 +1306,10 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                     adventure.page = slot as u8;
                 }
                 Target::TradeHarbor => act(Command::Trading, adventure, game, save),
-                Target::Dig(_) => act(Command::Use(target), adventure, game, save),
+                Target::Dig(_) | Target::Reef(_) | Target::Plate(_) => {
+                    act(Command::Use(target), adventure, game, save)
+                }
+                Target::Sign(_) | Target::Islet => {}
                 Target::Hall | Target::Shrine | Target::Relic | Target::Outpost => {
                     adventure.target = Some(target);
                     close(game, adventure, Screen::Mission);
@@ -1360,6 +1416,14 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
             }
             if let Target::Dig(id) = target {
                 dig(adventure, game, save, id);
+                return;
+            }
+            if let Target::Reef(id) = target {
+                plunge(adventure, game, id);
+                return;
+            }
+            if let Target::Plate(symbol) = target {
+                step_on_plate(adventure, game, save, symbol);
                 return;
             }
             let Some(island) = adventure.active_mut() else {
@@ -1791,8 +1855,8 @@ fn help_encounter(target: Target, adventure: &mut Adventure, game: &mut Game, sa
             spec.request,
         ),
         (EncounterStatus::Seeking, true) => {
-            if island.has_cargo() {
-                game.adventure_notice("Lade zuerst deine Fracht ab.", false);
+            if !island.free_for(spec.event) {
+                game.adventure_notice("Schließ zuerst die laufende Lieferung ab.", false);
                 return;
             }
             if !island.encounter_pickup(level, slot) {
@@ -1802,7 +1866,11 @@ fn help_encounter(target: Target, adventure: &mut Adventure, game: &mut Game, sa
             (
                 EncounterStatus::Carrying,
                 Some(Target::Encounter(slot)),
-                "Die Fracht ist unterwegs.",
+                if spec.event == Event::Stray {
+                    "Es folgt dir! Bring es nach Hause."
+                } else {
+                    "Die Fracht ist unterwegs."
+                },
             )
         }
         (EncounterStatus::Carrying, false) => {
@@ -2185,6 +2253,15 @@ pub fn step(
             return;
         }
     }
+    if adventure.dive.is_some() {
+        game.walk_axis = Vec2::ZERO;
+        game.stride.rest();
+        adventure.moved = false;
+        if controls.got(controls::A) {
+            act(Command::Surface, adventure, game, save);
+        }
+        return;
+    }
     game.walk_axis = axis;
     if axis.length_squared() > 0.02 && adventure.building.take().is_some() {
         game.dirty = true;
@@ -2222,8 +2299,19 @@ pub fn step(
     {
         let start = Vec2::from_array(island.position);
 
-        let next = terrain.walk(start, delta, &island.lots);
+        // With full arms Nili stays on the beach, unless she is in the water already.
+        let next = if carrying && !terrain.swimmable(start) {
+            terrain.walk(start, delta, &island.lots)
+        } else {
+            terrain.roam(start, delta, &island.lots)
+        };
         let distance = start.distance(next);
+        let held =
+            carrying && distance < 0.01 && terrain.swimmable(start + delta.normalize() * 0.5);
+        if held && !adventure.warned {
+            adventure.warned = true;
+            game.adventure_notice("Mit vollen Armen kann Nili nicht schwimmen.", false);
+        }
         if distance > 0.001 {
             adventure.active_mut().unwrap().position = next.to_array();
             adventure.moved = true;
@@ -2233,6 +2321,7 @@ pub fn step(
     }
     open_chests(adventure, game);
     find_secrets(adventure, game);
+    read_signs(adventure, game);
     let target = adventure.candidate();
     if adventure.target != target {
         adventure.target = target;
@@ -2480,6 +2569,209 @@ fn find_secrets(adventure: &mut Adventure, game: &mut Game) {
     adventure.save(game);
 }
 
+/// Nili takes a deep breath and goes down to the reef.
+fn plunge(adventure: &mut Adventure, game: &mut Game, reef: usize) {
+    let busy = adventure.dive.is_some() || adventure.active().is_none_or(|i| i.pearl_taken(reef));
+    if busy {
+        return;
+    }
+    adventure.strokes = adventure.strokes.wrapping_add(1);
+    let seed = adventure.selected as u32 * 131 + reef as u32 * 29 + adventure.strokes * 977;
+    adventure.dive = Some(Dive::new(reef, seed));
+    adventure.moved = false;
+    adventure.waypoint = None;
+    close(game, adventure, Screen::Walk);
+    game.play_later(Cue::Splash, 0.0, None);
+}
+
+/// Time under water: finds, the way up and what Nili brings along.
+fn dive_on(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign, dt: f32) {
+    let Some(dive) = &mut adventure.dive else {
+        return;
+    };
+    let dip = dive.step(dt);
+    let (reef, bag) = (dive.reef, dive.bag.clone());
+    let Some(terrain) = adventure.terrain.as_ref() else {
+        return;
+    };
+    let level = terrain.level;
+    let at = crate::world::adventure_position(terrain, terrain.reefs[reef]) + Vec3::Y * 1.3;
+    match dip {
+        Dip::Under => return,
+        Dip::Found(catch) => {
+            game.pops.push(at, catch.name(), catch == Catch::Pearl);
+            game.play_later(
+                if catch == Catch::Pearl {
+                    Cue::Star
+                } else {
+                    Cue::Tick
+                },
+                0.0,
+                Some(0.9 + bag.len() as f32 * 0.07),
+            );
+            game.dirty = true;
+            return;
+        }
+        Dip::Surfaced | Dip::Gasped => {}
+    }
+    adventure.dive = None;
+    game.dirty = true;
+    game.play_later(Cue::Splash, 0.0, Some(1.2));
+    // Out of breath, only the first find stays in Nili's hand.
+    let safe = dip == Dip::Surfaced;
+    let kept = &bag[..if safe { bag.len() } else { bag.len().min(1) }];
+    let count = |wanted: Catch| kept.iter().filter(|&&catch| catch == wanted).count() as u16;
+    let (mussels, corals, pearl) = (
+        count(Catch::Mussel),
+        count(Catch::Coral),
+        count(Catch::Pearl) > 0,
+    );
+    let practice = adventure.practice();
+    let Some(island) = adventure.active_mut() else {
+        return;
+    };
+    let mut gains = Vec::new();
+    for (good, units) in [(Good::Food, mussels * 2), (Good::Craft, corals)] {
+        let units = island.add(good, units);
+        if units > 0 {
+            gains.push(format!("+{units} {}", good.name(level.region)));
+        }
+    }
+    let gains = gains.join(" · ");
+    if pearl {
+        island.pearls |= 1 << reef;
+        let found = island.pearl_count();
+        let mut message = format!("Perle {found} von {REEFS}!");
+        if !practice {
+            save.feats.pearls += 1;
+            if save.feats.pearls.is_multiple_of(PEARLS_PER_STAR) {
+                message += " Dazu ein Kleiderstern";
+            }
+            game.save(save);
+        }
+        if !gains.is_empty() {
+            message = format!("{message} · {gains}");
+        }
+        game.pops.push(at, "Eine Perle!", true);
+        game.adventure_toast(message, true);
+        game.play_later(Cue::Goal, 0.1, None);
+    } else if !safe {
+        game.adventure_toast(
+            "Puh, die Luft war alle! Tauch das nächste Mal früher auf.",
+            false,
+        );
+    } else if gains.is_empty() {
+        game.adventure_toast("Noch nichts gefunden. Bleib etwas länger unten.", false);
+    } else {
+        game.adventure_toast(format!("Keine Perle, aber {gains}"), true);
+    }
+    check_victory(adventure, game, save);
+    adventure.save(game);
+}
+
+/// A carved stone tells its step of the tune as soon as Nili stands before it.
+fn read_signs(adventure: &mut Adventure, game: &mut Game) {
+    let Some((terrain, island)) = adventure.terrain.as_ref().zip(adventure.active()) else {
+        return;
+    };
+    let here = Vec2::from_array(island.position);
+    let Some(step) = (0..terrain.signs.len())
+        .find(|&step| !island.knows_sign(step) && terrain.signs[step].distance(here) < 1.7)
+    else {
+        return;
+    };
+    let symbol = SYMBOLS[terrain.tune()[step]];
+    let at = crate::world::adventure_position(terrain, terrain.signs[step]) + Vec3::Y * 1.8;
+    let island = adventure.active_mut().unwrap();
+    island.signs |= 1 << step;
+    let found = island.signs.count_ones();
+    if adventure.waypoint == Some(Target::Sign(step)) {
+        adventure.waypoint = None;
+    }
+    game.pops.push(at, format!("{}. {symbol}", step + 1), true);
+    game.adventure_toast(
+        if found as usize == SIGNS {
+            "Alle Zeichen gelesen! Schwimm zum Tor auf dem Inselchen.".to_owned()
+        } else {
+            format!(
+                "Zeichenstein: {symbol} kommt an Stelle {} · {found} von {SIGNS}",
+                step + 1
+            )
+        },
+        true,
+    );
+    game.play_later(Cue::Star, 0.0, Some(0.9 + step as f32 * 0.1));
+    game.dirty = true;
+    adventure.save(game);
+}
+
+/// One plate before the gate goes down; the right four in a row open it.
+fn step_on_plate(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign, symbol: usize) {
+    let Some((terrain, island)) = adventure.terrain.as_ref().zip(adventure.active()) else {
+        return;
+    };
+    if island.gate {
+        return;
+    }
+    let level = terrain.level;
+    let tune = terrain.tune();
+    let gate = crate::world::adventure_position(terrain, terrain.gate()) + Vec3::Y * 2.0;
+    let plate = crate::world::adventure_position(terrain, terrain.plate(symbol)) + Vec3::Y * 1.6;
+    game.dirty = true;
+    match sea::tread(&tune, &mut adventure.played, symbol) {
+        None => {
+            let step = adventure.played.len();
+            game.pops
+                .push(plate, format!("{step}. {}", SYMBOLS[symbol]), false);
+            game.play_later(Cue::Goal, 0.0, Some(0.8 + step as f32 * 0.12));
+            return;
+        }
+        Some(false) => {
+            let known = adventure
+                .active()
+                .is_some_and(|i| i.signs.count_ones() as usize == SIGNS);
+            game.play_later(Cue::Tick, 0.0, Some(0.6));
+            game.adventure_notice(
+                if known {
+                    "Falsches Zeichen. Fang noch einmal vorne an."
+                } else {
+                    "Falsches Zeichen. Die Steine auf der Insel verraten die Reihenfolge."
+                },
+                false,
+            );
+            return;
+        }
+        Some(true) => {}
+    }
+    let practice = adventure.practice();
+    let Some(island) = adventure.active_mut() else {
+        return;
+    };
+    island.gate = true;
+    let mut gains: Vec<_> = sea::hoard(level)
+        .into_iter()
+        .map(|(good, units)| {
+            let units = island.add(good, units);
+            format!("+{units} {}", good.name(level.region))
+        })
+        .collect();
+    if !practice {
+        save.feats.gates += 1;
+        game.save(save);
+        gains.insert(0, "1 Kleiderstern".to_owned());
+    }
+    adventure.played.clear();
+    adventure.target = None;
+    game.pops.push(gate, "Das Tor geht auf!", true);
+    game.adventure_toast(format!("Hinter dem Tor: {}", gains.join(" · ")), true);
+    game.play_later(Cue::Goal, 0.0, None);
+    for (step, pitch) in [0.94, 1.12, 1.26].into_iter().enumerate() {
+        game.play_later(Cue::Star, 0.2 + step as f32 * 0.18, Some(pitch));
+    }
+    check_victory(adventure, game, save);
+    adventure.save(game);
+}
+
 /// How long the camera shows the view from the summit.
 const VISTA: f32 = 5.0;
 
@@ -2559,6 +2851,9 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
     adventure.work_swing = (adventure.work_swing - dt).max(0.0);
     adventure.save_clock += dt;
     adventure.vista = (adventure.vista - dt).max(0.0);
+    if adventure.screen == Screen::Walk {
+        dive_on(adventure, game, save, dt);
+    }
     adventure.hammer = if building.is_some() {
         (adventure.hammer + dt) % BEAT
     } else {

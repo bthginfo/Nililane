@@ -27,8 +27,7 @@ pub(crate) struct PetJoint {
     part: Part,
 }
 
-/// A pet as it stands, for the photo studio.
-#[cfg(test)]
+/// A pet as it stands.
 pub(super) fn figure(cat: bool) -> Vec<(Mesh, Transform)> {
     let (coat, fur) = colours(cat);
     let mut parts = vec![

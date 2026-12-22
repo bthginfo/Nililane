@@ -200,7 +200,11 @@ impl Guide<'_> {
             let person = spec.author.split(" · ").next().unwrap_or(spec.author);
             return Advice::new(
                 spec.icon(),
-                format!("Bring die Fracht zu {person}."),
+                if spec.event == Event::Stray {
+                    format!("Bring das Tier zurück zu {person}.")
+                } else {
+                    format!("Bring die Fracht zu {person}.")
+                },
                 Some(Target::Encounter(slot)),
             );
         }
@@ -458,6 +462,8 @@ impl Guide<'_> {
                 Challenge::Crossings(_) => self.earn_marks(0),
                 Challenge::Vein(_) => self.vein(),
                 Challenge::Harvest(good, n) => self.harvest(good, n),
+                Challenge::Pearls(_) => self.reef(),
+                Challenge::Gate => self.gate(),
             };
             if advice.is_some() {
                 return advice;
@@ -519,6 +525,7 @@ impl Guide<'_> {
                     let text = match spec.event {
                         Event::Fire => "Hol Wasser zum Löschen.".to_owned(),
                         Event::Relic => "Hol das Fundstück vom Hang.".to_owned(),
+                        Event::Stray => "Such das weggelaufene Tier.".to_owned(),
                         _ => format!("Hol die Fracht für {person} im Rathaus."),
                     };
                     return Advice::new(spec.icon(), text, Some(Target::EncounterSource(slot)));
@@ -527,6 +534,46 @@ impl Guide<'_> {
             }
         }
         None
+    }
+
+    fn nearest(&self, spots: impl Iterator<Item = (Target, Vec2)>) -> Option<Target> {
+        spots
+            .min_by(|a, b| {
+                let far = |at: Vec2| at.distance_squared(self.here);
+                far(a.1).total_cmp(&far(b.1))
+            })
+            .map(|(target, _)| target)
+    }
+
+    fn reef(&self) -> Option<Advice> {
+        let reefs = self.map.reefs.iter().enumerate();
+        let target = self.nearest(
+            reefs
+                .filter(|&(id, _)| !self.island.pearl_taken(id))
+                .map(|(id, &at)| (Target::Reef(id), at)),
+        )?;
+        Advice::new(
+            "pearl",
+            "Schwimm zu den Korallen und tauch nach der Perle.",
+            Some(target),
+        )
+    }
+
+    fn gate(&self) -> Option<Advice> {
+        let signs = self.map.signs.iter().enumerate();
+        let target = self.nearest(
+            signs
+                .filter(|&(step, _)| !self.island.knows_sign(step))
+                .map(|(step, &at)| (Target::Sign(step), at)),
+        );
+        if target.is_some() {
+            return Advice::new("gate", "Lies die Zeichensteine auf der Insel.", target);
+        }
+        Advice::new(
+            "gate",
+            "Schwimm zum Inselchen und öffne das alte Tor.",
+            Some(Target::Islet),
+        )
     }
 
     /// More citizens: a new home early on, later an upgrade that saves a building plot.

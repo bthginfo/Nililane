@@ -15,6 +15,7 @@ mod architecture;
 mod buildings;
 mod clay;
 mod clothes;
+pub(crate) mod coast;
 mod construction;
 pub(crate) mod critters;
 mod encounter;

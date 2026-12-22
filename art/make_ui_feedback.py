@@ -1,4 +1,4 @@
-"""Synthesize the soft interface cues: focus tick, report stars and goal check.
+"""Synthesize the soft interface cues: focus tick, report stars, goal check and splash.
 
 The cues follow make_audio.py: mono 22.05 kHz, struck partials with a short
 attack, quiet enough to sit under the harbor music. Run from the repository
@@ -80,6 +80,23 @@ def goal():
     write("ui_goal", tone)
 
 
+def splash():
+    """A plop and falling drops when Nili goes under and comes up again."""
+    t = timeline(0.72)
+    rng = np.random.default_rng(97)
+    noise = rng.uniform(-1, 1, t.size)
+    soft = np.convolve(noise, np.ones(9) / 9, mode="same")
+    wash = soft * np.minimum(1.0, t * 60) * np.exp(-t * 7.5) * 0.62
+    sweep = 2 * np.pi * np.cumsum(170 + 330 * np.exp(-t * 16)) / RATE
+    plop = np.sin(sweep) * np.exp(-t * 15) * 0.42
+    drops = sum(
+        struck(t, start, note, 34.0, volume, 0.05)
+        for start, note, volume in [(0.20, 930, 0.10), (0.29, 1240, 0.08), (0.41, 1050, 0.06), (0.50, 1480, 0.04)]
+    )
+    write("splash", wash + plop + drops)
+
+
 tick()
 star()
 goal()
+splash()

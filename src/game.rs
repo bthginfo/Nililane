@@ -180,6 +180,8 @@ pub(crate) enum Cue {
     Star,
     /// A harbor goal was just completed.
     Goal,
+    /// Nili goes under water or comes up again.
+    Splash,
 }
 
 impl Cue {
@@ -210,6 +212,7 @@ impl Cue {
             Cue::Tip => "embedded://audio/ui_star.wav",
             Cue::Star => "embedded://audio/ui_star.wav",
             Cue::Goal => "embedded://audio/ui_goal.wav",
+            Cue::Splash => "embedded://audio/splash.wav",
         }
     }
 
@@ -220,7 +223,7 @@ impl Cue {
             Cue::Sale | Cue::Tip => 0.24,
             Cue::Confirm | Cue::Back => 0.31,
             Cue::Blocked => 0.33,
-            Cue::Harvest(_) | Cue::Street(_) => 0.34,
+            Cue::Harvest(_) | Cue::Street(_) | Cue::Splash => 0.34,
             Cue::Ferry | Cue::Alert | Cue::Aid | Cue::Day => 0.36,
             Cue::Build | Cue::Hammer | Cue::CastOff => 0.37,
             Cue::Star | Cue::Goal => 0.38,

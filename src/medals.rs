@@ -22,6 +22,10 @@ pub struct Feats {
     /// Wagers won; each one is a star for the wardrobe.
     #[serde(default)]
     pub wagers: u16,
+    /// Pearls from the sea around the adventure islands.
+    pub pearls: u32,
+    /// Old gates opened on the islets; each one is a star for the wardrobe.
+    pub gates: u16,
     /// The welcome gift after the very first day.
     #[serde(default)]
     pub welcomed: bool,

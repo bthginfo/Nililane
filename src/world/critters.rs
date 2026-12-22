@@ -83,7 +83,7 @@ pub(crate) fn spawn(
         let a = unit(seed + i * 17) * std::f32::consts::TAU;
         let r = 5.0 + unit(seed + i * 31) * 18.0;
         let p = Vec2::new(a.cos() * r * 1.2, a.sin() * r);
-        if terrain.shore(p) < 3.0 || terrain.height(p) > 3.0 {
+        if terrain.beach(p) < 3.0 || terrain.height(p) > 3.0 {
             continue;
         }
         fireflies += 1;
@@ -106,7 +106,7 @@ pub(crate) fn spawn(
     for i in 0..5_u32 {
         let a = unit(seed + i * 59 + 5) * std::f32::consts::TAU;
         let direction = Vec2::from_angle(a);
-        let coast = direction * (terrain.shore(direction) + 1.0 - 2.5);
+        let coast = direction * (terrain.beach(direction) + 1.0 - 2.5);
         root.spawn((
             Gull {
                 centre: v(coast.x, 3.6 + unit(seed + i * 7) * 1.6, coast.y),
@@ -138,7 +138,7 @@ pub(crate) fn spawn(
         let a = unit(seed + i * 13) * std::f32::consts::TAU;
         let r = 6.0 + unit(seed + i * 29) * 20.0;
         let p = Vec2::new(a.cos() * r * 1.2, a.sin() * r);
-        if terrain.shore(p) < 3.0 || terrain.height(p) > 3.0 {
+        if terrain.beach(p) < 3.0 || terrain.height(p) > 3.0 {
             continue;
         }
         placed += 1;

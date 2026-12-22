@@ -1,5 +1,26 @@
 # Spielreview und Abnahme
 
+## Schwimmen, Perlen und das alte Tor (Quellcode nach 3.8.1)
+
+- Anlass war Jonas' Kritik an den Abenteuerinseln: Abwechslung 4 von 10, keine
+  echten Geheimnisse, zu viel Schleppen.
+- Tests prüfen für alle 60 Inseln: Inselchen, vier Riffe und vier Zeichensteine
+  sind da und erreichbar, und jede Insel lässt sich mit den neuen Zielen
+  abschließen. Bürger schwimmen nicht und kommen nicht aufs Inselchen.
+- Weitere Tests: Eine Perle zählt je Riff einmal, das Tor zahlt einmal, wer die
+  Luft aufbraucht, bekommt keine Perle, und ältere Spielstände laden weiter.
+- Auf Bildschirmfotos angesehen: Schwimmen, Tauchen, Tor zu und offen,
+  Zeichensteine, Kätzchen und Inselkarte in den Salzgärten, dazu das Tauchen
+  in der Handy-Vorschau. Die Tore der anderen vier Regionen wurden nur als
+  einzelne Modelle angesehen, nicht im Spiel.
+- Dabei behoben: Risse im Wasser auf offener See, und ein Kätzchen, das bei
+  niedriger Bildrate zurückblieb.
+- Tests schreiben nicht mehr in den Abenteuer-Spielstand des Rechners.
+- Kein Testspieler hat diesen Stand gespielt. Ob die Inseln jetzt mehr Spaß
+  machen, ist also offen.
+- 189 Rust-Tests sind bestanden, drei sind ausgeklammert. Alles lief auf einem
+  Software-Renderer unter Linux, nicht auf einem echten Gerät.
+
 ## Raue See und ein eigenes Spiel je Region (Quellcode nach 3.8.1)
 
 - Neu sind der schwere Modus „Raue See“ und fünf Gassenspiele, die es nur in

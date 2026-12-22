@@ -132,6 +132,45 @@ pub(super) fn shots(set: &str) -> Vec<Shot> {
             }
             shots
         }
+        "insel" => {
+            let still = |mesh| vec![(mesh, Transform::IDENTITY)];
+            let mut shots = vec![
+                Shot::new("pearl", still(super::coast::pearl(true))).from(0.35, 0.62),
+                Shot::new("mussel", still(super::coast::pearl(false))).from(0.15, 0.10),
+                Shot::new("coral", still(super::coast::twig())).from(0.1, 0.12),
+                Shot::new(
+                    "gate",
+                    super::coast::closed_gate(Region::Greece)
+                        .into_iter()
+                        .map(|mesh| (mesh, Transform::IDENTITY))
+                        .collect(),
+                )
+                .from(0.30, 0.16),
+            ];
+            for symbol in 0..crate::adventure::SIGNS {
+                shots.push(
+                    Shot::new(format!("sign_{symbol}"), still(super::coast::token(symbol)))
+                        .from(0.0, 1.20),
+                );
+            }
+            shots
+        }
+        "tore" => Region::ALL
+            .into_iter()
+            .map(|region| {
+                let parts =
+                    super::coast::closed_gate(region)
+                        .into_iter()
+                        .chain([super::trinkets::chest()
+                            .scaled_by(Vec3::splat(0.95))
+                            .translated_by(Vec3::new(0.0, 0.10, -0.17))]);
+                Shot::new(
+                    format!("tor_{}", region as usize),
+                    parts.map(|mesh| (mesh, Transform::IDENTITY)).collect(),
+                )
+                .from(0.18, 0.40)
+            })
+            .collect(),
         "spielzeug" => super::play::THINGS
             .into_iter()
             .map(|thing| {

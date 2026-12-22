@@ -12,6 +12,8 @@ pub enum Event {
     Fever,
     Festival,
     Relic,
+    /// An animal that ran away and follows Nili home.
+    Stray,
 }
 
 #[derive(Clone, Copy)]
@@ -33,6 +35,7 @@ impl Event {
             Self::Fever => "herb_garden",
             Self::Festival => "star",
             Self::Relic => "shrine",
+            Self::Stray => "cat",
         }
     }
 }
@@ -48,7 +51,7 @@ impl Encounter {
             Event::Fire => 2.7,
             Event::Fever => 3.5,
             Event::Festival => 4.0,
-            Event::Arrival | Event::Relic => 1.4,
+            Event::Arrival | Event::Relic | Event::Stray => 1.4,
         }
     }
 
@@ -58,6 +61,7 @@ impl Encounter {
             Status::Seeking => match self.event {
                 Event::Fire => "Wasser schöpfen",
                 Event::Relic => "Fundstück aufnehmen",
+                Event::Stray => "Tier anlocken",
                 _ => "Fracht packen",
             },
             Status::Carrying => match self.event {
@@ -66,6 +70,7 @@ impl Encounter {
                 Event::Fever => "Vorräte übergeben",
                 Event::Festival => "Festmahl bringen",
                 Event::Relic => "Fundstück zurückbringen",
+                Event::Stray => "Tier zurückbringen",
                 Event::Arrival => "Ladung übergeben",
             },
             Status::Working => "Hilfe läuft",
@@ -222,7 +227,8 @@ impl Island {
                     && (!wish || wanted.contains(&spec.event))
             })
         };
-        let mut rounds = (1..=6).map(|step| round.wrapping_add(step));
+        // Every place sees each event within twelve rounds.
+        let mut rounds = (1..=12).map(|step| round.wrapping_add(step));
         let wished = rounds.clone().find(|next| fresh(next, true));
         wished
             .or_else(|| rounds.find(|next| fresh(next, false)))
@@ -233,7 +239,7 @@ impl Island {
         let Some(spec) = self.encounter(level, slot) else {
             return false;
         };
-        if self.encounters.visits[slot].status != Status::Seeking || self.has_cargo() {
+        if self.encounters.visits[slot].status != Status::Seeking || !self.free_for(spec.event) {
             return false;
         }
         if let Some((good, units)) = spec.cargo {
@@ -244,6 +250,11 @@ impl Island {
         }
         self.encounters.changed(slot, Status::Carrying);
         true
+    }
+
+    /// Whether Nili can take over the cargo or the animal of such a visit now.
+    pub fn free_for(&self, event: Event) -> bool {
+        self.encounters.carrying().is_none() && (event == Event::Stray || !self.has_cargo())
     }
 
     pub fn return_encounter_cargo(&mut self, level: Level) -> bool {
@@ -286,6 +297,14 @@ impl Level {
         let region = self.region as usize;
         let event = [Arrival, Festival, Fire, Fever, Ruin, Relic]
             [(self.stage + region * 2 + slot * 2 + usize::from(round)) % 6];
+        // Finds and runaway animals take turns; both are looked for on the island, so a
+        // visit that has begun can go on after an update.
+        let turn = self.stage + region + slot + usize::from(round) / 6;
+        let event = if event == Relic && turn % 2 == 1 {
+            Stray
+        } else {
+            event
+        };
         let count = 4 + (self.stage / 3) as u16;
         let (title, author, request, cargo, reward) = match event {
             Arrival => (
@@ -407,6 +426,25 @@ impl Level {
                 "Am markierten Hang liegt ein Fundstück. Bring es zum kleinen Heiligtum zurück.",
                 None,
                 (Tools, count + 2),
+            ),
+            Stray => (
+                [
+                    "Das ausgerissene Kätzchen",
+                    "Ein Welpe ist weggelaufen",
+                    "Die Tempelkatze ist fort",
+                    "Der kleine Hund vom Fjord",
+                    "Die Katze der Karawane",
+                ][region],
+                [
+                    "Iris · Töpferin",
+                    "Marcus · Hirte",
+                    "Mei · Tempelhüterin",
+                    "Sven · Fischer",
+                    "Salma · Händlerin",
+                ][region],
+                "Es hat sich am markierten Ort versteckt. Geh hin, dann folgt es dir nach Hause.",
+                None,
+                (Craft, count + 2),
             ),
         };
         let mut reward = reward;

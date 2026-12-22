@@ -176,7 +176,7 @@ const DARK_OAK: Tint = [112, 71, 44];
 const BRASS: Tint = [226, 178, 88];
 
 /// The chest without its lid, filled to the brim. The front looks along +z.
-fn chest() -> Mesh {
+pub(super) fn chest() -> Mesh {
     let mut mesh = Batch::default();
     mesh.slab(v(0.0, 0.05, 0.0), v(0.92, 0.09, 0.62), DARK_OAK);
     mesh.slab(v(0.0, 0.25, 0.0), v(0.86, 0.36, 0.56), OAK);
