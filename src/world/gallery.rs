@@ -1,6 +1,9 @@
 //! What the photo studio can show, by name of the set.
 
-use bevy::{prelude::*, render::mesh::MeshAabb};
+use bevy::{
+    prelude::*,
+    render::mesh::{MeshAabb, VertexAttributeValues},
+};
 
 use crate::{
     adventure::Build,
@@ -321,10 +324,20 @@ fn harbor(chapter: usize) -> Shot {
 fn cover(region: usize) -> Shot {
     let (mut parts, sea) = super::adventure::vista(region * 12 + 4);
     // Nili welcomes everybody in the foreground.
-    let place = Transform::from_xyz(8.6, 0.30, 4.6)
-        .with_rotation(Quat::from_rotation_y(0.30))
+    let place = Transform::from_xyz(14.6, 0.30, 4.4)
+        .with_rotation(Quat::from_rotation_y(0.10))
         .with_scale(Vec3::splat(2.7));
-    for (mesh, at) in nili::figure(&[], true) {
+    for (mut mesh, at) in nili::figure(&[], true) {
+        // The bright scenery washes the pale lilac out, so it starts deeper.
+        if let Some(VertexAttributeValues::Float32x4(colors)) =
+            mesh.attribute_mut(Mesh::ATTRIBUTE_COLOR)
+        {
+            for color in colors {
+                color[0] *= 0.74;
+                color[1] *= 0.64;
+                color[2] *= 0.82;
+            }
+        }
         parts.push((mesh, place * at));
     }
     let mut shot = Shot::new(format!("adventure_cover_{region}"), parts);

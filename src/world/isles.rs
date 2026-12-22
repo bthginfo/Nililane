@@ -57,8 +57,8 @@ fn look(region: Region) -> Look {
         Region::Japan => Look {
             sand: [230, 214, 178],
             grass: [118, 164, 116],
-            cliff: [142, 146, 146],
-            snow: 0.80,
+            cliff: [134, 146, 122],
+            snow: 9.0,
             air: [146, 194, 204],
             peaks: 3,
             trees: 34,

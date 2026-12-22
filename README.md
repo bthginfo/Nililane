@@ -224,10 +224,18 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
 - **Trinkgeld.** Zufriedene Gäste lassen Münzen in der Gasse liegen. Lauf
   darüber, um sie einzusammeln. Jede fünfte Münze in Folge bringt einen Bonus.
 - **Glücksbringer.** Ab dem zweiten Tag wählst du morgens einen von drei, zum
-  Beispiel „Magnetmuschel“ oder „Flinke Füße“. Er wirkt bis zum Abend.
+  Beispiel „Magnetmuschel“ oder „Flinke Füße“. Er wirkt den ganzen Spieltag.
 - **Schwung.** Läuft Nili weiter geradeaus, geht es schneller voran.
 - **Ehrengast.** An vielen Tagen kommt mit der Fähre jemand mit Krone. Wird
   der Wunsch erfüllt, regnet es Münzen in die Gasse.
+- **Gassenspiele.** Mehrmals am Tag lädt ein Schild zum Mitspielen ein. Es
+  gibt acht Spiele, darunter Angeln, Verstecken, Tanzen und Obstregen. An
+  jedem Tag kommen andere, das erste schon am ersten Morgen.
+- **Zwischenfälle mit Folgen.** Bei Brand, Scherben oder losem Sonnensegel
+  verkauft der Laden nichts, bis Nili hilft. Schnelle Hilfe bringt mehr ein.
+- **Nilis Wette.** Morgens kannst du auf ein schwereres Tagesziel wetten und
+  den Einsatz verdoppeln. Gewinn und Verlust wachsen mit der Reise.
+- **Album.** Funde aus Gassen und Inseln sammelt Nili in einem Album.
 
 **Mehr zu tun auf den Inseln**
 
@@ -238,6 +246,18 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
   findet, bekommt eine Belohnung.
 - **Geschenke.** Nach je zwei Inselzielen darfst du dir etwas aussuchen, zum
   Beispiel einen größeren Rucksack oder schnellere Werkstätten.
+- **Vergrabene Schätze.** Nili erschnüffelt drei Schätze je Insel. Der erste
+  ist ein nützliches Fundstück, der letzte kommt ins Album.
+- **Gipfel und Flaschenpost.** Jede Insel hat einen Aussichtspunkt und am
+  Strand eine Flaschenpost mit Schatzkarte.
+- **Mitbauen im Takt.** Auf der Baustelle zählt der Rhythmus der Schläge.
+
+**Licht und Landschaft**
+
+- Abends steht die Sonne tief, eine Lichtbahn liegt auf dem Meer und die
+  Fenster gehen nacheinander an. Nachts übernimmt der Mond.
+- Hügel haben Felsstufen, Blumen wachsen in Gruppen, und auf den Inseln am
+  Horizont stehen Dörfer.
 
 ## Neu in 3.8.1
 
