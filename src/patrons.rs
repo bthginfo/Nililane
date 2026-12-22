@@ -106,7 +106,7 @@ pub fn request(chapter: usize, goal: Goal) -> &'static str {
         Theme::Sell => [
             "Riechst du das? Alles frisch! Jetzt brauchen wir nur noch Kundschaft.",
             "Die Körbe sind voll. Hilfst du mir, sie leer zu bekommen?",
-            "Heute wird verkauft, bis die Sonne untergeht!",
+            "Heute wird verkauft, bis der letzte Gast geht!",
         ],
         Theme::Nili => [
             "Du bist doch schnell zu Fuß, Nili. Ich brauch dich!",

@@ -288,6 +288,8 @@ pub struct Game {
     /// The panel explanation that is open, if any.
     pub info: Option<ui::Info>,
     pub return_to_guests: bool,
+    /// The wardrobe was opened from the lane, not from the pause menu.
+    pub from_lane: bool,
     pub job: Option<Job>,
     pub nearby: Option<Nearby>,
     pub destination: Option<usize>,
@@ -465,6 +467,7 @@ impl Default for Game {
             review_reason: None,
             info: None,
             return_to_guests: false,
+            from_lane: false,
             job: None,
             nearby: None,
             destination: None,
@@ -936,7 +939,11 @@ pub fn frame(
             && incident_before.is_none()
         {
             game.message(
-                format!("{} · Schnelle Hilfe lohnt sich", event.event_name()),
+                if event.shuts() {
+                    format!("{}! Der Laden ist zu, bis Nili hilft", event.event_name())
+                } else {
+                    format!("{} · Schnelle Hilfe lohnt sich", event.event_name())
+                },
                 Cue::Alert,
             );
             game.dirty = true;
@@ -1488,7 +1495,9 @@ fn call_play(game: &mut Game, town: &Town) {
         return;
     };
     let key = (town.chapter, town.day, open.slot);
-    if game.called == Some(key) || game.round.is_some() || game.note_left > 0.0 {
+    // Nobody can join in the middle of a tour, so the call waits for its end.
+    let touring = matches!(&town.phase, Phase::Open(day) if day.route.is_some());
+    if game.called == Some(key) || game.round.is_some() || game.note_left > 0.0 || touring {
         return;
     }
     game.called = Some(key);
@@ -1553,6 +1562,7 @@ fn drive_play(game: &mut Game, save: &mut Campaign, axis: Vec2, act: bool, dt: f
     }
     let at = Vec2::from_array(nili.position);
     let was = round.busy();
+    let near = round.near;
     for cheer in round.step(at, act, dt) {
         let great = cheer.tone == Tone::Great;
         match cheer.tone {
@@ -1565,6 +1575,7 @@ fn drive_play(game: &mut Game, save: &mut Campaign, axis: Vec2, act: bool, dt: f
         }
         game.pops.push(cheer.at, cheer.text, great);
     }
+    game.dirty |= round.near != near;
     if round.busy() && !was && round.play != Play::Fishing {
         // Nili bends down for a look or a dig.
         game.street_action = Some((usize::MAX, Activity::Scraps, game.clock));
@@ -1587,6 +1598,7 @@ fn drive_play(game: &mut Game, save: &mut Campaign, axis: Vec2, act: bool, dt: f
                 .map(|news| (news, crate::album::name(region, round.play)))
         };
         let _ = renown;
+        welcome(game, save);
         game.prize = Some(Prize { stars, coins, find });
         for n in 0..stars {
             game.play_later(Cue::Star, 0.15 + f32::from(n) * 0.24, None);
@@ -1689,7 +1701,7 @@ fn medal_news(game: &mut Game, save: &Campaign, before: [usize; Medal::ALL.len()
 }
 
 /// How long a choice that opened by itself waits for a deliberate click.
-const GUARD: f32 = 0.45;
+const GUARD: f32 = 0.9;
 
 fn finish_day(game: &mut Game, save: &mut Campaign) {
     let medals = medals::tiers(save);
@@ -1709,27 +1721,40 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
             town.totals.income + town.totals.caravan_income,
         );
         let tally = report.tally.clone();
-        let won = report.wager == Some(true);
+        let won = if report.wager == Some(true) {
+            town.wager_stars()
+        } else {
+            0
+        };
         if stars > 0 {
             save.record(chapter, day, stars);
             save.record_income(chapter, income);
         }
         if !save.in_tutorial() {
             save.feats.book(&tally);
-            save.feats.wagers += u16::from(won);
+            save.feats.wagers += won;
         }
         game.cue = Some(if stars > 0 { Cue::Earned } else { Cue::Day });
     }
     medal_news(game, save, medals);
-    if !save.feats.welcomed {
-        save.feats.welcomed = true;
-        game.message(
-            format!("Willkommensgeschenk · {} Kleidersterne", medals::WELCOME),
-            Cue::Star,
-        );
-    }
+    welcome(game, save);
     game.show(Panel::Report);
     game.save(save);
+}
+
+/// The first game or, at the latest, the first evening brings stars for new clothes.
+fn welcome(game: &mut Game, save: &mut Campaign) {
+    if save.feats.welcomed || save.in_tutorial() {
+        return;
+    }
+    save.feats.welcomed = true;
+    game.message(
+        format!(
+            "Geschenk: {} Kleidersterne! Schau in Nilis Garderobe.",
+            medals::WELCOME
+        ),
+        Cue::Star,
+    );
 }
 
 fn delivery_notice(game: &mut Game, save: &Campaign, route: Route) {
@@ -2112,7 +2137,8 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                         Panel::Album => Action::Album,
                         _ => Action::Guide,
                     };
-                    game.show(if game.view == View::Street {
+                    let lane = game.panel == Panel::Wardrobe && game.from_lane;
+                    game.show(if game.view == View::Street && !lane {
                         Panel::Pause
                     } else {
                         Panel::None
@@ -2152,7 +2178,10 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
             }
         }
         Action::Options => game.show(Panel::Options),
-        Action::Wardrobe => game.show(Panel::Wardrobe),
+        Action::Wardrobe => {
+            game.from_lane = game.view == View::Street && game.panel == Panel::None;
+            game.show(Panel::Wardrobe);
+        }
         Action::Medals => game.show(Panel::Medals),
         Action::Album => {
             // The islands turn to their own page when something is dug up.
@@ -2482,8 +2511,9 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 } else {
                     game.message(
                         format!(
-                            "Für die Wette brauchst du {} Münzen.",
-                            crate::model::WAGER_STAKE
+                            "Für die Wette brauchst du {} {}.",
+                            town.wager_stake(),
+                            chapter.region.currency()
                         ),
                         Cue::Blocked,
                     );

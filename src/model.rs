@@ -1068,6 +1068,11 @@ impl Favor {
         )
     }
 
+    /// The shop sells nothing until somebody has helped.
+    pub fn shuts(self) -> bool {
+        matches!(self, Self::Fire | Self::BrokenJars | Self::ShadeSail)
+    }
+
     pub fn event_name(self) -> &'static str {
         match self {
             Self::Fire => "Ofenbrand",
@@ -1422,6 +1427,9 @@ pub struct Day {
     /// The street games that are already played, one bit per slot.
     #[serde(default)]
     pub games_played: u8,
+    /// A shop with an incident and since when it cannot sell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shut: Option<(u8, f32)>,
     #[serde(default)]
     pub rice_harvest: u16,
     #[serde(default)]
@@ -1881,13 +1889,9 @@ impl DailyContract {
     }
 }
 
-/// What a lost wager costs and a won one pays, besides a star for the wardrobe.
-pub const WAGER_STAKE: u32 = 8;
-pub const WAGER_PRIZE: u32 = 16;
-
 /// An incident solved this soon after it appears earns an extra reward.
 pub const RUSH_SECONDS: f32 = 20.0;
-pub const RUSH_COINS: u32 = 3;
+pub const RUSH_COINS: u32 = 6;
 pub const RUSH_RENOWN: u32 = 2;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -1962,6 +1966,9 @@ pub struct Town {
     /// The day for which Nili has a wager running; zero means none.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub wager: u32,
+    /// The wager runs on the bold terms: a higher target, more to win and to lose.
+    #[serde(default)]
+    pub bold: bool,
 }
 
 /// How many quests of the chain are open at the same time.
@@ -2110,7 +2117,17 @@ impl Town {
 
     /// The harder version of the daily extra that Nili may bet on, if there is room for one.
     pub fn wager_offer(&self, chapter: &Chapter) -> Option<DailyContract> {
-        let more = |goal: u32, percent: u32| (goal * percent).div_ceil(100).max(goal + 1);
+        self.wager_terms(chapter, self.betting() && self.bold)
+    }
+
+    fn wager_terms(&self, chapter: &Chapter, bold: bool) -> Option<DailyContract> {
+        // A bold wager asks for half as much again on top.
+        let more = |goal: u32, percent: u32| {
+            let percent = if bold { percent * 3 / 2 - 50 } else { percent };
+            (goal * percent)
+                .div_ceil(100)
+                .max(goal + 1 + u32::from(bold))
+        };
         let contract = self.daily_contract(chapter)?;
         Some(match contract {
             DailyContract::Specialty(age, goal) => {
@@ -2129,7 +2146,9 @@ impl Town {
             DailyContract::Turnover(goal) => DailyContract::Turnover(more(goal, 125)),
             DailyContract::Tips(goal) => DailyContract::Tips(more(goal, 150)),
             DailyContract::Streak(goal) => DailyContract::Streak(more(goal, 150)),
-            DailyContract::Tours(goal) if goal < 4 => DailyContract::Tours(goal + 1),
+            DailyContract::Tours(goal) if goal + u32::from(bold) < 5 => {
+                DailyContract::Tours(goal + 1 + u32::from(bold))
+            }
             // Variety and street help cannot always go higher.
             _ => return None,
         })
@@ -2145,13 +2164,47 @@ impl Town {
             return false;
         }
         if self.betting() {
-            self.wager = 0;
-        } else if self.coins >= WAGER_STAKE {
+            // A second press dares more, a third one calls everything off.
+            if self.can_dare(chapter) {
+                self.bold = true;
+            } else {
+                self.wager = 0;
+                self.bold = false;
+            }
+        } else if self.coins >= self.wager_stake() {
             self.wager = self.day;
+            self.bold = false;
         } else {
             return false;
         }
         true
+    }
+
+    /// Whether the running wager can still be raised.
+    pub fn can_dare(&self, chapter: &Chapter) -> bool {
+        self.betting()
+            && !self.bold
+            && self.coins >= self.stake(true)
+            && self.wager_terms(chapter, true).is_some()
+    }
+
+    /// Later harbors play for more, because the purse is fuller there.
+    fn stake(&self, bold: bool) -> u32 {
+        (8 + self.chapter as u32 / 3) * if bold { 3 } else { 1 }
+    }
+
+    /// What a lost wager costs.
+    pub fn wager_stake(&self) -> u32 {
+        self.stake(self.bold && self.wager == self.day)
+    }
+
+    /// What a won wager pays, besides stars for the wardrobe.
+    pub fn wager_prize(&self) -> u32 {
+        self.wager_stake() * 2
+    }
+
+    pub fn wager_stars(&self) -> u16 {
+        1 + u16::from(self.bold && self.wager == self.day)
     }
 
     /// Today's themed visitors, as planned in the morning or as they happen.
@@ -2298,6 +2351,7 @@ impl Town {
             thanked: 0,
             gifts: Vec::new(),
             wager: 0,
+            bold: false,
         }
     }
 
@@ -3016,6 +3070,7 @@ impl Town {
             Phase::Open(day) => day.as_ref().clone(),
             _ => self.day_plan(chapter, production),
         };
+        day.shut = None;
         let stock = day.stock[lot];
         day.stock[lot] = u16::MAX;
         let mut visits: Vec<_> = std::mem::take(&mut day.visits)
@@ -3174,6 +3229,7 @@ impl Town {
             sales: self.sales,
             favor: self.next_favor(chapter),
             favor_at: None,
+            shut: None,
             nili_at: Stop::Quay,
             route: None,
             nili: None,
@@ -3364,9 +3420,16 @@ impl Town {
         let order = trade_order(chapter, self.chapter);
         let rush = self.rush_deadline(chapter);
         let wreaths = self.keepsakes(Keepsake::Wreath);
+        let shut = match &self.phase {
+            Phase::Open(day) if day.favor.shuts() && day.favor_at.is_none() => self
+                .incident_lot(chapter, day.favor)
+                .map(|lot| (lot as u8, self.favor_ready_at(chapter, day.favor))),
+            _ => None,
+        };
         let Phase::Open(day) = &mut self.phase else {
             return false;
         };
+        day.shut = shut;
         let until = (day.seconds + elapsed).min(chapter.day_seconds());
         if let Some(route) = day
             .route
@@ -3440,8 +3503,8 @@ impl Town {
         });
         self.coins += tally.income + grant;
         match wager {
-            Some(true) => self.coins += WAGER_PRIZE,
-            Some(false) => self.coins = self.coins.saturating_sub(WAGER_STAKE),
+            Some(true) => self.coins += self.wager_prize(),
+            Some(false) => self.coins = self.coins.saturating_sub(self.wager_stake()),
             None => {}
         }
         self.phase = Phase::Report(Box::new(Report {
@@ -3958,6 +4021,7 @@ fn finish_favor(
     day.tally.reputation += 2;
     day.tally.favors += 1;
     day.favor_at = Some(lot as u8);
+    day.shut = None;
     if day.favor.incident() && rush.is_some_and(|deadline| at <= deadline) {
         day.tally.income += RUSH_COINS;
         day.tally.reputation += RUSH_RENOWN;
@@ -4020,7 +4084,11 @@ fn target(
             Some(Miss::Walk)
         } else if visit.wants.priced() && building.price as u8 > visit.budget as u8 {
             Some(Miss::Price)
-        } else if day.stock[lot] == 0 {
+        } else if day.stock[lot] == 0
+            || day
+                .shut
+                .is_some_and(|(at, since)| usize::from(at) == lot && visit.at >= since)
+        {
             Some(Miss::Empty)
         } else {
             None
@@ -5857,6 +5925,42 @@ mod tests {
     }
 
     #[test]
+    fn a_shop_with_an_incident_sells_nothing_until_nili_has_helped() {
+        let mut lost = 0;
+        for (index, chapter) in CHAPTERS.iter().enumerate().skip(3).step_by(4) {
+            for day in 1..=6 {
+                let mut town = Town::new(index, chapter);
+                town.day = day;
+                assert!(town.open(chapter));
+                let Phase::Open(open) = &town.phase else {
+                    unreachable!()
+                };
+                if !open.favor.shuts() {
+                    continue;
+                }
+                let shop = town.incident_lot(chapter, open.favor).unwrap();
+                let since = town.favor_ready_at(chapter, open.favor);
+                let mut helped = town.clone();
+                if let Phase::Open(day) = &mut helped.phase {
+                    day.favor_at = Some(shop as u8);
+                }
+                for town in [&mut town, &mut helped] {
+                    assert!(town.tick(chapter, chapter.day_seconds()));
+                }
+                let sales = |town: &Town| {
+                    town.last_visits
+                        .iter()
+                        .filter(|visit| visit.shop == Some(shop as u8) && visit.at >= since)
+                        .count()
+                };
+                assert_eq!(sales(&town), 0, "{}", chapter.district);
+                lost += sales(&helped);
+            }
+        }
+        assert!(lost > 20, "{lost}");
+    }
+
+    #[test]
     fn day_events_only_add_guests_who_find_what_they_want() {
         let mut seen = Vec::new();
         for (index, chapter) in CHAPTERS.iter().enumerate() {
@@ -5884,8 +5988,13 @@ mod tests {
                 };
                 assert_eq!(day.event, Some(gathering));
                 day.visits.truncate(regular.len());
+                // An incident nobody solves shuts a shop, which is another matter.
+                day.favor_at = Some(0);
                 let mut busy = town.clone();
                 assert!(busy.open(chapter));
+                if let Phase::Open(day) = &mut busy.phase {
+                    day.favor_at = Some(0);
+                }
                 let packed = serde_json::to_vec(&busy).unwrap();
                 let mut busy: Town = serde_json::from_slice(&packed).unwrap();
                 assert!(quiet.tick(chapter, chapter.day_seconds()));
@@ -6114,6 +6223,16 @@ mod tests {
         }
         let mut lost = town.clone();
         assert!(lost.toggle_wager(chapter) && lost.betting());
+        let (goal, stake) = (lost.wager_offer(chapter).unwrap(), lost.wager_stake());
+        lost.coins = 500;
+        assert!(lost.can_dare(chapter) && lost.toggle_wager(chapter));
+        let none = Tally::default();
+        let bold = lost.wager_offer(chapter).unwrap();
+        assert!(bold.progress(&none).1 > goal.progress(&none).1);
+        assert!(lost.wager_stake() > stake && lost.wager_stars() == 2);
+        assert!(lost.toggle_wager(chapter) && !lost.betting());
+        lost.coins = town.coins;
+        assert!(lost.toggle_wager(chapter) && lost.betting());
         for (town, wager) in [(&mut town, None), (&mut lost, Some(false))] {
             assert!(town.open(chapter));
             assert!(town.tick(chapter, chapter.day_seconds()));
@@ -6122,7 +6241,7 @@ mod tests {
             };
             assert_eq!(report.wager, wager);
         }
-        assert_eq!(lost.coins + WAGER_STAKE, town.coins);
+        assert_eq!(lost.coins + lost.wager_stake(), town.coins);
         // Yesterday's wager does not run on.
         lost.day += 1;
         assert!(!lost.betting());

@@ -1386,7 +1386,8 @@ pub(crate) fn animate(
         halo.strength = ((night - 0.25) / 0.45).clamp(0.0, 1.0);
     }
     let sea = super::water::Settings::calm(Vec3::ONE.lerp(v(0.44, 0.58, 0.80), dusk), 0.05)
-        .weather((Weather::Clear, Weather::Clear, 1.0), dusk);
+        .weather((Weather::Clear, Weather::Clear, 1.0), dusk)
+        .sunset(sunset);
     if waters
         .get(&art.island_sea)
         .is_some_and(|water| (water.settings.tint - sea.tint).length() > 0.004)
@@ -1625,7 +1626,7 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
         .collect();
     b.smooth(&corners, &soft);
     // Ledges and loose stones break up the bare slopes.
-    let mut left = 46;
+    let mut left = 22;
     for n in 0..900_u32 {
         let key = seed.wrapping_add(n * 61);
         let p = (Vec2::new(unit(key), unit(key + 7)) - Vec2::splat(0.5)) * terrain.radius * 2.1;
@@ -1638,6 +1639,12 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
         left -= 1;
         let size = 0.26 + unit(key + 13) * unit(key + 19) * 0.62;
         let tone = shift(colors.rock, (unit(key + 23) * 24.0) as i16 - 8);
+        if left % 20 == 0 {
+            // Every now and then a mossy crag that breaks the outline of the hill.
+            let at = v(p.x, terrain.height(p) - size * 0.25, p.y);
+            super::nature::boulder(&mut b, at, 1.1 + size * 1.7, key, tone, colors.leaves);
+            continue;
+        }
         b.rock(
             v(p.x, terrain.height(p) + size * 0.10, p.y),
             size * 1.25,

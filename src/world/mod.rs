@@ -138,7 +138,7 @@ pub struct Art {
     sea: Handle<StandardMaterial>,
     water: Handle<water::Water>,
     pub(crate) island_sea: Handle<water::Water>,
-    sea_mix: Option<(Weather, Weather, f32, bool)>,
+    sea_mix: Option<(Weather, Weather, f32, bool, u8)>,
     gold: Handle<StandardMaterial>,
     #[allow(clippy::type_complexity)]
     kinds: HashMap<(Region, Kind, u8), (Handle<Mesh>, f32, Vec3)>,
@@ -417,11 +417,14 @@ pub fn sync(
         (Weather::Clear, Weather::Clear, 1.0)
     };
     let night = ch.shift.night();
+    // In steps, so the sea stays untouched most of the time.
+    let dusk = (sunset(&game, town) * 40.0).round() as u8;
     let sea_mix = (
         weather.0,
         weather.1,
         weather.2,
         night && game.panel != Panel::Wardrobe,
+        dusk,
     );
     if art.sea_mix != Some(sea_mix) {
         art.sea_mix = Some(sea_mix);
@@ -435,13 +438,14 @@ pub fn sync(
                 _ => Vec3::ONE,
             };
             let moon = if sea_mix.3 {
-                v(0.46, 0.62, 0.80)
+                v(0.27, 0.38, 0.62)
             } else {
                 Vec3::ONE
             };
             let color = tint(weather.0).lerp(tint(weather.1), weather.2) * moon;
             material.settings = water::Settings::calm(color, 0.024)
-                .weather(weather, if sea_mix.3 { 1.0 } else { 0.0 });
+                .weather(weather, if sea_mix.3 { 1.0 } else { 0.0 })
+                .sunset(f32::from(dusk) / 40.0);
         }
         if let Some(material) = materials.get_mut(&art.sea) {
             material.base_color = if sea_mix.3 {
@@ -820,18 +824,8 @@ pub fn animate(
         None
     };
     let manual = lives.and_then(|day| day.manual_route());
-    let clock = match &town.phase {
-        Phase::Plan => 0.09,
-        Phase::Open(day) => 0.13 + (day.seconds / chapter.day_seconds()) * 0.74,
-        Phase::Report(_) => 0.87,
-    };
-    let sunset = if wardrobe || night {
-        0.0
-    } else if playing {
-        ((clock - 0.61) * 3.65).clamp(0.0, 1.0)
-    } else {
-        0.22
-    };
+    let clock = clock(town);
+    let sunset = sunset(&game, town);
     let (from, to, alpha) = if playing && !wardrobe {
         town.sky_blend(chapter)
     } else {
@@ -903,7 +897,13 @@ pub fn animate(
             let stand = Vec3::new(nili.position[0], 0.0, nili.position[1]);
             let rise = if round.play.standing() { 0.9 } else { 0.55 };
             // The card hangs above, so the lane sits a little lower in the picture.
-            right * stand.dot(right) + v(0.0, 0.38, stand.z * 0.55 - rise)
+            // At the pier the water in front of Nili matters, not the lane behind.
+            let z = if round.play == crate::play::Play::Fishing {
+                stand.z - 0.15
+            } else {
+                stand.z * 0.55 - rise
+            };
+            right * stand.dot(right) + v(0.0, 0.38, z)
         } else if wardrobe {
             showcase + Vec3::Y * 0.71 - right * width * 0.285
         } else {
@@ -925,7 +925,7 @@ pub fn animate(
         transform.rotation = Quat::from_euler(
             EulerRot::YXZ,
             -0.79 + clock * 0.64,
-            -1.01 + clock * 0.39,
+            -1.01 + clock * 0.39 + sunset * 0.20,
             0.0,
         );
         if night {
@@ -933,8 +933,10 @@ pub fn animate(
             sun.color = Color::srgb(0.57 + first_light * 0.33, 0.71 + first_light * 0.16, 1.0);
             sun.illuminance = (2_850.0 + first_light * 2_350.0) * (0.62 + bright * 0.38);
         } else {
-            sun.color = Color::srgb(1.0, 0.94 - sunset * 0.19, 0.83 - sunset * 0.25);
-            sun.illuminance = (12_400.0 - sunset * 4_500.0) * bright;
+            sun.color = Color::srgb(1.0, 0.94 - sunset * 0.20, 0.83 - sunset * 0.33);
+            // Under clouds the sun loses more than the sky, so the shadows turn soft.
+            sun.illuminance =
+                (12_400.0 - sunset * 3_000.0) * bright * (1.0 - (1.0 - bright).max(0.0) * 0.9);
         }
     }
     *mood = surface::Mood {
@@ -964,7 +966,7 @@ pub fn animate(
     ambient.brightness = if night {
         360.0 * exposure
     } else {
-        (640.0 - sunset * 170.0) * exposure
+        (640.0 - sunset * 170.0) * exposure * (1.0 + (1.0 - bright).max(0.0) * 1.1)
     };
     let cursor = if town.planning() || game.job.is_some() {
         Some(game.selected)
@@ -1053,7 +1055,7 @@ pub fn animate(
             1.0 - 0.5 * pose.stretch,
             1.0 + pose.stretch,
             1.0 - 0.5 * pose.stretch,
-        ) * 0.87;
+        ) * 0.94;
         let (home, yaw) = if wardrobe {
             (showcase, 0.24 + (t * 0.78).sin() * 0.13)
         } else if let Some(nili) = lives.and_then(|day| day.nili) {
@@ -1244,6 +1246,26 @@ pub fn pick(
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(lot, _)| lot)
+}
+
+/// Time of day in a harbor, from the plan in the morning to the evening report.
+fn clock(town: &crate::model::Town) -> f32 {
+    match &town.phase {
+        Phase::Plan => 0.09,
+        Phase::Open(day) => 0.13 + (day.seconds / CHAPTERS[town.chapter].day_seconds()) * 0.74,
+        Phase::Report(_) => 0.87,
+    }
+}
+
+/// How far the sun has set over a harbor, 0 to 1.
+fn sunset(game: &Game, town: &crate::model::Town) -> f32 {
+    if game.panel == Panel::Wardrobe || CHAPTERS[town.chapter].shift.night() {
+        0.0
+    } else if game.view == View::Street {
+        ((clock(town) - 0.61) * 3.65).clamp(0.0, 1.0)
+    } else {
+        0.22
+    }
 }
 
 #[cfg(test)]

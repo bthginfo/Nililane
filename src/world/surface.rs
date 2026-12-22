@@ -45,6 +45,8 @@ mod uniform {
         pub(crate) rim: Vec4,
         /// Painted grain, and the point where Nili stands.
         pub(crate) detail: Vec4,
+        /// Dusk, 0 to 1, while the windows light up one after the other.
+        pub(crate) hour: Vec4,
     }
 }
 
@@ -76,7 +78,7 @@ impl Mood {
     fn settings(self, grain: f32) -> Settings {
         let day_sky = Vec3::new(0.92, 1.12, 1.42);
         let day_ground = Vec3::new(1.02, 0.80, 0.62);
-        let dusk_sky = Vec3::new(1.05, 0.92, 1.38);
+        let dusk_sky = Vec3::new(0.98, 0.86, 1.56);
         let dusk_ground = Vec3::new(1.10, 0.66, 0.52);
         let night_sky = Vec3::new(0.86, 1.08, 1.46);
         let night_ground = Vec3::new(0.66, 0.62, 0.86);
@@ -87,7 +89,7 @@ impl Mood {
             .lerp(dusk_ground, self.sunset)
             .lerp(night_ground, self.night);
         let rim = Vec3::new(1.0, 0.95, 0.82)
-            .lerp(Vec3::new(1.25, 0.78, 0.50), self.sunset)
+            .lerp(Vec3::new(1.75, 0.98, 0.50), self.sunset)
             .lerp(Vec3::new(0.34, 0.50, 0.82), self.night)
             * 0.25
             * (0.4 + self.bright * 0.6);
@@ -101,6 +103,7 @@ impl Mood {
                 let at = self.reveal.unwrap_or(NOWHERE);
                 Vec4::new(grain, at.x, at.y, at.z)
             },
+            hour: Vec4::new(((self.sunset - 0.25) / 0.75).max(0.0), 0.0, 0.0, 0.0),
         }
     }
 }

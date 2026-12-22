@@ -79,10 +79,14 @@ pub(super) fn draw(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, round: 
                 corner,
                 hud,
                 Action::PlayAct,
-                verb,
+                if round.near { verb } else { "Näher ran" },
                 round.play.icon(),
                 "A",
-                Style::Primary,
+                if round.near {
+                    Style::Primary
+                } else {
+                    Style::Quiet
+                },
                 false,
             );
         }

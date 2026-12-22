@@ -25,6 +25,8 @@ struct SurfaceSettings {
     rim: vec4<f32>,
     // x: painted grain, yzw: where Nili stands
     detail: vec4<f32>,
+    // x: dusk, 0 to 1, while the windows light up one after the other
+    hour: vec4<f32>,
 };
 
 @group(2) @binding(100) var<uniform> surface: SurfaceSettings;
@@ -122,7 +124,8 @@ fn noise2(p: vec2<f32>) -> f32 {
 
 // Draws lawn, soil and sand: tufts and blades where the ground is green, pebbles where
 // it is bare, and small flowers in the thick of the grass.
-fn ground(base: vec3<f32>, q: vec2<f32>, blur: f32) -> vec3<f32> {
+fn ground(base: vec3<f32>, p: vec3<f32>, up: f32, blur: f32) -> vec3<f32> {
+    let q = p.xz;
     let broad = noise2(q * 0.85 + 5.0);
     let tufts = noise2(q * 4.3);
     let fine = noise2(q * vec2<f32>(19.0, 11.0) + tufts * 2.0);
@@ -133,14 +136,39 @@ fn ground(base: vec3<f32>, q: vec2<f32>, blur: f32) -> vec3<f32> {
     let hue = mix(vec3<f32>(1.12, 1.03, 0.74), vec3<f32>(0.80, 1.00, 0.92), broad);
     let soil = 1.0 + (tufts - 0.5) * 0.12 + (fine - 0.5) * 0.15 * sharp;
     var color = base * mix(vec3<f32>(soil), hue * lawn, green);
+    // Large quiet meadows, some sunny and some shaded, instead of one even carpet.
+    let field = noise2(q * 0.13 + 27.0);
+    color *= mix(vec3<f32>(1.0), mix(vec3<f32>(0.86, 0.95, 0.90), vec3<f32>(1.10, 1.06, 0.92), field), green);
+    // Layers of rock step up the steep slopes, dark in the joints and light on the edges.
+    let steep = smoothstep(0.07, 0.20, 1.0 - up) * (1.0 - green);
+    if steep > 0.0 {
+        let bent = p.y * 1.55 + (noise2(q * 0.55) - 0.5) * 1.5 + (tufts - 0.5) * 0.35;
+        let course = fract(bent);
+        let tone = hash2(vec2<f32>(floor(bent), 5.0));
+        let soft = max(blur * 1.6, 0.05);
+        let joint = 1.0 - smoothstep(0.03, 0.03 + soft + 0.10, course);
+        let ledge = smoothstep(0.80 - soft, 0.97, course);
+        let crack = smoothstep(0.80, 0.95, noise2(vec2<f32>((q.x + q.y) * 1.9, floor(bent) * 7.0)));
+        let stone = (0.84 + tone * 0.30) * (1.0 - joint * 0.42) * (1.0 - crack * 0.16) + ledge * 0.20;
+        color = mix(color, color * stone, steep);
+    }
     // Flowers stand in drifts, pebbles lie everywhere on the bare ground.
+    let drift = smoothstep(0.56, 0.74, noise2(q * 0.34 + 61.0));
+    let detail = 1.0 - smoothstep(0.035, 0.085, blur);
     let cell = floor(q * 3.4);
     let seed = hash2(cell + 11.0);
     let spot = fract(q * 3.4) - 0.3 - 0.4 * vec2<f32>(hash2(cell + 3.0), hash2(cell + 7.0));
     let mark = 1.0 - smoothstep(0.07, 0.07 + max(blur * 3.4, 0.03), length(spot));
-    if seed > 0.95 - broad * 0.10 && green > 0.7 {
-        let bloom = mix(vec3<f32>(0.95, 0.90, 0.78), vec3<f32>(0.95, 0.62, 0.20), step(0.95, seed));
-        color = mix(color, bloom, mark * 0.85);
+    if seed > 0.985 - drift * 0.46 && green > 0.7 {
+        // Each drift has its own colour with a few strangers in it.
+        let kind = floor(noise2(q * 0.21 + 90.0) * 3.2 + (hash2(cell + 19.0) - 0.5) * 0.9);
+        var bloom = vec3<f32>(0.95, 0.90, 0.80);
+        if kind >= 2.0 {
+            bloom = vec3<f32>(0.80, 0.42, 0.52);
+        } else if kind >= 1.0 {
+            bloom = vec3<f32>(0.95, 0.64, 0.18);
+        }
+        color = mix(color, bloom, mark * 0.85 * detail + drift * (1.0 - detail) * 0.05);
     } else if seed > 0.72 && green < 0.3 {
         color = color * mix(1.0, 1.22 - step(0.86, seed) * 0.42, mark * 0.8);
     }
@@ -158,7 +186,8 @@ fn cover_left(p: vec3<f32>) -> f32 {
     if p.y < surface.detail.z + 0.5 || along > far - 0.55 {
         return 1.0;
     }
-    return smoothstep(0.62, 1.12, length(to - way * along));
+    // A short edge reads as a clean opening instead of a fine screen of dots.
+    return smoothstep(0.80, 1.0, length(to - way * along));
 }
 
 @fragment
@@ -200,7 +229,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var grain = surface.detail.x;
     if floor_like {
         grain = 0.0;
-        pbr.material.base_color = vec4<f32>(ground(pbr.material.base_color.rgb, p.xz, blur), 1.0);
+        pbr.material.base_color = vec4<f32>(ground(pbr.material.base_color.rgb, p, normalize(in.world_normal).y, blur), 1.0);
     }
     if skin || gloss {
         grain = 0.0;
@@ -280,7 +309,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let shine = clamp(0.25 + 0.5 * noise3(p * 2.3), 0.0, 1.0) * (1.0 - night);
         let day = color.rgb + vec3<f32>(0.10, 0.17, 0.20) * shine;
         let lamp = vec3<f32>(1.75, 0.98, 0.40) * (0.62 + 0.45 * room);
-        let lit = smoothstep(0.12, 0.45, night) * select(0.12, 1.0, room > 0.22);
+        let dusk = smoothstep(room * 0.62, room * 0.62 + 0.16, surface.hour.x);
+        let lit = max(smoothstep(0.12, 0.45, night), dusk * 0.92) * select(0.12, 1.0, room > 0.22);
         color = vec4<f32>(mix(day, lamp, lit), color.a);
     }
 

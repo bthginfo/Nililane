@@ -187,7 +187,7 @@ impl Isle {
                     self.height(p + Vec2::X * step) - h,
                     self.height(p + Vec2::Y * step) - h,
                 ) / (self.reach * step);
-                let steep = ((rise.length() - 0.55) / 0.5).clamp(0.0, 1.0);
+                let steep = ((rise.length() - 1.05) / 0.7).clamp(0.0, 1.0);
                 let grain = value_noise(p * 9.0 + Vec2::splat(12.0), self.seed + 21);
                 let green = shift(look.grass, ((grain - 0.5) * 34.0) as i16);
                 let meadow = mix(look.sand, green, (h - 0.17) / 0.13);
@@ -215,8 +215,8 @@ impl Isle {
 
     fn plant(&self, b: &mut Batch, look: &Look) {
         let mut grain = Grain::new(self.seed.wrapping_mul(3_011) | 1);
-        let mut left = look.trees;
-        for _ in 0..look.trees * 6 {
+        let mut left = look.trees * 5 / 2;
+        for _ in 0..look.trees * 14 {
             if left == 0 {
                 break;
             }
@@ -224,23 +224,32 @@ impl Isle {
             let h = self.height(p);
             // Woods gather in patches on the lower slopes facing the harbor.
             let wood = value_noise(p * 3.4 + Vec2::splat(41.0), self.seed + 5);
-            if h < 0.34 || h > self.high * look.snow.min(0.62) || wood < 0.40 || p.y < -0.35 {
+            if h < 0.34 || h > self.high * look.snow.min(0.62) || wood < 0.46 || p.y < -0.35 {
                 continue;
             }
             left -= 1;
             let at = self.place(p);
-            let size = grain.span(0.20, 0.36);
+            let size = grain.span(0.15, 0.27);
             let tone = self.air(shift(look.leaves, grain.span(-12.0, 14.0) as i16), look);
             if look.slim {
                 b.frustum(at - Vec3::Y * 0.05, size * 0.62, 0.0, size * 3.0, 7, tone);
             } else {
+                // Two crowns, the upper one in the light, instead of a lone ball.
                 b.gem(
-                    at + Vec3::Y * size * 0.7,
-                    size,
-                    size * 0.86,
+                    at + Vec3::Y * size * 0.55,
+                    size * 1.15,
+                    size * 0.80,
                     size,
                     p.x,
-                    tone,
+                    shift(tone, -9),
+                );
+                b.gem(
+                    at + v(size * 0.22, size * 1.15, 0.0),
+                    size * 0.78,
+                    size * 0.62,
+                    size * 0.72,
+                    p.y,
+                    shift(tone, 8),
                 );
             }
         }
@@ -257,17 +266,31 @@ impl Isle {
             Region::Oasis => ([244, 214, 166], [70, 158, 150]),
         };
         let middle = grain.span(1.2, 1.9);
-        for i in 0..6 {
-            let p =
-                Vec2::from_angle(middle + (i as f32 - 2.5) * 0.24) * (0.78 - (i % 2) as f32 * 0.16);
+        for i in 0..11 {
+            // The village climbs from the beach in three uneven rows.
+            let p = Vec2::from_angle(middle + (i as f32 - 5.0) * 0.105 + grain.span(-0.03, 0.03))
+                * (0.80 - (i % 3) as f32 * 0.10);
             let at = self.place(p);
-            let (w, h) = (grain.span(0.32, 0.46), grain.span(0.28, 0.44));
+            let (w, h) = (grain.span(0.24, 0.38), grain.span(0.22, 0.42));
             let plaster = self.air(wall, look);
             let cover = self.air(shift(top, grain.span(-8.0, 10.0) as i16), look);
             b.slab(
                 at + Vec3::Y * (h * 0.5 - 0.06),
                 v(w, h + 0.12, w * 0.8),
                 plaster,
+            );
+            // A door and a window are enough to read as a house from afar.
+            let dark = mix(plaster, [64, 70, 86], 0.62);
+            let front = w * 0.4 + 0.004;
+            b.slab(
+                at + v(-w * 0.18, 0.075, front),
+                v(w * 0.20, 0.15, 0.01),
+                dark,
+            );
+            b.slab(
+                at + v(w * 0.20, h * 0.56, front),
+                v(w * 0.18, w * 0.20, 0.01),
+                dark,
             );
             if matches!(region, Region::Greece | Region::Oasis) {
                 if i % 2 == 0 {

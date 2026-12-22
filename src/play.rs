@@ -175,8 +175,7 @@ pub fn offer(town: &Town, chapter: &Chapter) -> Option<Offer> {
     let slot = WINDOWS
         .iter()
         .position(|&(from, to)| (from..to).contains(&fraction))?;
-    // The very first morning belongs to the shop.
-    if day.games_played & 1 << slot != 0 || town.chapter == 0 && town.day == 1 && slot == 0 {
+    if day.games_played & 1 << slot != 0 {
         return None;
     }
     let play = rehearsal().unwrap_or_else(|| plan(town, chapter)[slot]);
@@ -331,6 +330,8 @@ pub struct Round {
     notes: Vec<(f32, bool)>,
     secret: usize,
     busy: f32,
+    /// Whether the button does something where Nili stands.
+    pub near: bool,
     limit: f32,
 }
 
@@ -344,6 +345,8 @@ const HENS: u32 = 3;
 const FLAGS: u32 = 8;
 const FRUITS: u32 = 18;
 const PEN: f32 = 1.15;
+/// Nili can look into a basket from this close.
+const LOOK: f32 = 1.25;
 
 impl Round {
     pub fn new(offer: Offer, layout: Layout, seed: u32) -> Self {
@@ -364,6 +367,7 @@ impl Round {
             notes: Vec::new(),
             secret: 0,
             busy: 0.0,
+            near: true,
             limit: play.seconds(),
         };
         // Games that need room move away from the ends of the lane.
@@ -568,6 +572,10 @@ impl Round {
             .map(|(n, _)| n)
     }
 
+    fn in_reach(&self, nili: Vec2) -> bool {
+        self.play != Play::Hide || self.closest(Thing::Basket, nili, LOOK).is_some()
+    }
+
     /// Whether Nili is digging, looking into a basket or pulling at the rod.
     pub fn busy(&self) -> bool {
         self.busy > 0.0
@@ -583,6 +591,7 @@ impl Round {
             return Vec::new();
         }
         self.age += dt;
+        self.near = self.in_reach(nili);
         self.busy = (self.busy - dt).max(0.0);
         for bit in &mut self.bits {
             bit.age += dt;
@@ -728,7 +737,7 @@ impl Round {
     ) -> bool {
         if act
             && self.busy <= 0.0
-            && let Some(at) = self.closest(Thing::Basket, nili, 1.0)
+            && let Some(at) = self.closest(Thing::Basket, nili, LOOK)
         {
             self.busy = 0.45;
             let place = self.bits[at].at;
@@ -739,8 +748,8 @@ impl Round {
                 child.yaw = 0.2;
                 self.bits.retain(|bit| bit.thing != Thing::Child);
                 self.bits.push(child);
-                say(place, 1.5, "Gefunden!".into(), Tone::Great);
                 if self.score < CHILDREN {
+                    say(place, 1.5, "Gefunden!".into(), Tone::Great);
                     // The next child hides anew, never in the same basket.
                     for basket in &mut self.bits {
                         if basket.thing == Thing::OpenBasket {
@@ -875,7 +884,7 @@ impl Round {
             };
             let last = self.bits.last().map_or(self.centre, |bit| bit.at);
             // Never further than Nili can run in time.
-            let way = (self.roll(self.count * 3) * 2.0 - 1.0) * 3.9;
+            let way = (self.roll(self.count * 3) * 2.0 - 1.0) * 3.0;
             let x = (last.x + way).clamp(self.centre.x - 4.0, self.centre.x + 4.0);
             let z = (self.roll(self.count * 3 + 1) * 2.0 - 1.0) * DEPTH * 0.8;
             let mut fruit = Bit::new(thing, Vec2::new(x, z));
@@ -890,7 +899,13 @@ impl Round {
             }
             let fall = (fruit.age / FALL).min(1.0);
             fruit.height = 6.0 * (1.0 - fall * fall);
-            if fruit.height < 1.35 && fruit.at.distance(nili) < 0.78 {
+            // Rotten fruit has to hit her, good fruit only has to come close.
+            let reach = if fruit.thing == Thing::Rotten {
+                0.62
+            } else {
+                1.05
+            };
+            if fruit.height < 1.5 && fruit.at.distance(nili) < reach {
                 fruit.done = true;
                 fruit.age = 9.0;
                 match fruit.thing {
@@ -932,7 +947,8 @@ impl Round {
             let home = hen.at.distance(pen);
             if hen.done {
                 // Scratches about inside the ring.
-                let wander = pen + Vec2::from_angle(whim + roll * TAU) * 0.55;
+                let place = n as f32 / HENS as f32 * TAU + whim.sin() * 0.5;
+                let wander = pen + Vec2::from_angle(place) * 0.66;
                 let step = (wander - hen.at) * (dt * 1.2).min(1.0);
                 hen.at += step;
                 hen.yaw = turn(hen.yaw, step.x.atan2(step.y), dt * 3.0);
@@ -1182,7 +1198,11 @@ mod tests {
         assert!(offer(&town, chapter).is_none());
         assert!(town.open(chapter));
         town.tick(chapter, chapter.day_seconds() * 0.2);
-        assert!(offer(&town, chapter).is_none(), "the first morning is calm");
+        assert_eq!(
+            offer(&town, chapter).unwrap().slot,
+            0,
+            "playing comes early"
+        );
         town.tick(chapter, chapter.day_seconds() * 0.3);
         let open = offer(&town, chapter).unwrap();
         assert_eq!(open.slot, 1);

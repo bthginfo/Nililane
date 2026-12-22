@@ -11,10 +11,10 @@ use super::{
 };
 use crate::model::Kind;
 
-const BRICK: Tint = [166, 81, 57];
-const TILE: Tint = [164, 69, 49];
+const BRICK: Tint = [188, 122, 88];
+const TILE: Tint = [184, 96, 66];
 const TRAVERTINE: Tint = [217, 189, 153];
-const PLASTER: Tint = [220, 148, 105];
+const PLASTER: Tint = [236, 200, 148];
 const WINE: Tint = [143, 53, 62];
 const BASALT: Tint = [109, 113, 115];
 const POOL: Tint = [74, 152, 167];
@@ -147,7 +147,7 @@ fn insula(b: &mut Batch, villa: bool, level: u8) {
     let base = if villa { 1.44 } else { 2.04 };
     let upper = f32::from(level.saturating_sub(4)) * 0.25 + f32::from(villa && level >= 4) * 0.34;
     let h = base + upper;
-    let color = if villa { PLASTER } else { [194, 111, 79] };
+    let color = if villa { PLASTER } else { [222, 172, 116] };
     b.slab(v(0.0, 0.14 + h / 2.0, -0.40), v(2.32, h, 1.22), color);
     masonry(b, v(0.0, 0.15, 0.233), 2.27, h, shift(color, 8));
     let door = if villa { 0.72 } else { 0.53 };

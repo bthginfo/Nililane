@@ -507,7 +507,7 @@ mod japan_progress_tests {
 
 pub fn travel_bonus(next: usize, income: u32) -> u32 {
     CHAPTERS.get(next).map_or(0, |chapter| {
-        (income.saturating_mul(15) / 100).min((chapter.coins / 3).clamp(12, 36))
+        (income.saturating_mul(20) / 100).min((chapter.coins / 2).clamp(12, 60))
     })
 }
 

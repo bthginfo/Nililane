@@ -23,6 +23,8 @@ struct WaterSettings {
     glint: vec4<f32>,
     // x: roughness, y: animation speed, z: sparkle amount, w: swell height
     motion: vec4<f32>,
+    // rgb: colour of the road of light under a low sun or the moon, a: its strength
+    road: vec4<f32>,
 };
 
 @group(2) @binding(0) var<uniform> water: WaterSettings;
@@ -141,6 +143,22 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let half_vector = normalize(vec3<f32>(0.0, 1.0, 0.0) + normalize(sun_side) * 0.40);
     let mirror = clamp(dot(n, half_vector), 0.0, 1.0);
     color += water.glint.rgb * sun_hue * pow(mirror, 90.0) * 0.16 * water.glint.a;
+
+    // A low sun and the moon lay a road of broken light across the water.
+    if water.road.a > 0.0 {
+        let seen = view.world_position.xz;
+        let away = normalize(vec2<f32>(-0.34, -1.0));
+        let side = vec2<f32>(-away.y, away.x);
+        let from_eye = p - seen;
+        let aside = dot(from_eye, side) + 1.5 + (chop_b - 0.5) * 1.6;
+        let wide = 1.7 + 0.04 * length(from_eye);
+        let path = exp(-aside * aside / (wide * wide));
+        let ripple = smoothstep(0.62, 0.74, noise(p * vec2<f32>(1.7, 9.5) + vec2<f32>(t * 0.30, t * 0.9)) * 0.72
+            + chop_a * 0.28);
+        color += water.road.rgb * water.road.a * path * (0.10 + ripple);
+        // The last or first light warms the whole surface a little.
+        color += water.road.rgb * water.road.a * 0.10 * smoothstep(0.55, 1.0, net_a * net_b);
+    }
 
     // Whitecaps when the wind picks up.
     let gale = clamp((rough - 0.21) * 5.5, 0.0, 1.0);

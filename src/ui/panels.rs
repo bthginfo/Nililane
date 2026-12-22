@@ -221,7 +221,7 @@ fn charms(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapte
             label(
                 page,
                 hud,
-                "Such dir einen aus. Er wirkt bis zum Abend.",
+                "Such dir einen aus. Er wirkt den ganzen Spieltag.",
                 18.0,
                 Face::Body,
                 SAND,
@@ -273,7 +273,7 @@ fn wager_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Ch
             label(
                 words,
                 hud,
-                format!("{text}: {need} bis zum Abend"),
+                format!("{text}: {need} an diesem Tag"),
                 17.0,
                 Face::Bold,
                 SAND,
@@ -282,9 +282,15 @@ fn wager_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Ch
                 words,
                 hud,
                 format!(
-                    "Gewonnen: 1 Kleiderstern und {} Münzen. Verloren: {} Münzen weg.",
-                    crate::model::WAGER_PRIZE,
-                    crate::model::WAGER_STAKE
+                    "Gewonnen: {} und {prize} {currency}. Verloren: {stake} {currency} weg.",
+                    if town.wager_stars() == 2 {
+                        "2 Kleidersterne"
+                    } else {
+                        "1 Kleiderstern"
+                    },
+                    prize = town.wager_prize(),
+                    stake = town.wager_stake(),
+                    currency = chapter.region.currency()
                 ),
                 15.0,
                 Face::Body,
@@ -295,8 +301,18 @@ fn wager_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Ch
             bet,
             hud,
             Action::Wager,
-            if on { "Wette läuft" } else { "Ich wette!" },
-            if on { "check" } else { "star" },
+            if town.can_dare(chapter) {
+                "Doppelt wagen!"
+            } else if on {
+                "Wette läuft"
+            } else {
+                "Ich wette!"
+            },
+            if on && !town.can_dare(chapter) {
+                "check"
+            } else {
+                "star"
+            },
             "Y",
             if on { Style::Primary } else { Style::Quiet },
             false,
@@ -1035,12 +1051,18 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
         return;
     };
     let currency = Region::of(town.chapter).currency();
-    let heading = format!(
+    let mut heading = format!(
         "STUFE {}  ·  DU HAST {} {}",
         b.level,
         town.coins,
         currency.to_uppercase()
     );
+    if let Phase::Open(day) = &town.phase
+        && day.tally.income > 0
+    {
+        // What the shops earn is only counted, and spent, in the evening.
+        heading += &format!("  ·  AM ABEND +{}", day.tally.income);
+    }
     explained_modal(
         p,
         hud,
@@ -2882,8 +2904,9 @@ fn contract_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: 
                 hud,
                 "star",
                 format!(
-                    "Nilis Wette · {have}/{} · 1 Kleiderstern",
-                    bet.progress(&Default::default()).1
+                    "Nilis Wette · {have}/{} · Kleidersterne: {}",
+                    bet.progress(&Default::default()).1,
+                    town.wager_stars()
                 ),
             );
         }
@@ -3680,13 +3703,14 @@ fn evening(
                     if won { "star" } else { "coin" },
                     if won {
                         format!(
-                            "Wette gewonnen! +1 Kleiderstern · +{} {currency}",
-                            crate::model::WAGER_PRIZE
+                            "Wette gewonnen! Kleidersterne: +{} · +{} {currency}",
+                            town.wager_stars(),
+                            town.wager_prize()
                         )
                     } else {
                         format!(
                             "Wette knapp verloren · −{} {currency}. Morgen gibt es eine neue.",
-                            crate::model::WAGER_STAKE
+                            town.wager_stake()
                         )
                     },
                 );

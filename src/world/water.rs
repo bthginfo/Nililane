@@ -36,6 +36,8 @@ mod uniform {
         pub(crate) glint: Vec4,
         /// Facet tilt, animation speed, sparkle amount and swell height.
         pub(crate) motion: Vec4,
+        /// Colour and strength of the road of light under a low sun or the moon.
+        pub(crate) road: Vec4,
     }
 }
 
@@ -45,6 +47,7 @@ impl Default for Settings {
             tint: Vec4::ONE,
             glint: Vec4::new(1.0, 0.97, 0.88, 1.0),
             motion: Vec4::new(0.20, 1.0, 1.0, 0.0),
+            road: Vec4::ZERO,
         }
     }
 }
@@ -82,6 +85,23 @@ impl Settings {
         let warm = Vec3::new(1.0, 0.96, 0.86);
         let moon = Vec3::new(0.70, 0.82, 1.0);
         self.glint = warm.lerp(moon, night).extend(1.0 - night * 0.45);
+        self.road = Vec3::new(0.62, 0.78, 1.0).extend(night * 0.42);
+        self
+    }
+
+    /// The evening sun gilds the sea before it sets.
+    pub(crate) fn sunset(mut self, dusk: f32) -> Self {
+        let dusk = dusk.clamp(0.0, 1.0);
+        let gold = Vec3::new(1.0, 0.94, 0.90).lerp(Vec3::new(0.78, 0.66, 0.92), dusk);
+        self.tint = (self.tint.truncate() * gold).extend(self.tint.w);
+        if dusk > 0.0 {
+            self.glint = self
+                .glint
+                .truncate()
+                .lerp(Vec3::new(1.0, 0.66, 0.36), dusk)
+                .extend(self.glint.w * (1.0 + dusk * 0.5));
+            self.road = Vec3::new(1.0, 0.56, 0.26).extend(dusk * 0.75);
+        }
         self
     }
 }

@@ -674,9 +674,22 @@ impl Terrain {
                 h * t * t * (3.0 - 2.0 * t)
             })
             .sum::<f32>();
+        let hill = Self::terraces(hill, p);
         let outer = (p.abs() - self.settlement).max(Vec2::ZERO).length();
         let blend = (outer * 0.155).clamp(0.0, 1.0);
         base + (fold + hill) * blend
+    }
+
+    /// Hills rise in ledges: grassy steps with a short, steep rock face between them.
+    fn terraces(hill: f32, p: Vec2) -> f32 {
+        const LEDGE: f32 = 1.55;
+        // The ledges wind around the hill instead of following even contour lines.
+        let bend = (p.x * 0.47 + p.y * 0.19).sin() * 0.34 + (p.y * 0.61 - p.x * 0.23).sin() * 0.30;
+        let level = hill / LEDGE + bend * (hill / LEDGE).min(1.0);
+        let step = level.floor();
+        let t = ((level - step - 0.52) / 0.42).clamp(0.0, 1.0);
+        let stepped = (step + t * t * (3.0 - 2.0 * t)) * LEDGE;
+        hill + (stepped.max(0.0) - hill) * 0.74 * (hill / 0.8).min(1.0)
     }
 
     const FOOTPRINT: Vec2 = Vec2::new(1.70, 1.51);

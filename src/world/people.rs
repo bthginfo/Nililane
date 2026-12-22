@@ -1756,9 +1756,9 @@ pub fn animate(
 
 fn person_scale(age: Age, index: usize) -> f32 {
     let base = match age {
-        Age::Child => 0.73,
-        Age::Adult => 1.01,
-        Age::Senior => 0.94,
+        Age::Child => 0.82,
+        Age::Adult => 1.14,
+        Age::Senior => 1.06,
     };
     base + (index % 4) as f32 * 0.034
 }

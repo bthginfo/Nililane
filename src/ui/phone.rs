@@ -152,7 +152,10 @@ pub(super) fn harbor(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town:
                 (Action::Forecast, "Tagesplan", "ferry"),
             ],
         );
-        choice(menu, hud, Action::Feedback, "Gästebuch", "guest_book");
+        menu.spawn(row(7.0)).with_children(|pair| {
+            choice(pair, hud, Action::Feedback, "Gästebuch", "guest_book");
+            choice(pair, hud, Action::Wardrobe, "Garderobe", "nili");
+        });
         if open.is_some() {
             let speed = game.pace_name();
             pair(

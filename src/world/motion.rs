@@ -9,7 +9,7 @@ use crate::{
 
 const ROAD_EDGE: f32 = 1.62;
 const PIER_HALF_WIDTH: f32 = 0.39;
-const INTERACT_DISTANCE: f32 = 0.79;
+const INTERACT_DISTANCE: f32 = 1.05;
 
 pub fn ground(at: Vec3, layout: Layout) -> Vec2 {
     let reach = (layout.width() as f32 - 1.0) * super::LOT_STEP * 0.5;
@@ -59,7 +59,7 @@ pub fn can_work(nili: NiliControl, route: Route, layout: Layout) -> bool {
 fn reach(at: Stop) -> f32 {
     match at {
         Stop::Parcel(_) => INTERACT_DISTANCE,
-        Stop::Quay | Stop::Pier => 1.15,
+        Stop::Quay | Stop::Pier => 1.35,
     }
 }
 
