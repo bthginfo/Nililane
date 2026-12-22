@@ -180,6 +180,7 @@ pub(super) fn draw(root: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, a: &
         Screen::Labor => labor(root, hud, a, terrain, island),
         Screen::Mission => mission(root, hud, a, island, level),
         Screen::Map => map(root, hud, a, terrain, island),
+        Screen::Thanks => thanks(root, hud, island, level),
         Screen::Storage => storage(root, hud, a, island, level),
         Screen::Pause => {
             panels::modal(root, hud, 608.0, level.name, "Pause", "pause", |p| {
@@ -2659,6 +2660,40 @@ fn spread_pins(spots: &mut [Vec2], gap: f32) {
     }
 }
 
+/// Somebody from the island thanks Nili for the goals reached so far.
+fn thanks(root: &mut ChildSpawnerCommands, hud: &Hud, island: &Island, level: Level) {
+    let patron = crate::patrons::helper(level.region, island.index + island.boons.len());
+    panels::modal(
+        root,
+        hud,
+        860.0,
+        &format!("{} · {}", level.name, patron.trade),
+        &format!("{} sagt danke", patron.name),
+        "star",
+        |p| {
+            panels::speech(
+                p,
+                hud,
+                patron.portrait,
+                "Schau, was du hier schon alles geschafft hast! Nimm dir etwas, das dir hilft.",
+                "Das Geschenk wirkt auf dieser Insel bis zum Schluss.",
+            );
+            panels::choices(
+                p,
+                hud,
+                island.boon_offer().map(|boon| {
+                    (
+                        Action::Adventure(Command::Boon(boon)),
+                        boon.icon(),
+                        boon.name(),
+                        boon.effect(level),
+                    )
+                }),
+            );
+        },
+    );
+}
+
 fn mission(
     root: &mut ChildSpawnerCommands,
     hud: &Hud,
@@ -2669,6 +2704,18 @@ fn mission(
     // Wide on desktop, so the goal list with its hints fits in two columns.
     let width = if hud.phone { 692.0 } else { 860.0 };
     panels::modal(root, hud, width, level.hall(), "Aufträge", "book", |p| {
+        if a.boon_waiting() {
+            action(
+                p,
+                hud,
+                Command::Thanks,
+                "Jemand möchte sich bedanken · Geschenk aussuchen",
+                "star",
+                "",
+                Style::Primary,
+                false,
+            );
+        }
         if level.order_count() > 0 || level.plan().is_some() {
             p.spawn(Node {
                 flex_wrap: FlexWrap::Wrap,

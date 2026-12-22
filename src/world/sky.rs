@@ -7,7 +7,7 @@ use crate::{
     save::Campaign,
 };
 
-use super::mesh::{Batch, Grain, shift, v};
+use super::mesh::{Batch, Grain, v};
 
 #[derive(Component)]
 pub(crate) enum Effect {
@@ -45,22 +45,9 @@ pub fn setup(
         ..default()
     });
     for i in 0..5 {
-        let mut b = Batch::default();
-        let mut grain = Grain::new(47 + i as u32 * 4611);
-        for j in 0..7 {
-            let x = (j as f32 - 3.0) * 0.79;
-            b.gem(
-                v(x, grain.span(-0.31, 0.31), grain.span(-0.36, 0.38)),
-                grain.span(0.73, 1.23),
-                grain.span(0.45, 0.87),
-                grain.span(0.78, 1.14),
-                grain.span(0.0, 2.5),
-                shift([207, 219, 216], grain.span(-23.0, 12.0) as i16),
-            );
-        }
         commands.spawn((
             Effect::Cloud(i),
-            Mesh3d(meshes.add(b.mesh())),
+            Mesh3d(meshes.add(super::nature::cloud(i as u32))),
             MeshMaterial3d(cloud.clone()),
             Transform::default(),
             Visibility::Hidden,

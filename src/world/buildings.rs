@@ -20,7 +20,12 @@ pub const GOLD: Tint = [225, 163, 75];
 pub fn model(kind: Kind, level: u8) -> Mesh {
     let mut b = Batch::default();
     match kind {
-        Kind::House => yard(&mut b, level),
+        Kind::House => {
+            yard(&mut b, level);
+            let mut home = Batch::default();
+            house(&mut home, level);
+            b.stamp(home, house_transform(level));
+        }
         Kind::Well => well(&mut b, level),
         Kind::Grove => grove(&mut b, level),
         Kind::Stoa => colonnade(&mut b, level, false),
@@ -99,10 +104,246 @@ fn stone_base(b: &mut Batch, x: f32, z: f32) {
     b.slab(v(0.0, 0.117, 0.0), v(x, 0.054, z), IVORY);
 }
 
-pub(super) fn house_transform(level: u8) -> Transform {
+fn house_transform(level: u8) -> Transform {
     let x = if level < 3 { 0.0 } else { -0.28 };
     let scale = if level < 3 { 0.73 } else { 0.67 };
     Transform::from_xyz(x, 0.05, -0.30).with_scale(Vec3::splat(scale))
+}
+
+/// A whitewashed island house with a tiled roof, blue shutters and a vine at the door.
+fn house(b: &mut Batch, level: u8) {
+    let wall: Tint = [250, 238, 214];
+    let trim: Tint = [74, 118, 166];
+    let tall = 1.62 + f32::from(level.min(6)) * 0.055;
+    b.slab(v(0.0, 0.09, 0.0), v(2.62, 0.18, 2.10), CREAM);
+    b.slab(v(0.0, 0.18 + tall / 2.0, -0.04), v(2.34, tall, 1.80), wall);
+    // Rounded buttresses, as on wind-beaten island houses.
+    for x in [-1.17, 1.17] {
+        b.lathe(
+            v(x, 0.16, 0.86),
+            &[
+                (0.0, 0.17),
+                (0.30, 0.135),
+                (tall * 0.72, 0.105),
+                (tall * 0.80, 0.02),
+            ],
+            14,
+            |_| shift(wall, -5),
+        );
+    }
+    let eaves = 0.18 + tall;
+    b.slab(
+        v(0.0, eaves - 0.05, -0.04),
+        v(2.46, 0.10, 1.92),
+        shift(CREAM, 14),
+    );
+    let tile = if level >= 4 {
+        [200, 92, 62]
+    } else {
+        [190, 98, 68]
+    };
+    gable(b, v(0.0, eaves, -0.04), 2.64, 2.12, 0.62, tile);
+    // The chimney smokes from a little round hat.
+    b.slab(v(0.66, eaves + 0.56, -0.42), v(0.27, 0.74, 0.27), wall);
+    b.slab(v(0.66, eaves + 0.94, -0.42), v(0.36, 0.07, 0.36), trim);
+    b.lathe(
+        v(0.66, eaves + 0.97, -0.42),
+        &[(0.0, 0.10), (0.10, 0.12), (0.17, 0.08), (0.20, 0.0)],
+        12,
+        |_| TERRACOTTA,
+    );
+    let front = 0.865;
+    // A round-headed door with a brass knob.
+    b.slab(v(0.0, 0.70, front), v(0.72, 1.04, 0.05), MARBLE);
+    b.gem(v(0.0, 1.20, front), 0.36, 0.26, 0.030, 0.0, MARBLE);
+    b.slab(v(0.0, 0.68, front + 0.024), v(0.54, 1.00, 0.05), trim);
+    b.gem(v(0.0, 1.16, front + 0.020), 0.27, 0.20, 0.032, 0.0, trim);
+    for x in [-0.135, 0.0, 0.135] {
+        b.slab(
+            v(x, 0.68, front + 0.052),
+            v(0.018, 0.96, 0.012),
+            shift(trim, -26),
+        );
+    }
+    b.gem(v(0.19, 0.68, front + 0.068), 0.030, 0.030, 0.022, 0.0, GOLD);
+    b.slab(v(0.0, 0.12, front + 0.20), v(0.90, 0.10, 0.42), IVORY);
+    for x in [-0.76, 0.76] {
+        window(b, x, 0.98, front, trim);
+        b.slab(v(x, 0.68, front + 0.10), v(0.50, 0.12, 0.17), TERRACOTTA);
+        for i in 0..5 {
+            let q = v(x - 0.18 + i as f32 * 0.09, 0.78, front + 0.11);
+            b.leaves(q, 0.075, 0.065, 0.07, i as f32, HERB);
+            b.gem(
+                q + v(0.01, 0.055, 0.03),
+                0.034,
+                0.030,
+                0.032,
+                i as f32,
+                [[232, 104, 128], [250, 188, 196]][i % 2],
+            );
+        }
+    }
+    // Bougainvillea climbs beside the door and over it.
+    b.cord(
+        &[
+            v(0.42, 0.18, front + 0.05),
+            v(0.46, 0.80, front + 0.08),
+            v(0.40, 1.32, front + 0.09),
+            v(0.05, 1.56, front + 0.10),
+            v(-0.35, 1.52, front + 0.08),
+        ],
+        0.020,
+        OAK,
+    );
+    for (i, (x, y, r)) in [
+        (0.46, 0.92, 0.11),
+        (0.45, 1.22, 0.14),
+        (0.26, 1.48, 0.16),
+        (-0.02, 1.58, 0.15),
+        (-0.30, 1.54, 0.12),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        b.leaves(
+            v(x, y, front + 0.12),
+            r,
+            r * 0.8,
+            r * 0.7,
+            i as f32,
+            if i % 2 == 0 {
+                [206, 78, 138]
+            } else {
+                [226, 112, 160]
+            },
+        );
+    }
+    for z in [-0.45, 0.35] {
+        for side in [-1.0_f32, 1.0] {
+            b.with(Finish::Window, |b| {
+                b.slab(
+                    v(side * 1.172, 1.05, z),
+                    v(0.03, 0.44, 0.32),
+                    shift(TEAL, -31),
+                );
+            });
+            b.slab(v(side * 1.185, 0.80, z), v(0.10, 0.05, 0.44), MARBLE);
+        }
+    }
+}
+
+/// The store shed, the lighthouse, pines and boulders around a Greek harbor.
+pub(super) fn outskirts(bank: f32, chapter: usize) -> Mesh {
+    use super::nature::{boulder, pine};
+    let mut b = Batch::default();
+    let mut tower = Batch::default();
+    lighthouse(&mut tower);
+    b.stamp(tower, Transform::from_xyz(bank + 0.83, 0.0, -2.97));
+    let mut shed = Batch::default();
+    store(&mut shed);
+    b.stamp(
+        shed,
+        Transform::from_xyz(-bank - 0.77, 0.06, -3.43).with_scale(Vec3::splat(0.55)),
+    );
+    let seed = chapter as u32;
+    for (i, (x, z, s)) in [(-bank - 1.14, -4.49, 0.92), (bank - 0.65, -5.42, 0.80)]
+        .into_iter()
+        .enumerate()
+    {
+        pine(&mut b, v(x, 0.0, z), s, seed + i as u32, [84, 128, 84]);
+    }
+    for (i, (x, z, s)) in [
+        (-bank - 1.32, 4.04, 1.05),
+        (-bank + 0.37, 4.54, 0.66),
+        (bank + 1.67, 3.52, 0.95),
+        (bank + 1.88, -3.3, 0.85),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        boulder(
+            &mut b,
+            v(x, -0.20, z),
+            s,
+            seed * 7 + i as u32,
+            [190, 170, 144],
+            [130, 146, 92],
+        );
+    }
+    b.mesh()
+}
+
+/// A white tower with a blue gallery and a lamp that shines at night.
+fn lighthouse(b: &mut Batch) {
+    let white: Tint = [250, 240, 220];
+    let band: Tint = [70, 120, 170];
+    b.frustum(Vec3::ZERO, 0.62, 0.56, 0.16, 16, CREAM);
+    b.lathe(
+        v(0.0, 0.14, 0.0),
+        &[(0.0, 0.47), (0.30, 0.42), (0.95, 0.335), (1.62, 0.285)],
+        20,
+        |t| {
+            if (0.42..0.70).contains(&t) {
+                band
+            } else {
+                white
+            }
+        },
+    );
+    b.frustum(v(0.0, 1.74, 0.0), 0.30, 0.42, 0.09, 16, band);
+    for i in 0..10 {
+        let d = Vec2::from_angle(i as f32 * std::f32::consts::TAU / 10.0) * 0.385;
+        b.slab(v(d.x, 1.91, d.y), v(0.022, 0.17, 0.022), white);
+    }
+    let ring: Vec<Vec3> = (0..=20)
+        .map(|i| {
+            let d = Vec2::from_angle((i % 20) as f32 * std::f32::consts::TAU / 20.0) * 0.385;
+            v(d.x, 2.0, d.y)
+        })
+        .collect();
+    b.cord(&ring, 0.014, white);
+    b.with(Finish::Window, |b| {
+        b.frustum(v(0.0, 1.83, 0.0), 0.20, 0.20, 0.32, 10, [240, 214, 140]);
+    });
+    b.lathe(
+        v(0.0, 2.14, 0.0),
+        &[
+            (0.0, 0.27),
+            (0.05, 0.26),
+            (0.16, 0.18),
+            (0.25, 0.05),
+            (0.33, 0.0),
+        ],
+        18,
+        |_| [196, 88, 62],
+    );
+    b.slab(v(0.0, 0.42, 0.42), v(0.27, 0.52, 0.07), band);
+    b.with(Finish::Window, |b| {
+        b.slab(v(0.0, 1.22, 0.315), v(0.13, 0.20, 0.03), shift(TEAL, -31));
+    });
+}
+
+fn store(b: &mut Batch) {
+    let wall: Tint = [244, 226, 194];
+    b.slab(v(0.0, 0.07, 0.0), v(2.50, 0.14, 2.10), CREAM);
+    b.slab(v(0.0, 0.82, -0.20), v(2.20, 1.40, 1.50), wall);
+    gable(b, v(0.0, 1.52, -0.20), 2.46, 1.80, 0.50, [196, 98, 66]);
+    b.slab(v(-0.45, 0.62, 0.56), v(0.72, 1.00, 0.06), OAK);
+    b.slab(v(0.55, 0.80, 0.56), v(0.86, 0.60, 0.05), shift(OAK, -18));
+    b.slab(v(0.55, 0.46, 0.70), v(1.00, 0.08, 0.36), shift(OAK, 26));
+    awning(b, 0.58, 1.18, 1.10, [214, 150, 66]);
+    crate_box(b, v(-0.95, 0.34, 0.86), v(0.40, 0.38, 0.38), [176, 124, 78]);
+    amphora(b, v(-0.52, 0.14, 0.98), 0.80, TERRACOTTA);
+    for (i, x) in [0.22, 0.48, 0.74].into_iter().enumerate() {
+        b.gem(
+            v(x, 0.56, 0.72),
+            0.11,
+            0.09,
+            0.10,
+            0.0,
+            [[232, 150, 62], [206, 84, 66], [150, 168, 78]][i],
+        );
+    }
 }
 
 fn yard(b: &mut Batch, level: u8) {

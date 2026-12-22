@@ -6,10 +6,12 @@ use crate::{
     caravan::Contract,
     coach::{self, Step},
     errands::Job,
+    medals::{Medal, PAY},
     model::{
         Assortment, Building, Calling, HarborPlan, MAX_LEVEL, Price, Production, Report, SERVICES,
         Town,
     },
+    patrons,
     tips::Charm,
     trade::SailingRoute,
 };
@@ -25,6 +27,7 @@ pub fn street_panel(
     match game.panel {
         Panel::Brief => brief(p, hud, town, chapter, tutorial),
         Panel::Charm => charms(p, hud, town),
+        Panel::Thanks => gratitude(p, hud, town, chapter),
         Panel::Build => build(p, hud, game, town, chapter),
         Panel::Details => details(p, hud, game, town, chapter),
         Panel::Goals => goals(p, hud, town, chapter),
@@ -157,6 +160,8 @@ pub(super) fn explained_modal(
                 },
                 Node {
                     min_height: Val::Px(0.0),
+                    // Room for the glow around a focused button at the edge.
+                    margin: UiRect::all(Val::Px(-6.0)),
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
@@ -166,6 +171,7 @@ pub(super) fn explained_modal(
                     .spawn(Node {
                         flex_shrink: 0.0,
                         width: Val::Percent(100.0),
+                        padding: UiRect::all(Val::Px(6.0)),
                         ..column(if hud.phone { 9.0 } else { 14.0 })
                     })
                     .with_children(content);
@@ -220,49 +226,122 @@ fn charms(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town) {
                 Face::Body,
                 SAND,
             );
-            page.spawn(Node {
-                align_items: AlignItems::Stretch,
-                ..row(12.0)
-            })
-            .with_children(|cards| {
-                for charm in Charm::offer(town) {
-                    button_shell(
-                        cards,
+            choices(
+                page,
+                hud,
+                Charm::offer(town).map(|charm| {
+                    (
                         Action::Charm(charm),
-                        Style::Quiet,
-                        false,
-                        Node {
-                            flex_grow: 1.0,
-                            flex_basis: Val::Px(0.0),
-                            min_width: Val::Px(0.0),
-                            align_items: AlignItems::Center,
-                            padding: UiRect::all(Val::Px(if hud.phone { 9.0 } else { 16.0 })),
-                            ..column(8.0)
-                        },
+                        charm.icon(),
+                        charm.name(),
+                        charm.effect().to_owned(),
                     )
-                    .with_children(|tile| {
-                        icon(tile, hud, charm.icon(), if hud.phone { 62.0 } else { 92.0 });
-                        for (words, size, face, tint) in [
-                            (charm.name(), 22.0, Face::Bold, GOLD),
-                            (charm.effect(), 17.0, Face::Body, SAND),
-                        ] {
-                            tile.spawn((
-                                Text::new(words),
-                                TextFont {
-                                    font: hud.fonts[face as usize].clone(),
-                                    font_size: size,
-                                    ..default()
-                                },
-                                TextColor(tint),
-                                TextLayout::new_with_justify(JustifyText::Center),
-                                FocusPolicy::Pass,
-                            ));
-                        }
-                    });
-                }
-            });
+                }),
+            );
         },
     );
+}
+
+/// A patron says thank you and Nili picks one of three keepsakes.
+fn gratitude(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
+    let Some((_, goal)) = town.grateful(chapter) else {
+        return;
+    };
+    let patron = patrons::of(town.chapter, goal);
+    modal(
+        p,
+        hud,
+        860.0,
+        &format!("AUFTRAG GESCHAFFT · {}", goal.label()),
+        &format!("{} sagt danke", patron.name),
+        "star",
+        |page| {
+            speech(
+                page,
+                hud,
+                patron.portrait,
+                patrons::thanks(town.chapter, goal),
+                "Dein Andenken wirkt, solange du in diesem Hafen arbeitest.",
+            );
+            choices(
+                page,
+                hud,
+                town.gift_offer().map(|gift| {
+                    (
+                        Action::Gift(gift),
+                        gift.icon(),
+                        gift.name(),
+                        gift.effect(town.chapter),
+                    )
+                }),
+            );
+        },
+    );
+}
+
+/// Somebody's portrait beside what they say.
+pub fn speech(page: &mut ChildSpawnerCommands, hud: &Hud, portrait: &str, words: &str, note: &str) {
+    page.spawn(row(14.0)).with_children(|speaker| {
+        icon(speaker, hud, portrait, if hud.phone { 66.0 } else { 104.0 });
+        speaker
+            .spawn(Node {
+                flex_shrink: 1.0,
+                ..column(5.0)
+            })
+            .with_children(|text| {
+                label(text, hud, format!("„{words}“"), 21.0, Face::Serif, SAND);
+                label(text, hud, note, 16.0, Face::Body, MUTED);
+            });
+    });
+}
+
+/// Three big cards side by side, of which Nili takes one.
+pub fn choices(
+    page: &mut ChildSpawnerCommands,
+    hud: &Hud,
+    offer: [(Action, &'static str, &'static str, String); 3],
+) {
+    page.spawn(Node {
+        align_items: AlignItems::Stretch,
+        ..row(12.0)
+    })
+    .with_children(|cards| {
+        for (action, art, name, effect) in offer {
+            button_shell(
+                cards,
+                action,
+                Style::Quiet,
+                false,
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
+                    align_items: AlignItems::Center,
+                    padding: UiRect::all(Val::Px(if hud.phone { 9.0 } else { 16.0 })),
+                    ..column(8.0)
+                },
+            )
+            .with_children(|tile| {
+                icon(tile, hud, art, if hud.phone { 62.0 } else { 92.0 });
+                for (words, size, face, tint) in [
+                    (name.to_owned(), 22.0, Face::Bold, GOLD),
+                    (effect, 17.0, Face::Body, SAND),
+                ] {
+                    tile.spawn((
+                        Text::new(words),
+                        TextFont {
+                            font: hud.fonts[face as usize].clone(),
+                            font_size: size,
+                            ..default()
+                        },
+                        TextColor(tint),
+                        TextLayout::new_with_justify(JustifyText::Center),
+                        FocusPolicy::Pass,
+                    ));
+                }
+            });
+        }
+    });
 }
 
 fn brief(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter, tutorial: bool) {
@@ -705,7 +784,7 @@ fn build(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, chap
                 })
                 .with_children(|choices| {
                     for &kind in group {
-                        let afford = town.coins >= kind.cost();
+                        let afford = town.coins >= town.build_cost(kind);
                         let suggested = guide == Some(Step::Build(game.selected, kind));
                         let building = Building::new(kind);
                         preview.lots[game.selected] = Some(building);
@@ -740,7 +819,7 @@ fn build(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, chap
                                     label(
                                         cost,
                                         hud,
-                                        kind.cost().to_string(),
+                                        town.build_cost(kind).to_string(),
                                         20.0,
                                         Face::Bold,
                                         if afford { GOLD } else { MUTED },
@@ -833,7 +912,7 @@ fn build(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, chap
                                     hud,
                                     format!(
                                         "Noch {} {} nötig",
-                                        kind.cost() - town.coins,
+                                        town.build_cost(kind) - town.coins,
                                         Region::of(town.chapter).currency()
                                     ),
                                     15.0,
@@ -1212,7 +1291,7 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
                 })
                 .with_children(|actions| {
                     if b.level < MAX_LEVEL {
-                        let cost = b.upgrade_cost();
+                        let cost = town.upgrade_cost(b);
                         actions.spawn(row(9.0)).with_children(|upgrade| {
                             button(
                                 upgrade,
@@ -2450,6 +2529,7 @@ fn goals(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter
         "book",
         |page| {
             objective_list(page, hud, town, chapter);
+            keepsakes(page, hud, town, chapter);
             hint(page, hud, chapter.hint, "nili");
             page.spawn(row(16.0)).with_children(|stars| {
                 metric(
@@ -2478,6 +2558,48 @@ fn goals(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter
             );
         },
     );
+}
+
+/// What patrons have given Nili so far, or a word about how to get something.
+fn keepsakes(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
+    if town.grateful(chapter).is_some() {
+        button(
+            p,
+            hud,
+            Action::Thanks,
+            "Andenken aussuchen",
+            "star",
+            "",
+            Style::Primary,
+            false,
+        );
+    }
+    if town.gifts.is_empty() {
+        if town.quest_chain {
+            hint(
+                p,
+                hud,
+                "Für jeden geschafften Auftrag darfst du dir am Morgen ein Andenken aussuchen.",
+                "star",
+            );
+        }
+        return;
+    }
+    p.spawn(Node {
+        flex_wrap: FlexWrap::Wrap,
+        row_gap: Val::Px(6.0),
+        ..row(14.0)
+    })
+    .with_children(|shelf| {
+        label(shelf, hud, "Andenken", 16.0, Face::Bold, GOLD);
+        for gift in patrons::Keepsake::ALL {
+            match town.keepsakes(gift) {
+                0 => {}
+                1 => metric(shelf, hud, gift.icon(), gift.name().to_owned()),
+                more => metric(shelf, hud, gift.icon(), format!("{} ×{more}", gift.name())),
+            }
+        }
+    });
 }
 
 fn objective_list(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
@@ -2519,17 +2641,58 @@ fn campaign_goal(
     chapter: &Chapter,
     task: crate::campaign::Goal,
 ) {
+    let patron = patrons::of(town.chapter, task);
+    let waiting = super::quest_state(town, task) == crate::model::QuestState::Waiting;
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        width: Val::Percent(100.0),
+        ..row(10.0)
+    })
+    .with_children(|card| {
+        if !waiting {
+            icon(card, hud, patron.portrait, 54.0);
+        }
+        card.spawn(Node {
+            flex_grow: 1.0,
+            flex_shrink: 1.0,
+            flex_basis: Val::Px(0.0),
+            min_width: Val::Px(0.0),
+            ..column(3.0)
+        })
+        .with_children(|words| quest_words(words, hud, town, chapter, task));
+    });
+}
+
+fn quest_words(
+    p: &mut ChildSpawnerCommands,
+    hud: &Hud,
+    town: &Town,
+    chapter: &Chapter,
+    task: crate::campaign::Goal,
+) {
     use crate::campaign::Goal;
-    super::screens::goal(p, hud, town, task);
-    if super::quest_state(town, task) == crate::model::QuestState::Waiting {
+    let patron = patrons::of(town.chapter, task);
+    let state = super::quest_state(town, task);
+    if state == crate::model::QuestState::Active {
         label(
             p,
             hud,
-            "Kommt dran, sobald ein offener Auftrag erledigt ist",
+            format!("{} · {}", patron.name, patron.trade),
             14.0,
-            Face::Body,
-            MUTED,
+            Face::Bold,
+            GOLD,
         );
+        label(
+            p,
+            hud,
+            format!("„{}“", patrons::request(town.chapter, task)),
+            15.0,
+            Face::Serif,
+            SAND,
+        );
+    }
+    super::screens::goal(p, hud, town, task);
+    if super::quest_state(town, task) == crate::model::QuestState::Waiting {
         return;
     }
     if super::shown_goal(town, task).0 >= task.target() {
@@ -3636,6 +3799,18 @@ fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool) {
             Style::Quiet,
             false,
         );
+        if !tutorial {
+            button(
+                page,
+                hud,
+                Action::Medals,
+                "Medaillen",
+                "medal_3",
+                "",
+                Style::Quiet,
+                false,
+            );
+        }
         button(
             page,
             hud,
@@ -3975,7 +4150,7 @@ pub fn guide(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game) {
                         "coin",
                         "nili",
                         "Trinkgeld einsammeln",
-                        "Zufriedene Gäste lassen Münzen in der Gasse liegen. Schnell hintereinander gesammelt gibt es einen Bonus.",
+                        "Zufriedene Gäste lassen Münzen liegen. Ein Ehrengast mit Krone lässt sogar Münzen regnen.",
                     ),
                     (
                         "wear_amulet",
@@ -4060,6 +4235,18 @@ pub fn guide(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game) {
                         "star",
                         "Garderobe auf der Kampagnenkarte",
                         "Tausche freie Sterne gegen Gewänder und Kopfschmuck ein.",
+                    ),
+                    (
+                        "patron_0_0",
+                        "sandals",
+                        "Andenken von Auftraggebern",
+                        "Nach jedem Auftrag wählst du morgens eins von dreien. Es hilft dir im ganzen Hafen.",
+                    ),
+                    (
+                        "medal_1",
+                        "medal_3",
+                        "Medaillen für die ganze Reise",
+                        "Bronze, Silber und Gold bringen zusätzliche Sterne für die Garderobe.",
                     ),
                 ],
                 5 => &[
@@ -4234,4 +4421,124 @@ fn controls_guide(p: &mut ChildSpawnerCommands, hud: &Hud) {
             }
         });
     }
+}
+
+/// All medals with their next step.
+pub fn medals(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign) {
+    let gold = Medal::ALL.iter().filter(|m| m.tier(save) == 3).count();
+    let title = format!("{gold} von {} in Gold", Medal::ALL.len());
+    modal(
+        p,
+        hud,
+        1010.0,
+        &title,
+        "Nilis Medaillen",
+        "medal_3",
+        |page| {
+            label(
+                page,
+                hud,
+                "Jede Stufe bringt Sterne für die Garderobe. Gezählt wird auf der ganzen Reise.",
+                16.0,
+                Face::Body,
+                MUTED,
+            );
+            let columns = if hud.phone { 2 } else { 3 };
+            for medals in Medal::ALL.chunks(columns) {
+                page.spawn(Node {
+                    align_items: AlignItems::Stretch,
+                    ..row(9.0)
+                })
+                .with_children(|row| {
+                    for &medal in medals {
+                        medal_card(row, hud, save, medal);
+                    }
+                });
+            }
+            button(
+                page,
+                hud,
+                Action::Back,
+                "Zurück",
+                "",
+                "B",
+                Style::Primary,
+                false,
+            );
+        },
+    );
+}
+
+fn medal_card(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, medal: Medal) {
+    let tier = medal.tier(save);
+    let have = medal.have(save);
+    let next = medal.steps().get(tier).copied();
+    let node = Node {
+        flex_grow: 1.0,
+        flex_basis: Val::Px(0.0),
+        min_width: Val::Px(0.0),
+        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+        ..row(10.0)
+    };
+    card(p, node, JADE).with_children(|tile| {
+        icon(
+            tile,
+            hud,
+            ["medal_0", "medal_1", "medal_2", "medal_3"][tier],
+            50.0,
+        );
+        tile.spawn(Node {
+            flex_grow: 1.0,
+            flex_basis: Val::Px(0.0),
+            min_width: Val::Px(0.0),
+            ..column(3.0)
+        })
+        .with_children(|words| {
+            words
+                .spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    ..row(6.0)
+                })
+                .with_children(|head| {
+                    label(head, hud, medal.name(), 18.0, Face::Bold, SAND);
+                    icon(head, hud, medal.icon(), 24.0);
+                });
+            let figure = next.map_or_else(
+                || format!("{have} {}", medal.counts()),
+                |need| format!("{have} / {need} {}", medal.counts()),
+            );
+            label(words, hud, figure, 14.0, Face::Body, SAND);
+            words
+                .spawn((
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(5.0),
+                        ..default()
+                    },
+                    BorderRadius::all(Val::Px(3.0)),
+                    BackgroundColor(LINE),
+                ))
+                .with_children(|track| {
+                    let share = next.map_or(1.0, |need| have as f32 / need as f32);
+                    track.spawn((
+                        Node {
+                            width: Val::Percent(share.min(1.0) * 100.0),
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(GOLD),
+                        BorderRadius::all(Val::Px(3.0)),
+                    ));
+                });
+            match next {
+                Some(_) => metric(
+                    words,
+                    hud,
+                    "star",
+                    format!("+{} für {}", PAY[tier], Medal::metal(tier + 1)),
+                ),
+                None => metric(words, hud, "check", "Geschafft".to_owned()),
+            }
+        });
+    });
 }

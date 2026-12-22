@@ -7,6 +7,7 @@ use crate::{
     campaign::{CHAPTERS, previous_harbor},
     coach::ISLANDS,
     cosmetics::{Cosmetic, Wardrobe},
+    medals::{self, Feats},
     model::{MAX_LEVEL, Origin, Phase, Town, is_open},
 };
 
@@ -84,6 +85,9 @@ pub struct Campaign {
     pub large_ui: bool,
     #[serde(default, skip_serializing_if = "Wardrobe::is_empty")]
     pub wardrobe: Wardrobe,
+    /// What Nili has done over the whole journey, for the medals.
+    #[serde(default)]
+    pub feats: Feats,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     music_volume: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,6 +109,7 @@ impl Default for Campaign {
             sounds: true,
             large_ui: false,
             wardrobe: Wardrobe::default(),
+            feats: Feats::default(),
             music_volume: None,
             ambience_volume: None,
             sound_volume: None,
@@ -362,13 +367,18 @@ impl Campaign {
         true
     }
 
+    pub fn adventures_done(&self) -> usize {
+        self.adventures.len()
+    }
+
     pub fn available_stars(&self) -> u16 {
         let earned = self
             .records
             .iter()
             .map(|record| u16::from(record.stars.min(3)))
             .sum::<u16>();
-        (earned + 2 * self.adventures.len() as u16).saturating_sub(self.wardrobe.spent())
+        (earned + 2 * self.adventures.len() as u16 + medals::stars(self))
+            .saturating_sub(self.wardrobe.spent())
     }
 
     pub fn equip(&mut self, item: Cosmetic) -> bool {

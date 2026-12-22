@@ -13,6 +13,7 @@ use super::{
     },
     lot_position,
     mesh::{Batch, Grain, Tint, mix, rgba, shift, v},
+    nature::mound,
 };
 
 const LANDING_CENTER: f32 = 6.95;
@@ -424,17 +425,19 @@ fn promenade_wall(b: &mut Batch, wide: f32, quay: f32) {
 
 fn sculpt_terraces(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
     let cliff = [[156, 145, 108], [143, 147, 107], [153, 137, 118]][chapter % 3];
-    for n in 0..17 {
+    for n in 0..17_u32 {
         let x = -wide + 0.35 + n as f32 * (wide * 2.0 - 0.9) / 17.0;
         let z = grain.span(-5.72, -4.85);
         let rise = grain.span(0.38, 0.89);
-        b.rock(
-            v(x, 0.13, z),
-            grain.span(0.93, 1.63),
-            rise,
-            grain.span(0.8, 1.26),
-            grain.span(-1.0, 1.0),
-            shift(cliff, grain.span(-11.0, 12.0) as i16),
+        let size = v(grain.span(0.98, 1.60), rise, grain.span(0.84, 1.22));
+        let grass = shift([150, 170, 104], grain.span(-9.0, 10.0) as i16);
+        mound(
+            b,
+            v(x, 0.10, z),
+            size,
+            n + chapter as u32 * 29,
+            grass,
+            cliff,
         );
         if n % 3 == 1 {
             cypress(
@@ -685,45 +688,12 @@ pub fn foam(columns: usize, lane: usize) -> Mesh {
     b.mesh()
 }
 
+/// What lies on the horizon behind a harbor.
 pub fn islands(chapter: usize) -> Mesh {
-    if Region::of(chapter) == Region::Oasis {
-        return super::oasis::distant(chapter);
-    }
-    if Region::of(chapter) == Region::Nordic {
-        return super::nordic::distant(chapter);
-    }
-    if Region::of(chapter) == Region::Japan {
-        return super::japan::distant(chapter);
-    }
-    if Region::of(chapter) == Region::Rome {
-        return super::roman::far_bank(chapter);
-    }
     let mut b = Batch::default();
-    let mut grain = Grain::new(715 + chapter as u32 * 123);
-    for (i, (x, z, w)) in [
-        (-21.0, -17.0, 7.5),
-        (2.0, -20.0, 8.0),
-        (18.0, -16.0, 8.2),
-        (32.0, -11.0, 5.4),
-        (-5.0, -31.0, 7.2),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        for j in 0..6 {
-            b.rock(
-                v(
-                    x + (j as f32 - 2.0) * (w * 0.44),
-                    -0.56,
-                    z + grain.span(-2.0, 2.0),
-                ),
-                w * grain.span(0.38, 0.72),
-                w * grain.span(0.18, 0.38),
-                w * 0.43,
-                grain.span(0.0, 3.0),
-                shift([116, 154, 152], 4 * i as i16 - j as i16),
-            );
-        }
+    super::isles::horizon(&mut b, chapter);
+    if Region::of(chapter) == Region::Rome {
+        super::roman::far_bank(&mut b, chapter);
     }
     b.mesh()
 }

@@ -162,7 +162,7 @@ pub(crate) fn harbor_favor(town: &Town, chapter: &Chapter, selected: usize) -> O
 
 fn delos_upgrade(town: &Town, chapter: &Chapter, lot: usize) -> Option<Step> {
     let building = town.lots[lot]?;
-    if building.level != 1 || town.coins < building.upgrade_cost() {
+    if building.level != 1 || town.coins < town.upgrade_cost(building) {
         return None;
     }
     let before = town.production(chapter);

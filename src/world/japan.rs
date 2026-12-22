@@ -5,6 +5,7 @@ use crate::{campaign::JAPAN_START, model::Kind};
 use super::{
     architecture::{plinth, tank},
     mesh::{Batch, Finish, Grain, Tint, shift, v},
+    nature::mound,
 };
 
 const TILE: Tint = [58, 72, 84];
@@ -954,23 +955,24 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         [144, 144, 93],
         [121, 139, 106],
     ][local / 6];
-    for i in 0..11 {
+    for i in 0..11_u32 {
         let x = -wide + 1.00 + i as f32 * (wide * 2.0 - 2.4) / 10.0;
         let z = grain.span(-6.1, -5.01);
         let p = v(x, -0.29, z);
         let h = grain.span(0.50, 1.32) + (i % 4) as f32 * 0.13;
-        b.rock(
+        let green = shift(hill, i as i16 % 3 * 6);
+        mound(
+            b,
             p,
-            1.96,
-            h,
-            1.46,
-            grain.span(0.0, 3.0),
-            shift(hill, i as i16 % 3 * 6),
+            v(1.72, h, 1.32),
+            i + chapter as u32 * 13,
+            green,
+            STONE,
         );
         for n in 0..3 {
             let tree = p + v(grain.span(-0.48, 0.48), h * 0.57, grain.span(-0.39, 0.43));
             let size = grain.span(0.59, 1.42);
-            if (i + n + local).is_multiple_of(5) {
+            if (i as usize + n + local).is_multiple_of(5) {
                 maple(b, tree, size, foliage);
             } else {
                 cedar(b, tree, size, shift(hill, -22 + n as i16 * 8));
@@ -1041,26 +1043,4 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
             );
         }
     }
-}
-
-pub fn distant(chapter: usize) -> Mesh {
-    let mut b = Batch::default();
-    let mut grain = Grain::new(chapter as u32 * 2129 + 91);
-    for i in 0..7 {
-        let x = -33.0 + i as f32 * 11.7;
-        let z = -14.5 - (i % 3) as f32 * 7.7 + grain.span(-1.3, 1.3);
-        for j in 0..4 {
-            let at = v(x + j as f32 * 2.2, -0.7, z + grain.span(-1.7, 1.7));
-            let color = shift([105, 148, 135], (j * 11 + i * 7) as i16 % 31 - 12);
-            b.rock(
-                at,
-                grain.span(3.0, 5.5),
-                grain.span(1.6, 4.7),
-                grain.span(2.2, 4.2),
-                0.7 * j as f32,
-                color,
-            );
-        }
-    }
-    b.mesh()
 }

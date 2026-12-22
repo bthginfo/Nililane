@@ -9,7 +9,10 @@ use crate::{
     street::{self, Activity, Spot},
 };
 
-use super::mesh::{Batch, Tint, shift, v};
+use super::{
+    clay::Clay,
+    mesh::{Batch, Finish, Tint, shift, v},
+};
 
 #[derive(Component)]
 pub(crate) struct StreetProp {
@@ -24,6 +27,34 @@ pub(crate) struct PetJoint {
     part: Part,
 }
 
+/// A pet as it stands, for the photo studio.
+#[cfg(test)]
+pub(super) fn figure(cat: bool) -> Vec<(Mesh, Transform)> {
+    let (coat, fur) = colours(cat);
+    let mut parts = vec![
+        (torso(cat, coat, fur), Vec3::ZERO),
+        (head(cat, coat, fur), v(0.0, 0.50, 0.255)),
+        (tail(cat, coat, fur), v(0.0, 0.432, -0.313)),
+    ];
+    for x in [-0.114, 0.114] {
+        for z in [-0.19, 0.20] {
+            parts.push((leg(cat, coat, fur), v(x, 0.30, z)));
+        }
+    }
+    parts
+        .into_iter()
+        .map(|(mesh, at)| (mesh, Transform::from_translation(at)))
+        .collect()
+}
+
+fn colours(cat: bool) -> (Tint, Tint) {
+    if cat {
+        ([230, 150, 78], [255, 232, 190])
+    } else {
+        ([186, 122, 82], [250, 230, 200])
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Part {
     Head,
@@ -31,15 +62,8 @@ enum Part {
     Leg(usize),
 }
 
-pub fn setup(
-    mut commands: Commands,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-) {
-    let material = materials.add(StandardMaterial {
-        perceptual_roughness: 0.84,
-        ..default()
-    });
+pub fn setup(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, art: Res<super::Art>) {
+    let material = art.live.clone();
     let debris = [Activity::Leaves, Activity::Scraps].map(|activity| meshes.add(litter(activity)));
     for slot in [0, 2] {
         for (activity, mesh) in [Activity::Leaves, Activity::Scraps]
@@ -58,12 +82,7 @@ pub fn setup(
     for activity in [Activity::Cat, Activity::Dog] {
         let slot = 1;
         let cat = activity == Activity::Cat;
-        let coat = if cat { [210, 132, 65] } else { [167, 110, 78] };
-        let fur = if cat {
-            [251, 212, 148]
-        } else {
-            [236, 210, 173]
-        };
+        let (coat, fur) = colours(cat);
         commands
             .spawn((
                 StreetProp { slot, activity },
@@ -100,215 +119,261 @@ pub fn setup(
 }
 
 fn torso(cat: bool, coat: Tint, fur: Tint) -> Mesh {
-    let mut mesh = Batch::default();
-    let width = if cat { 0.156 } else { 0.194 };
-    mesh.gem(v(0.0, 0.356, -0.055), width, 0.169, 0.337, 0.18, coat);
-    mesh.gem(
-        v(0.0, 0.356, -0.205),
-        width * 1.07,
-        0.168,
-        0.176,
-        0.4,
-        shift(coat, -9),
-    );
-    mesh.gem(v(0.0, 0.395, 0.179), width * 0.94, 0.159, 0.172, 0.34, coat);
-    mesh.gem(v(0.0, 0.348, 0.259), width * 0.68, 0.119, 0.097, 0.44, fur);
-    if cat {
-        for i in 0..4 {
-            let z = -0.22 + i as f32 * 0.083;
-            for sign in [-1.0, 1.0] {
-                mesh.face(
-                    &[
-                        v(0.04 * sign, 0.513, z),
-                        v(0.15 * sign, 0.402, z - 0.051),
-                        v(0.148 * sign, 0.413, z - 0.009),
-                        v(0.038 * sign, 0.514, z + 0.032),
-                    ],
-                    [168, 83, 52],
-                );
-            }
-        }
-    } else {
-        mesh.gem(
-            v(-0.114, 0.403, -0.115),
-            0.102,
-            0.116,
-            0.185,
-            0.26,
-            [135, 83, 63],
-        );
-        mesh.gem(v(0.103, 0.458, -0.177), 0.125, 0.078, 0.109, 0.43, fur);
-        for i in 0..12 {
-            let point = |j: usize| {
-                let a = j as f32 / 12.0 * TAU;
-                v(
-                    a.cos() * 0.139,
-                    0.426 + a.sin() * 0.103,
-                    0.266 - a.sin() * 0.037,
-                )
-            };
-            mesh.beam(point(i), point(i + 1), 0.023, [66, 138, 136]);
-        }
-        mesh.gem(
-            v(0.0, 0.32, 0.292),
-            0.041,
-            0.043,
-            0.019,
-            0.3,
-            [242, 190, 95],
-        );
+    let mut clay = Clay::default();
+    let wide = if cat { 0.135 } else { 0.165 };
+    clay.egg(v(0.0, 0.360, 0.0), v(wide * 0.94, 0.135, 0.260), 0.07, coat)
+        .egg(
+            v(0.0, 0.352, -0.180),
+            v(wide * 1.08, 0.150, 0.150),
+            0.08,
+            coat,
+        )
+        .egg(
+            v(0.0, 0.385, 0.185),
+            v(wide * 0.98, 0.150, 0.140),
+            0.08,
+            coat,
+        )
+        .limb(
+            v(0.0, 0.42, 0.20),
+            v(0.0, 0.52, 0.27),
+            (0.105, 0.090),
+            0.06,
+            coat,
+        )
+        .blush(v(0.0, 0.33, 0.31), v(0.13, 0.17, 0.13), 1.0, fur)
+        .blush(v(0.0, 0.20, 0.02), v(0.14, 0.09, 0.32), 0.8, fur);
+    if !cat {
+        clay.blush(
+            v(-0.13, 0.42, -0.12),
+            v(0.12, 0.13, 0.16),
+            0.9,
+            [132, 82, 62],
+        )
+        .blush(v(0.12, 0.46, -0.19), v(0.12, 0.10, 0.12), 0.9, fur);
     }
-    mesh.mesh()
+    let mut b = Batch::default();
+    b.with(Finish::Skin, |b| {
+        clay.fire_with(b, 0.024, |p, colour| {
+            if !cat {
+                return colour;
+            }
+            // Tabby stripes across the back.
+            let stripe = ((p.z * 62.0 + p.x.abs() * 14.0).sin() * 3.0 - 1.4).clamp(0.0, 1.0);
+            let back = ((p.y - 0.36) / 0.08).clamp(0.0, 1.0);
+            colour.lerp(v(172.0, 88.0, 50.0), stripe * back * 0.8)
+        });
+    });
+    if !cat {
+        let ring: Vec<Vec3> = (0..=18)
+            .map(|i| {
+                let a = (i % 18) as f32 / 18.0 * TAU;
+                v(
+                    a.cos() * 0.112,
+                    0.462 + a.sin() * 0.072,
+                    0.245 - a.sin() * 0.072,
+                )
+            })
+            .collect();
+        b.cord(&ring, 0.020, [56, 146, 146]);
+        b.with(Finish::Gloss, |b| {
+            b.gem(
+                v(0.0, 0.375, 0.345),
+                0.032,
+                0.034,
+                0.014,
+                0.0,
+                [246, 196, 90],
+            );
+        });
+    }
+    b.mesh()
 }
 
 fn head(cat: bool, coat: Tint, fur: Tint) -> Mesh {
-    let mut mesh = Batch::default();
-    let width = if cat { 0.152 } else { 0.178 };
-    mesh.gem(v(0.0, 0.05, 0.051), width, 0.142, 0.135, 0.26, coat);
-    mesh.gem(
-        v(0.0, 0.047, 0.164),
-        width * 0.61,
-        0.078,
-        if cat { 0.066 } else { 0.108 },
-        0.2,
-        fur,
-    );
+    let mut clay = Clay::default();
+    let dark: Tint = [44, 32, 38];
+    let wide = if cat { 0.150 } else { 0.158 };
+    let nose = if cat { 0.185 } else { 0.262 };
+    clay.egg(v(0.0, 0.075, 0.050), v(wide, 0.134, 0.132), 0.05, coat);
     for side in [-1.0, 1.0] {
-        mesh.gem(v(side * 0.072, 0.032, 0.162), 0.075, 0.068, 0.068, 0.3, fur);
-        let eye = v(side * 0.087, 0.106, if cat { 0.153 } else { 0.163 });
-        mesh.gem(eye, 0.027, 0.032, 0.016, 0.0, [55, 42, 44]);
-        if cat {
-            mesh.gem(
-                eye + v(0.0, 0.0, 0.013),
-                0.021,
-                0.024,
-                0.007,
-                0.0,
-                [129, 161, 76],
-            );
-            mesh.gem(
-                eye + v(0.0, 0.0, 0.020),
-                0.009,
-                0.022,
-                0.006,
-                0.0,
-                [42, 43, 41],
-            );
-        }
-        mesh.gem(
-            eye + v(0.007, 0.012, 0.020),
-            0.009,
-            0.010,
-            0.007,
-            0.45,
-            [250, 240, 223],
+        // Round cheeks around a small muzzle.
+        clay.egg(
+            v(side * 0.042, 0.030, if cat { 0.150 } else { 0.165 }),
+            v(0.056, 0.048, if cat { 0.050 } else { 0.085 }),
+            0.035,
+            fur,
         );
         if cat {
-            let base = [v(side * 0.058, 0.135, 0.092), v(side * 0.148, 0.113, 0.051)];
-            let tip = v(side * 0.147, 0.303, 0.018);
-            mesh.face(&[base[0], base[1], tip], coat);
-            mesh.face(&[base[1], base[0], tip], shift(coat, -14));
+            clay.limb(
+                v(side * 0.090, 0.140, 0.040),
+                v(side * 0.118, 0.248, 0.030),
+                (0.060, 0.014),
+                0.030,
+                coat,
+            );
+        } else {
+            clay.blush(
+                v(side * 0.075, 0.150, 0.140),
+                v(0.05, 0.045, 0.06),
+                0.9,
+                fur,
+            );
+        }
+    }
+    if !cat {
+        clay.egg(v(0.0, 0.040, 0.180), v(0.052, 0.050, 0.080), 0.03, fur)
+            .blush(v(0.0, 0.17, 0.15), v(0.030, 0.12, 0.09), 1.0, fur);
+    }
+    clay.blush(v(0.0, -0.05, 0.10), v(0.13, 0.06, 0.12), 0.9, fur);
+    let mut b = Batch::default();
+    b.with(Finish::Skin, |b| {
+        clay.fire_with(b, 0.0185, |p, colour| {
+            if !cat {
+                return colour;
+            }
+            let stripe = ((p.x.abs() * 95.0).cos() * 2.4 - 1.0).clamp(0.0, 1.0);
+            let brow = ((p.y - 0.135) / 0.03).clamp(0.0, 1.0) * f32::from(p.y < 0.21);
+            colour.lerp(v(172.0, 88.0, 50.0), stripe * brow * 0.8)
+        });
+    });
+    for side in [-1.0, 1.0] {
+        let eye = clay.settle(v(side * 0.066, 0.092, 0.24), 0.0);
+        b.with(Finish::Gloss, |b| {
+            let mut ball = Clay::default();
+            if cat {
+                ball.egg(eye, v(0.028, 0.032, 0.018), 0.005, [156, 190, 84]);
+                ball.blush(eye + v(0.0, 0.0, 0.02), v(0.017, 0.034, 0.03), 1.0, dark);
+            } else {
+                ball.egg(eye, v(0.026, 0.031, 0.019), 0.005, dark);
+            }
+            ball.fire(b, 0.0085);
+        });
+        b.with(Finish::Flame, |b| {
+            b.gem(
+                eye + v(-0.007, 0.012, 0.018),
+                0.008,
+                0.009,
+                0.005,
+                0.0,
+                [255, 252, 244],
+            );
+        });
+        if cat {
             let inner = [
-                v(side * 0.079, 0.152, 0.089),
-                v(side * 0.135, 0.139, 0.072),
-                v(side * 0.139, 0.258, 0.052),
+                v(side * 0.076, 0.170, 0.088),
+                v(side * 0.128, 0.162, 0.074),
+                v(side * 0.117, 0.234, 0.052),
             ];
-            mesh.face(&inner, [218, 145, 148]);
-            mesh.face(&[inner[1], inner[0], inner[2]], [218, 145, 148]);
+            b.face(&inner, [232, 158, 160]);
+            b.face(&[inner[1], inner[0], inner[2]], [232, 158, 160]);
             for n in 0..3 {
-                mesh.beam(
-                    v(side * 0.084, 0.035 + n as f32 * 0.012, 0.211),
-                    v(side * 0.232, 0.015 + n as f32 * 0.042, 0.177),
-                    0.007,
-                    [236, 216, 169],
+                b.cord(
+                    &[
+                        v(side * 0.070, 0.026 + n as f32 * 0.010, 0.188),
+                        v(side * 0.190, 0.004 + n as f32 * 0.034, 0.168),
+                    ],
+                    0.0028,
+                    [250, 238, 214],
                 );
             }
         } else {
-            mesh.gem(
-                v(side * 0.165, 0.076, 0.028),
-                0.069,
-                0.079,
-                0.078,
-                0.4,
-                shift(coat, -25),
+            // Soft ears hang down beside the head.
+            let mut flap = Clay::default();
+            flap.limb(
+                v(side * 0.120, 0.155, 0.035),
+                v(side * 0.178, 0.085, 0.050),
+                (0.046, 0.050),
+                0.03,
+                shift(coat, -30),
+            )
+            .limb(
+                v(side * 0.178, 0.085, 0.050),
+                v(side * 0.180, 0.000, 0.066),
+                (0.048, 0.036),
+                0.03,
+                shift(coat, -44),
             );
-            mesh.gem(
-                v(side * 0.189, -0.007, 0.081),
-                0.058,
-                0.113,
-                0.064,
-                0.2,
-                shift(coat, -38),
-            );
-            mesh.gem(v(side * 0.097, 0.146, 0.139), 0.045, 0.021, 0.020, 0.2, fur);
+            b.with(Finish::Skin, |b| flap.fire(b, 0.019));
         }
+        // The smile starts at the nose.
+        let lip: Vec<Vec3> = (0..=6)
+            .map(|i| {
+                let t = i as f32 / 6.0;
+                let y = 0.034 - (t * PI).sin() * 0.020;
+                clay.settle(v(side * t * 0.056, y, 0.30), 0.0)
+            })
+            .collect();
+        b.cord(&lip, 0.0045, [96, 58, 58]);
     }
-    mesh.gem(
-        v(0.0, 0.064, if cat { 0.227 } else { 0.267 }),
-        0.038,
-        0.031,
-        0.025,
-        0.4,
-        if cat { [176, 102, 113] } else { [59, 43, 44] },
-    );
-    mesh.mesh()
+    let tip = clay.settle(v(0.0, 0.062, 0.32), 0.0);
+    b.with(Finish::Gloss, |b| {
+        b.gem(
+            tip.with_z(tip.z.min(nose)),
+            0.022,
+            0.017,
+            0.016,
+            0.0,
+            if cat { [214, 122, 134] } else { [48, 36, 40] },
+        );
+    });
+    b.mesh()
 }
 
 fn tail(cat: bool, coat: Tint, fur: Tint) -> Mesh {
-    let mut mesh = Batch::default();
     let points = if cat {
         [
-            v(0.0, 0.0, 0.0),
-            v(0.0, 0.09, -0.125),
-            v(0.0, 0.251, -0.173),
-            v(0.027, 0.384, -0.15),
-            v(0.083, 0.422, -0.097),
+            v(0.0, 0.0, 0.04),
+            v(0.0, 0.060, -0.090),
+            v(0.0, 0.190, -0.150),
+            v(0.020, 0.320, -0.140),
+            v(0.070, 0.390, -0.090),
         ]
     } else {
         [
-            v(0.0, 0.0, 0.0),
-            v(0.0, 0.075, -0.113),
-            v(0.0, 0.168, -0.235),
-            v(0.027, 0.205, -0.295),
-            v(0.04, 0.207, -0.345),
+            v(0.0, 0.0, 0.04),
+            v(0.0, 0.050, -0.070),
+            v(0.0, 0.140, -0.150),
+            v(0.020, 0.230, -0.170),
+            v(0.030, 0.290, -0.130),
         ]
     };
-    for (i, line) in points.windows(2).enumerate() {
-        let p = line[0];
-        let q = line[1];
-        let width = 0.060 - i as f32 * 0.008;
-        let color = if !cat && i == 3 {
-            fur
-        } else {
-            shift(coat, if i % 2 == 0 { -9 } else { 6 })
-        };
-        mesh.beam(p, q, width, color);
-        mesh.gem(q, width * 0.56, width * 0.57, width * 0.61, 0.32, color);
+    let thick = if cat {
+        [0.042, 0.038, 0.036, 0.034, 0.030]
+    } else {
+        [0.040, 0.040, 0.044, 0.040, 0.022]
+    };
+    let mut clay = Clay::default();
+    for i in 0..4 {
+        let tone = if i == 3 { fur } else { coat };
+        clay.limb(
+            points[i],
+            points[i + 1],
+            (thick[i], thick[i + 1]),
+            0.03,
+            tone,
+        );
     }
-    mesh.mesh()
+    clay.mesh(0.020, Finish::Skin)
 }
 
 fn leg(cat: bool, coat: Tint, fur: Tint) -> Mesh {
-    let mut mesh = Batch::default();
-    let width = if cat { 0.050 } else { 0.060 };
-    mesh.gem(v(0.0, -0.060, 0.0), width, 0.112, width * 1.25, 0.4, coat);
-    mesh.gem(
-        v(0.0, -0.181, 0.008),
-        width * 0.76,
-        0.089,
-        width,
-        0.2,
-        shift(coat, 9),
-    );
-    mesh.gem(
-        v(0.0, -0.253, 0.031),
-        width * 1.01,
-        0.041,
-        width * 1.42,
-        0.2,
+    let mut clay = Clay::default();
+    let wide = if cat { 0.044 } else { 0.053 };
+    clay.limb(
+        v(0.0, 0.0, 0.0),
+        v(0.0, -0.215, 0.004),
+        (wide * 1.25, wide * 0.80),
+        0.03,
+        coat,
+    )
+    .egg(
+        v(0.0, -0.252, 0.024),
+        v(wide, 0.040, wide * 1.45),
+        0.03,
         fur,
     );
-    mesh.mesh()
+    clay.mesh(0.0195, Finish::Skin)
 }
 
 fn litter(activity: Activity) -> Mesh {

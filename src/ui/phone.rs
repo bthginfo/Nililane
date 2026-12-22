@@ -640,6 +640,11 @@ pub(super) fn help(p: &mut ChildSpawnerCommands, hud: &Hud, back: Action) {
             "Lauf über Münzen und zu Schatztruhen. Tippe beim Sammeln auf „Jetzt!“, wenn der Balken das goldene Feld erreicht.",
         ),
         (
+            "sandals",
+            "Andenken und Medaillen",
+            "Nach jedem Auftrag wählst du morgens ein Andenken. Medaillen bringen Sterne für die Garderobe.",
+        ),
+        (
             "phone_menu",
             "Mehr sehen",
             "Öffne das Menü für Aufträge, die Übersicht und die Kamera.",

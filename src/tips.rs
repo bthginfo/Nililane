@@ -11,7 +11,7 @@ use crate::{
     adventure::unit,
     campaign::{CHAPTERS, Chapter, harbor_stage},
     layout::LOT_SPACING,
-    model::{Phase, Town},
+    model::{Origin, Phase, Town},
     street,
     world::motion,
 };
@@ -80,7 +80,7 @@ impl Charm {
     pub fn icon(self) -> &'static str {
         match self {
             Self::Purse => "wear_satchel",
-            Self::Hooves => "guest_steps",
+            Self::Hooves => "sandals",
             Self::Magnet => "wear_shell",
             Self::Chain => "wear_pearls",
             Self::Flotsam => "coin",
@@ -118,6 +118,38 @@ impl Charm {
     }
 }
 
+/// Coins a happy guest of honour leaves in the lane.
+const SHOWER: u32 = 6;
+
+/// What happens around the guest of honour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Honour {
+    Arrives,
+    Delighted(Vec2),
+}
+
+/// The guest with the little crown: on most days one of the ferry's guests. Whoever
+/// serves them well gets a shower of coins; nothing is lost if it does not work out.
+pub fn honoured(town: &Town) -> Option<usize> {
+    let Phase::Open(day) = &town.phase else {
+        return None;
+    };
+    let seed = town.chapter as u32 * 3_331 + town.day * 457;
+    if harbor_stage(town.chapter) == 0 || unit(seed) > 0.65 {
+        return None;
+    }
+    let ferry: Vec<usize> = day
+        .visits
+        .iter()
+        .enumerate()
+        .filter(|(_, visit)| visit.origin == Origin::Ferry && visit.guided_to.is_none())
+        .map(|(index, _)| index)
+        .take(8)
+        .collect();
+    let pick = (unit(seed + 5) * ferry.len() as f32) as usize;
+    ferry.get(pick).copied()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Coin {
     pub at: Vec2,
@@ -144,16 +176,19 @@ pub struct Tips {
     pub coins: Vec<Coin>,
     pub combo: u32,
     left: f32,
+    /// Today's guest of honour has already been announced.
+    greeted: bool,
     day: Option<(usize, u32)>,
     seen: Vec<bool>,
 }
 
 impl Tips {
-    /// Lets the guests served since the last call leave their tips.
-    pub fn sow(&mut self, town: &Town) {
+    /// Lets the guests served since the last call leave their tips. Tells when the
+    /// guest of honour arrives and when they are delighted.
+    pub fn sow(&mut self, town: &Town) -> Option<Honour> {
         let Phase::Open(day) = &town.phase else {
             *self = Self::default();
-            return;
+            return None;
         };
         let layout = CHAPTERS[town.chapter].layout;
         let seed = town.chapter as u32 * 7_919 + town.day * 613;
@@ -171,7 +206,17 @@ impl Tips {
                     self.drop_coin(Vec2::new(x, z), Vec2::new(x, z), 3, true);
                 }
             }
-            return;
+            return None;
+        }
+        let honoured = honoured(town);
+        let mut news = None;
+        if let Some(guest) = honoured.filter(|_| !self.greeted)
+            && day.visits[guest].at <= day.seconds + 5.0
+        {
+            self.greeted = true;
+            if !day.visits[guest].resolved {
+                news = Some(Honour::Arrives);
+            }
         }
         self.seen.resize(day.visits.len(), false);
         for (index, visit) in day.visits.iter().enumerate() {
@@ -180,6 +225,18 @@ impl Tips {
             }
             let Some(shop) = visit.shop else { continue };
             let key = seed + index as u32 * 17;
+            if honoured == Some(index) {
+                let door = motion::entrance(usize::from(shop), layout).xz();
+                for n in 0..SHOWER {
+                    let at = Vec2::new(
+                        door.x + (n as f32 / (SHOWER - 1) as f32 - 0.5) * 3.2,
+                        door.y.signum() * 0.2 + unit(key + n * 5) * 0.8 - 0.4,
+                    );
+                    self.drop_coin(door, at, 2, false);
+                }
+                news = Some(Honour::Delighted(door));
+                continue;
+            }
             let delighted = visit.specialty_bonus > 0;
             if !(delighted || town.charm == Some(Charm::Purse) || unit(key) < 0.7) {
                 continue;
@@ -193,6 +250,7 @@ impl Tips {
             );
             self.drop_coin(door, at, 1 + u32::from(delighted), false);
         }
+        news
     }
 
     fn drop_coin(&mut self, from: Vec2, at: Vec2, value: u32, stays: bool) {
@@ -270,13 +328,13 @@ pub struct Stride(f32);
 
 impl Stride {
     /// The speed factor for this frame.
-    pub fn pace(&mut self, axis: Vec2, dt: f32, quick: bool) -> f32 {
+    pub fn pace(&mut self, axis: Vec2, dt: f32, quick: f32) -> f32 {
         if axis.length() > 0.8 {
             self.0 = (self.0 + dt / 1.3).min(1.0);
         } else {
             self.0 = (self.0 - dt * 5.0).max(0.0);
         }
-        1.0 + 0.4 * self.swing() + if quick { 0.25 } else { 0.0 }
+        1.0 + 0.4 * self.swing() + quick
     }
 
     /// 0 while walking, 1 at a full run.
@@ -446,17 +504,51 @@ mod tests {
     }
 
     #[test]
+    fn a_guest_of_honour_comes_on_most_days_and_showers_coins_once() {
+        let index = 30;
+        let chapter = &CHAPTERS[index];
+        let mut festive = 0;
+        for day in 1..=20 {
+            let mut town = Town::new(index, chapter);
+            town.day = day;
+            assert!(honoured(&town).is_none());
+            assert!(town.open(chapter));
+            let Some(guest) = honoured(&town) else {
+                continue;
+            };
+            festive += 1;
+            let mut tips = Tips::default();
+            assert!(tips.sow(&town).is_none());
+            let Phase::Open(open) = &mut town.phase else {
+                unreachable!()
+            };
+            open.seconds = open.visits[guest].at - 1.0;
+            assert_eq!(tips.sow(&town), Some(Honour::Arrives));
+            assert_eq!(tips.sow(&town), None);
+            let Phase::Open(open) = &mut town.phase else {
+                unreachable!()
+            };
+            open.visits[guest].resolved = true;
+            open.visits[guest].shop = Some(chapter.starts[0].0 as u8);
+            assert!(matches!(tips.sow(&town), Some(Honour::Delighted(_))));
+            assert_eq!(tips.coins.len(), SHOWER as usize);
+            assert_eq!(tips.sow(&town), None);
+        }
+        assert!((8..=18).contains(&festive), "{festive}");
+    }
+
+    #[test]
     fn running_on_makes_nili_faster_and_stopping_ends_it() {
         let mut stride = Stride::default();
-        let slow = stride.pace(Vec2::X, 0.016, false);
+        let slow = stride.pace(Vec2::X, 0.016, 0.0);
         for _ in 0..120 {
-            stride.pace(Vec2::X, 0.016, false);
+            stride.pace(Vec2::X, 0.016, 0.0);
         }
-        let fast = stride.pace(Vec2::X, 0.016, false);
+        let fast = stride.pace(Vec2::X, 0.016, 0.0);
         assert!(slow < 1.01 && fast > 1.35, "{slow} {fast}");
-        assert!(stride.pace(Vec2::X, 0.016, true) > fast);
+        assert!(stride.pace(Vec2::X, 0.016, 0.25) > fast);
         for _ in 0..20 {
-            stride.pace(Vec2::ZERO, 0.016, false);
+            stride.pace(Vec2::ZERO, 0.016, 0.0);
         }
         assert_eq!(stride.swing(), 0.0);
     }

@@ -148,7 +148,6 @@ pub(crate) fn sync(
     adventure: Res<Adventure>,
     mut art: ResMut<Art>,
     cast: Res<super::people::Cast>,
-    assets: Res<AssetServer>,
     mut scene: ResMut<Scene>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -300,7 +299,7 @@ pub(crate) fn sync(
                         let at = v(x, terrain.height(Vec2::ZERO) + 1.35, 1.95);
                         root.spawn((CivicGlow, super::glow::halo(&art.glow, at, size, x * 3.0)));
                     }
-                    let gull = meshes.add(super::actors::bird());
+                    let gull = meshes.add(super::nature::gull());
                     super::critters::spawn(
                         root,
                         &mut meshes,
@@ -357,28 +356,8 @@ pub(crate) fn sync(
                             ));
                             continue;
                         }
-                        let source = match deposit.kind {
-                            Good::Wood if region != Region::Oasis => Some(("wood_tree", 0.77)),
-                            Good::Stone => Some(("resource_rock", 0.94)),
-                            Good::Ore if matches!(region, Region::Greece | Region::Oasis) => {
-                                Some(("resource_copper", 0.77))
-                            }
-                            Good::Ore => Some(("resource_crystal", 0.71)),
-                            _ => None,
-                        };
                         let rich = deposit.rich();
                         model.with_children(|model| {
-                            if let Some((filename, scale)) = source {
-                                let path = format!("embedded://models/waldwinkel/{filename}.glb");
-                                // A rich vein is a bigger mound that catches the light.
-                                let scale = if rich { scale * 1.45 } else { scale };
-                                model.spawn((
-                                    SceneRoot(
-                                        assets.load(GltfAssetLabel::Scene(0).from_asset(path)),
-                                    ),
-                                    Transform::from_scale(Vec3::splat(scale)),
-                                ));
-                            }
                             if rich {
                                 model.spawn(super::glow::halo(
                                     &art.glow,
@@ -388,7 +367,12 @@ pub(crate) fn sync(
                                 ));
                             }
                             model.spawn((
-                                Mesh3d(meshes.add(deposit_model(region, deposit.kind))),
+                                Mesh3d(meshes.add(deposit_model(
+                                    region,
+                                    deposit.kind,
+                                    site as u32,
+                                    rich,
+                                ))),
                                 MeshMaterial3d(art.matte.clone()),
                             ));
                         });
@@ -732,14 +716,6 @@ pub(crate) fn sync(
                                 model.spawn((
                                     Mesh3d(meshes.add(dock.mesh())),
                                     MeshMaterial3d(art.matte.clone()),
-                                ));
-                            }
-                            if property.kind == Build::Harbor(Kind::House)
-                                && region == Region::Greece
-                            {
-                                model.spawn((
-                                    SceneRoot(art.house.clone()),
-                                    super::buildings::house_transform(property.tier),
                                 ));
                             }
                             if property.kind == Build::Harbor(Kind::Temple) {
@@ -1973,6 +1949,45 @@ fn woods(terrain: &Terrain, colors: Palette) -> impl Iterator<Item = Mesh> {
         .filter(|mesh| mesh.count_vertices() > 0)
 }
 
+/// A grown settlement with its landscape, for the photo studio.
+#[cfg(test)]
+pub(super) fn vista(index: usize) -> (Vec<(Mesh, Transform)>, Mesh) {
+    let terrain = Terrain::new(crate::adventure::Level::at(index));
+    let region = terrain.level.region;
+    let earth = palette(region);
+    let ground = |p: Vec2| Transform::from_translation(v(p.x, terrain.height(p), p.y));
+    let mut parts = vec![(landscape(&terrain, earth), Transform::IDENTITY)];
+    parts.extend(woods(&terrain, earth).map(|mesh| (mesh, Transform::IDENTITY)));
+    parts.push((
+        super::mesh::bake_shade(civic(region), 0.72, true),
+        ground(Vec2::ZERO).with_scale(Vec3::splat(1.4)),
+    ));
+    for (site, deposit) in terrain.deposits.iter().enumerate() {
+        let mesh = match deposit.scenery {
+            Some(tree) => scenery_model(
+                region,
+                deposit.kind,
+                tree.seed,
+                tree.size,
+                terrain.height(deposit.at),
+                earth,
+            ),
+            None => deposit_model(region, deposit.kind, site as u32, deposit.rich()),
+        };
+        parts.push((mesh, ground(deposit.at)));
+    }
+    let kinds = crate::campaign::CHAPTERS[region.start() + 5].allowed();
+    for (i, plot) in terrain.plots.iter().enumerate() {
+        let mesh = if i % 5 == 4 {
+            workshop(region, [Build::Sawmill, Build::Forge][i / 5 % 2], 2)
+        } else {
+            super::model(region, kinds[i % kinds.len()], 2 + (i % 3) as u8)
+        };
+        parts.push((super::mesh::bake_shade(mesh, 0.72, true), ground(*plot)));
+    }
+    (parts, sea(&terrain))
+}
+
 fn scenery_model(
     region: Region,
     kind: Good,
@@ -1984,19 +1999,25 @@ fn scenery_model(
     let mut b = Batch::default();
     let at = Vec3::ZERO;
     if kind == Good::Stone {
-        b.rock(
-            Vec3::Y * size * 0.14,
-            size * 0.62,
-            size * 0.37,
-            size * 0.56,
-            seed as f32,
+        super::nature::boulder(
+            &mut b,
+            at - Vec3::Y * size * 0.06,
+            size * 1.30,
+            seed,
             shift(colors.rock, (seed % 23) as i16 - 9),
+            colors.leaves,
         );
     } else {
         match region {
             Region::Oasis => super::oasis::palm(&mut b, at, size, seed as f32 * 0.61),
             Region::Greece if seed.is_multiple_of(3) => super::buildings::olive(&mut b, at, size),
             Region::Rome if seed.is_multiple_of(3) => super::buildings::cypress(&mut b, at, size),
+            Region::Greece if seed % 3 == 1 => {
+                super::nature::pine(&mut b, at, size, seed, shift(colors.leaves, -8));
+            }
+            Region::Rome | Region::Japan if seed % 3 == 1 => {
+                super::nature::broadleaf(&mut b, at, size, seed, colors.leaves);
+            }
             _ => conifer(
                 &mut b,
                 at,
@@ -2285,7 +2306,7 @@ fn conifer(b: &mut Batch, at: Vec3, s: f32, color: Palette, snow: bool) {
     }
 }
 
-fn deposit_model(region: Region, good: Good) -> Mesh {
+fn deposit_model(region: Region, good: Good, seed: u32, rich: bool) -> Mesh {
     let mut b = Batch::default();
     let colors = palette(region);
     let at = v(0.0, 0.028, 0.0);
@@ -2438,26 +2459,49 @@ fn deposit_model(region: Region, good: Good) -> Mesh {
                 }
             }
         }
-        Good::Clay | Good::Ore | Good::Stone => {
-            for (i, (x, z, r)) in [(-0.45, 0.51, 0.25), (0.44, 0.18, 0.33), (0.06, -0.40, 0.42)]
+        Good::Stone => {
+            let size = if rich { 2.0 } else { 1.45 };
+            super::nature::boulder(&mut b, at, size, seed, colors.rock, colors.leaves);
+            super::nature::boulder(
+                &mut b,
+                v(0.52, 0.0, 0.48),
+                size * 0.36,
+                seed + 5,
+                shift(colors.rock, 10),
+                colors.leaves,
+            );
+        }
+        Good::Ore => {
+            let size = if rich { 1.95 } else { 1.40 };
+            let dark = mix(colors.rock, [92, 92, 104], 0.55);
+            if matches!(region, Region::Greece | Region::Oasis) {
+                super::nature::vein(&mut b, at, size, seed, dark, [222, 134, 74]);
+            } else {
+                super::nature::crystals(&mut b, at, size, seed, dark, [116, 190, 226]);
+            }
+        }
+        Good::Clay => {
+            for (i, (x, z, r)) in [(-0.40, 0.42, 0.62), (0.40, 0.16, 0.78), (0.02, -0.38, 0.92)]
                 .into_iter()
                 .enumerate()
             {
-                b.gem(
-                    v(x, r * 0.34, z),
-                    r * 1.23,
-                    r * 0.69,
+                super::nature::boulder(
+                    &mut b,
+                    v(x, -0.05, z),
                     r,
-                    i as f32,
-                    if good == Good::Clay {
-                        [172, 103, 74]
-                    } else {
-                        shift(colors.rock, i as i16 * 9)
-                    },
+                    seed + i as u32,
+                    shift([186, 112, 80], i as i16 * 9 - 8),
+                    [204, 138, 100],
                 );
             }
         }
         _ => {
+            if region == Region::Rome || region == Region::Japan {
+                let tone = shift(colors.leaves, (seed % 5) as i16 * 5 - 6);
+                super::nature::broadleaf(&mut b, at, 1.25, seed, tone);
+            } else {
+                super::nature::pine(&mut b, at, 1.22, seed, shift(colors.leaves, -6));
+            }
             b.beam(
                 v(-0.69, 0.124, 0.33),
                 v(0.52, 0.19, 0.66),
@@ -2526,7 +2570,7 @@ pub(super) fn workshop_roof(region: Region, kind: Build, tier: u8) -> f32 {
         .map_or(2.0, |bounds| bounds.center.y + bounds.half_extents.y)
 }
 
-fn workshop(region: Region, kind: Build, tier: u8) -> Mesh {
+pub(super) fn workshop(region: Region, kind: Build, tier: u8) -> Mesh {
     if kind == Build::Monument {
         return super::monuments::landmark(region, tier);
     }

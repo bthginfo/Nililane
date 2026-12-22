@@ -2,7 +2,6 @@
 //! ground light, a soft rim, grain, cloud shadows, wind and windows lit at night.
 
 use bevy::{
-    gltf::GltfMaterialName,
     pbr::{ExtendedMaterial, MaterialExtension, MaterialPlugin},
     prelude::*,
     render::render_resource::{AsBindGroup, ShaderRef},
@@ -166,33 +165,6 @@ pub(crate) fn shade(
     for (_, material) in materials.iter_mut() {
         let detail = material.extension.settings.detail;
         material.extension.settings = mood.settings(detail);
-    }
-}
-
-/// Gives models loaded from files the same painted surface as everything else.
-#[allow(clippy::type_complexity)]
-pub(crate) fn adopt(
-    mut commands: Commands,
-    loaded: Query<
-        (Entity, &MeshMaterial3d<StandardMaterial>),
-        (With<GltfMaterialName>, Without<MeshMaterial3d<Matte>>),
-    >,
-    standard: Res<Assets<StandardMaterial>>,
-    mut materials: ResMut<Assets<Matte>>,
-    mut known: Local<std::collections::HashMap<AssetId<StandardMaterial>, Handle<Matte>>>,
-) {
-    for (entity, material) in &loaded {
-        let Some(base) = standard.get(&material.0) else {
-            continue;
-        };
-        let handle = known
-            .entry(material.0.id())
-            .or_insert_with(|| materials.add(coat(base.clone(), MOVING)))
-            .clone();
-        commands
-            .entity(entity)
-            .remove::<MeshMaterial3d<StandardMaterial>>()
-            .insert(MeshMaterial3d(handle));
     }
 }
 

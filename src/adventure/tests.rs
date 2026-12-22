@@ -2042,11 +2042,16 @@ fn original_and_new_outfits_use_independent_bits_and_shared_rewards() {
         save.reward_adventure(index);
     }
     save.reward_adventure(milestone);
-    assert_eq!(save.available_stars(), (milestone as u16 + 1) * 2);
+    // Two stars for each island and one for the bronze medal of the explorer.
+    assert_eq!(save.available_stars(), (milestone as u16 + 1) * 2 + 1);
     assert!(save.cosmetic_available(item));
-    assert!(!save.equip(item));
-    save.reward_adventure(milestone + 1);
+    // Every star pays only once: one more than there are is never enough.
+    let stars = save.available_stars();
+    assert!(!crate::cosmetics::Wardrobe::default().equip(item, item.cost() - 1));
     assert!(save.equip(item));
+    assert_eq!(save.available_stars(), stars - item.cost());
+    save.reward_adventure(milestone + 1);
+    assert_eq!(save.available_stars(), stars - item.cost() + 2);
 }
 
 /// Writes developed settlements for visual checks:

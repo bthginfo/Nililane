@@ -14,8 +14,8 @@ desktop-gamepad = ["bevy/bevy_gilrs"]
 [dependencies]
 bevy = { version = "=0.16.1", default-features = false, features = [
     "std", "async_executor", "multi_threaded", "bevy_log", "android-native-activity",
-    "bevy_asset", "bevy_audio", "bevy_color", "bevy_core_pipeline", "bevy_gltf",
-    "bevy_pbr", "bevy_render", "bevy_scene", "bevy_sprite", "bevy_text", "bevy_ui",
+    "bevy_asset", "bevy_audio", "bevy_color", "bevy_core_pipeline",
+    "bevy_pbr", "bevy_render", "bevy_sprite", "bevy_text", "bevy_ui",
     "bevy_window", "bevy_winit", "png", "vorbis", "wav", "x11",
 ] }
 serde = { version = "1", features = ["derive"] }

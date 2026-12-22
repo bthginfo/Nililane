@@ -230,12 +230,16 @@ pub fn setup(mut commands: Commands, mut hud: ResMut<Hud>, assets: Res<AssetServ
         assets.load("embedded://fonts/DMSerifText-Regular.ttf"),
     ];
     pops::spawn(&mut commands, &hud);
-    let icons = "house well bakery grove potter stoa taverna inn bread olive meze bed coin star sun water wind ferry fire chart book guide hammer lock check nili title_fade storehouse press shrine aqueduct baths forum villa mood cloud rain storm guest_book guest_down guest_empty guest_happy guest_mixed guest_steps guest_wait pad_dpad pad_view sunset pause budget age_child age_adult age_senior cat dog leaves scraps herb_garden machiya temple temple_bell rice_paddy rice_kitchen rice_bowl tea_garden tea_house tea_cup paper_workshop lampion longhouse fishery smokehouse woodlot boatyard sea_trade weaver feast_hall smoked_fish woven_cloth hearth_bowl moon apiary dyer ferry_office mill scribe garden_court market_garden ceramic_studio silk_shop sheepfold cooperage signal_tower oasis_home cistern date_garden spice_bazaar caravanserai qanat glassworks perfumer moon_garden carpet_hall caravan adventure adventure_wood adventure_stone adventure_clay adventure_ore adventure_food adventure_boards adventure_bricks adventure_tools adventure_blueprint adventure_labor adventure_hill adventure_craft adventure_cloth adventure_meals adventure_sawmill adventure_brickyard adventure_forge phone_menu phone_close phone_camera";
+    let icons = "house well bakery grove potter stoa taverna inn bread olive meze bed coin star sun water wind ferry fire chart book guide hammer lock check nili title_fade storehouse press shrine aqueduct baths forum villa mood cloud rain storm guest_book guest_down guest_empty guest_happy guest_mixed guest_steps guest_wait pad_dpad pad_view sunset pause budget age_child age_adult age_senior cat dog leaves scraps herb_garden machiya temple temple_bell rice_paddy rice_kitchen rice_bowl tea_garden tea_house tea_cup paper_workshop lampion longhouse fishery smokehouse woodlot boatyard sea_trade weaver feast_hall smoked_fish woven_cloth hearth_bowl moon apiary dyer ferry_office mill scribe garden_court market_garden ceramic_studio silk_shop sheepfold cooperage signal_tower oasis_home cistern date_garden spice_bazaar caravanserai qanat glassworks perfumer moon_garden carpet_hall caravan adventure adventure_wood adventure_stone adventure_clay adventure_ore adventure_food adventure_boards adventure_bricks adventure_tools adventure_blueprint adventure_labor adventure_hill adventure_craft adventure_cloth adventure_meals adventure_sawmill adventure_brickyard adventure_forge phone_menu phone_close phone_camera sandals savings toolbox nili_freude medal_0 medal_1 medal_2 medal_3";
     for key in icons
         .split_whitespace()
         .map(str::to_owned)
         .chain((0..CHAPTERS.len()).map(|n| format!("island_{n}")))
         .chain((0..crate::campaign::Region::ALL.len()).map(|n| format!("adventure_cover_{n}")))
+        .chain(
+            (0..crate::campaign::Region::ALL.len())
+                .flat_map(|region| (0..6).map(move |n| format!("patron_{region}_{n}"))),
+        )
         .chain(crate::cosmetics::Cosmetic::ALL.map(|item| item.icon().to_owned()))
     {
         hud.pictures
@@ -305,7 +309,7 @@ pub fn draw(
     };
     let shade = match (game.view, game.panel) {
         (_, Panel::Wardrobe) => Color::srgba(0.024, 0.090, 0.10, 0.25),
-        (_, Panel::Guide | Panel::Options) | (View::Chart, _) => SHADOW,
+        (_, Panel::Guide | Panel::Options | Panel::Medals) | (View::Chart, _) => SHADOW,
         (View::Adventure, _) if expedition.screen != crate::adventure::Screen::Walk => SHADOW,
         (View::Street, panel) if panel != Panel::None => SHADOW,
         _ => Color::NONE,
@@ -328,6 +332,7 @@ pub fn draw(
                     (_, Panel::Guide) => panels::guide(base, &hud, &game),
                     (_, Panel::Options) => panels::options(base, &hud, &save),
                     (_, Panel::Wardrobe) => wardrobe::draw(base, &hud, &save, &game),
+                    (_, Panel::Medals) => panels::medals(base, &hud, &save),
                     (View::Title, _) => screens::title(base, &hud, &save),
                     (View::Adventure, _) => adventure::draw(base, &hud, &game, &expedition),
                     (View::Chart, _) => screens::chart(base, &hud, &game, &save),
@@ -449,6 +454,7 @@ fn first(game: &Game, save: &Campaign) -> Option<Action> {
         (_, Panel::Options) => Action::LargeUi,
         (_, Panel::Wardrobe) => Action::WardrobeTab(game.wardrobe_tab),
         (_, Panel::Guide) => Action::GuideTab(game.guide),
+        (_, Panel::Medals) => Action::Back,
         (View::Title, _) => {
             if save.active_town().is_some() {
                 Action::Resume
@@ -459,6 +465,7 @@ fn first(game: &Game, save: &Campaign) -> Option<Action> {
         (View::Adventure, _) => return None,
         (View::Chart, _) => Action::Choose(game.chart),
         (View::Street, Panel::None) => return None,
+        (View::Street, Panel::Thanks) => Action::Gift(save.active_town()?.gift_offer()[0]),
         (View::Street, Panel::Charm) => {
             Action::Charm(crate::tips::Charm::offer(save.active_town()?)[0])
         }
@@ -494,7 +501,7 @@ fn first(game: &Game, save: &Campaign) -> Option<Action> {
                 _ => available
                     .iter()
                     .copied()
-                    .find(|kind| kind.cost() <= town.coins),
+                    .find(|&kind| town.build_cost(kind) <= town.coins),
             };
             starter.map_or(Action::Back, Action::Build)
         }
@@ -532,7 +539,9 @@ fn first(game: &Game, save: &Campaign) -> Option<Action> {
                     Action::Price(price)
                 }
                 Some(b)
-                    if town.planning() && b.level < MAX_LEVEL && b.upgrade_cost() <= town.coins =>
+                    if town.planning()
+                        && b.level < MAX_LEVEL
+                        && town.upgrade_cost(b) <= town.coins =>
                 {
                     Action::Upgrade
                 }

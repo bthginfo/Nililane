@@ -2,31 +2,35 @@ use std::f32::consts::TAU;
 
 use bevy::prelude::*;
 
-use crate::{cosmetics::Cosmetic, save::Campaign};
+use crate::{
+    cosmetics::{Category, Cosmetic},
+    save::Campaign,
+};
 
 use super::{
     buildings::{CREAM, GOLD},
-    mesh::{Batch, Tint, shift, v},
+    mesh::{Batch, Finish, Tint, shift, v},
     surface::Matte,
 };
 
 #[derive(Component)]
 pub struct Costume(Cosmetic);
 
-pub(super) fn spawn(
+/// Hangs one piece of the wardrobe on Nili; it stays hidden until it is worn.
+pub(super) fn hang(
     parent: &mut ChildSpawnerCommands,
+    item: Cosmetic,
     meshes: &mut Assets<Mesh>,
     material: &Handle<Matte>,
+    at: Vec3,
 ) {
-    for item in Cosmetic::ALL {
-        parent.spawn((
-            Costume(item),
-            Mesh3d(meshes.add(model(item))),
-            MeshMaterial3d(material.clone()),
-            Transform::default(),
-            Visibility::Hidden,
-        ));
-    }
+    parent.spawn((
+        Costume(item),
+        Mesh3d(meshes.add(model(item))),
+        MeshMaterial3d(material.clone()),
+        Transform::from_translation(at),
+        Visibility::Hidden,
+    ));
 }
 
 pub fn dress(save: Res<Campaign>, mut clothes: Query<(&Costume, &mut Visibility)>) {
@@ -42,7 +46,7 @@ pub fn dress(save: Res<Campaign>, mut clothes: Query<(&Costume, &mut Visibility)
     }
 }
 
-fn model(item: Cosmetic) -> Mesh {
+pub(super) fn model(item: Cosmetic) -> Mesh {
     let mut fabric = Batch::default();
     if let Some((base, trim)) = collection_colors(item) {
         expedition(&mut fabric, item, base, trim);
@@ -155,17 +159,16 @@ fn model(item: Cosmetic) -> Mesh {
             }
         }
         Cosmetic::BraidBand => {
-            for i in 0..20 {
-                let a = i as f32 * TAU / 20.0;
-                let p = v(a.cos() * 0.372, 1.548 + a.sin() * 0.035, a.sin() * 0.34);
-                fabric.gem(
-                    p,
-                    0.068,
-                    0.041,
-                    0.053,
-                    -a,
-                    [[170, 85, 61], [212, 164, 94], [231, 202, 154]][i % 3],
-                );
+            let tones: [Tint; 3] = [[190, 92, 66], [226, 176, 100], [244, 216, 168]];
+            for (n, tone) in tones.into_iter().enumerate() {
+                let strand: Vec<Vec3> = (0..=96)
+                    .map(|i| {
+                        let turn = (i % 96) as f32 / 96.0;
+                        let wave = turn * TAU * 16.0 + n as f32 * TAU / 3.0;
+                        crown_spot(turn, wave.sin() * 0.026, 0.016 + (wave * 2.0).cos() * 0.008).0
+                    })
+                    .collect();
+                fabric.cord(&strand, 0.019, tone);
             }
         }
         Cosmetic::Kasa | Cosmetic::PilgrimHat => {
@@ -254,74 +257,55 @@ fn model(item: Cosmetic) -> Mesh {
             );
         }
         Cosmetic::Diadem | Cosmetic::Headband => {
-            let metal = if item == Cosmetic::Diadem {
-                GOLD
-            } else {
-                [206, 106, 103]
-            };
-            let at = |i: usize| {
-                let angle = i as f32 * TAU / 18.0;
-                v(
-                    angle.cos() * 0.351,
-                    1.53 + angle.sin() * 0.038,
-                    angle.sin() * 0.317 + 0.024,
-                )
-            };
-            for i in 0..18 {
-                fabric.beam(
-                    at(i),
-                    at(i + 1),
-                    0.034,
-                    shift(metal, (i % 3) as i16 * 9 - 7),
-                );
-            }
             if item == Cosmetic::Diadem {
-                fabric.gem(v(0.0, 1.603, 0.35), 0.076, 0.082, 0.03, 0.5, GOLD);
-                fabric.gem(
-                    v(0.0, 1.609, 0.377),
-                    0.047,
-                    0.058,
-                    0.023,
-                    0.6,
-                    [68, 152, 147],
-                );
+                fabric.with(Finish::Gloss, |b| {
+                    b.cord(&crown_ring(0.0, 0.004), 0.016, GOLD);
+                    b.cord(&crown_ring(0.034, 0.002), 0.009, shift(GOLD, 14));
+                    for (turn, size) in [(0.25, 0.044), (0.19, 0.026), (0.31, 0.026)] {
+                        let (at, _) = crown_spot(turn, 0.044, 0.014);
+                        b.gem(at, size, size * 1.15, 0.022, 0.0, GOLD);
+                        b.gem(
+                            at + v(0.0, 0.0, 0.016),
+                            size * 0.62,
+                            size * 0.76,
+                            0.018,
+                            0.0,
+                            [68, 172, 166],
+                        );
+                    }
+                });
+            } else {
+                let band: Vec<_> = (0..=40)
+                    .map(|i| crown_spot(1.0 - i as f32 / 40.0, 0.0, 0.012))
+                    .collect();
+                fabric.ribbon(&band, 0.075, [226, 110, 112]);
+                let (at, _) = crown_spot(0.15, 0.012, 0.030);
+                for side in [-1.0, 1.0] {
+                    fabric.gem(
+                        at + v(side * 0.050, 0.014, -side * 0.022),
+                        0.056,
+                        0.042,
+                        0.026,
+                        0.4,
+                        [240, 134, 132],
+                    );
+                }
+                fabric.gem(at, 0.026, 0.028, 0.026, 0.0, [206, 92, 100]);
             }
         }
         Cosmetic::Laurel | Cosmetic::Wreath => {
-            for i in 0..14 {
-                let angle = i as f32 / 14.0 * TAU;
-                let at = v(
-                    angle.cos() * 0.337,
-                    1.53 + angle.sin() * 0.024,
-                    angle.sin() * 0.306 + 0.02,
-                );
-                let next = angle + TAU / 14.0;
-                let reach = v(
-                    next.cos() * 0.337,
-                    1.53 + next.sin() * 0.024,
-                    next.sin() * 0.306 + 0.02,
-                );
-                fabric.beam(at, reach, 0.025, [86, 139, 74]);
-                fabric.block(
-                    at + Vec3::Y * 0.045,
-                    v(0.064, 0.122, 0.033),
-                    Quat::from_rotation_y(-angle) * Quat::from_rotation_z(0.55),
-                    shift([101, 171, 92], (i % 4) as i16 * 11 - 12),
-                );
-                if item == Cosmetic::Wreath && i % 2 == 0 {
-                    let petals = [[237, 151, 156], [240, 202, 129], [154, 142, 212]];
-                    fabric.gem(
-                        at + Vec3::Y * 0.061,
-                        0.081,
-                        0.049,
-                        0.064,
-                        angle,
-                        petals[i % 3],
-                    );
-                    fabric.gem(at + Vec3::Y * 0.102, 0.034, 0.021, 0.032, angle, CREAM);
-                }
-            }
-            fabric.gem(v(0.0, 1.555, 0.337), 0.054, 0.042, 0.023, 0.31, GOLD);
+            let flowers = item == Cosmetic::Wreath;
+            wreath(
+                &mut fabric,
+                [104, 168, 88],
+                [196, 150, 82],
+                |b, i, at, out| {
+                    if flowers && i % 2 == 0 {
+                        let petals = [[244, 150, 160], [250, 212, 128], [170, 156, 232]];
+                        blossom(b, at + out * 0.030, out, 0.040, petals[i / 2 % 3]);
+                    }
+                },
+            );
         }
         _ => accessory(&mut fabric, item),
     }
@@ -438,62 +422,19 @@ fn accessory(b: &mut Batch, item: Cosmetic) {
                 [80, 168, 133],
             );
         }
-        Cosmetic::Scarf => {
-            b.beam(
-                v(-0.29, 0.961, 0.27),
-                v(0.285, 0.925, 0.35),
-                0.10,
-                [190, 80, 104],
-            );
-            b.gem(
-                v(0.16, 0.925, 0.371),
-                0.084,
-                0.066,
-                0.031,
-                0.5,
-                [222, 106, 132],
-            );
-            b.block(
-                v(0.22, 0.813, 0.396),
-                v(0.11, 0.236, 0.047),
-                Quat::from_rotation_z(0.40),
-                [190, 80, 104],
-            );
-        }
+        Cosmetic::Scarf => super::nili::scarf(b, [214, 82, 108]),
         Cosmetic::Belt => {
-            let point = |i: usize| {
-                let a = i as f32 * TAU / 18.0;
-                v(a.cos() * 0.425, 0.59, a.sin() * 0.383 - 0.017)
-            };
-            for i in 0..18 {
-                b.beam(
-                    point(i),
-                    point(i + 1),
-                    0.067,
-                    shift([190, 138, 71], i as i16 % 3 * 10),
-                );
-            }
-            b.gem(v(0.04, 0.595, 0.387), 0.079, 0.064, 0.026, 0.4, GOLD);
+            girdle(b, 0.60, 0.066, 0.018, [190, 138, 71]);
+            girdle(b, 0.60, 0.018, 0.028, [226, 178, 104]);
+            let (buckle, _) = on_robe(0.24, 0.60, 0.034);
+            b.with(Finish::Gloss, |b| {
+                b.gem(buckle, 0.066, 0.052, 0.024, 0.0, GOLD)
+            });
         }
         Cosmetic::Obi => {
-            let at = |i| {
-                let angle = i as f32 * TAU / 18.0;
-                v(angle.cos() * 0.461, 0.67, angle.sin() * 0.405 - 0.017)
-            };
-            for i in 0..18 {
-                b.beam(
-                    at(i) + Vec3::Y * 0.041,
-                    at(i + 1) + Vec3::Y * 0.041,
-                    0.051,
-                    [234, 164, 97],
-                );
-                b.beam(at(i), at(i + 1), 0.059, [181, 77, 110]);
-                b.beam(
-                    at(i) - Vec3::Y * 0.037,
-                    at(i + 1) - Vec3::Y * 0.037,
-                    0.044,
-                    [234, 164, 97],
-                );
+            girdle(b, 0.67, 0.150, 0.014, [181, 77, 110]);
+            for y in [0.605, 0.735] {
+                girdle(b, y, 0.030, 0.026, [234, 164, 97]);
             }
             for x in [-0.13, 0.13] {
                 b.block(
@@ -612,198 +553,404 @@ fn fabric_pin(b: &mut Batch, at: Vec3, outer: Tint, inner: Tint) {
     b.gem(at + v(0.0, 0.0, 0.029), 0.055, 0.055, 0.021, 0.35, inner);
 }
 
-fn wool_coat(b: &mut Batch, color: Tint, trim: Tint, cloak: bool) {
-    garment(b, color, trim, cloak);
-    b.gem(
-        v(0.0, 0.900, -0.031),
-        0.42,
-        0.107,
-        0.349,
-        0.39,
-        shift(color, 17),
+/// Height, half width and half depth of a robe that hangs loosely over Nili.
+const ROBE: [(f32, f32, f32); 6] = [
+    (0.415, 0.462, 0.410),
+    (0.50, 0.464, 0.415),
+    (0.64, 0.460, 0.412),
+    (0.80, 0.440, 0.390),
+    (0.93, 0.408, 0.355),
+    (1.015, 0.340, 0.292),
+];
+const HANG: Vec3 = Vec3::new(0.0, 0.0, -0.020);
+
+/// A spot on the robe and the way it faces; `turn` runs from her left over the front.
+fn on_robe(turn: f32, y: f32, lift: f32) -> (Vec3, Vec3) {
+    let i = (1..ROBE.len() - 1)
+        .find(|&i| y < ROBE[i].0)
+        .unwrap_or(ROBE.len() - 1);
+    let (a, b) = (ROBE[i - 1], ROBE[i]);
+    let t = ((y - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+    let angle = turn * TAU;
+    let (w, d) = (a.1 + (b.1 - a.1) * t + lift, a.2 + (b.2 - a.2) * t + lift);
+    let p = HANG + v(angle.cos() * w, y, angle.sin() * d);
+    let slope = (a.1 - b.1) / (b.0 - a.0);
+    (
+        p,
+        v(angle.cos() / w, slope / w, angle.sin() / d).normalize(),
+    )
+}
+
+fn girdle(b: &mut Batch, y: f32, width: f32, lift: f32, tint: Tint) {
+    let line: Vec<_> = (0..=40)
+        .map(|i| on_robe(1.0 - i as f32 / 40.0, y, lift))
+        .collect();
+    b.ribbon(&line, width, tint);
+}
+
+fn robe(b: &mut Batch, cloth: Tint, trim: Tint, pleats: (f32, f32)) {
+    b.drape(HANG, &ROBE, pleats, |up, _| {
+        if up < 0.075 {
+            trim
+        } else if up < 0.105 {
+            shift(cloth, -20)
+        } else if up > 0.94 {
+            shift(trim, -6)
+        } else {
+            cloth
+        }
+    });
+}
+
+/// How the arms of a garment are cut.
+#[derive(Clone, Copy)]
+enum Sleeve {
+    Short,
+    Wide,
+    Snug,
+}
+
+/// The sleeve over one arm, around the joint of that arm; it swings along.
+pub(super) fn sleeve(item: Cosmetic, side: f32) -> Option<Mesh> {
+    use Cosmetic::*;
+    let (cut, cloth, trim) = match item {
+        _ if item.category() != Category::Garment => return None,
+        Sea => (Sleeve::Short, [53, 127, 155], [193, 224, 210]),
+        Saffron => (Sleeve::Short, [213, 146, 66], [241, 201, 117]),
+        Toga => (Sleeve::Short, [165, 78, 121], [241, 213, 178]),
+        Olive => (Sleeve::Short, [105, 139, 71], [215, 199, 125]),
+        Linen => (Sleeve::Short, [235, 220, 177], [139, 63, 84]),
+        Coral => (Sleeve::Short, [207, 105, 104], [249, 191, 137]),
+        Night => (Sleeve::Short, [47, 59, 114], [155, 179, 211]),
+        Mosaic => (Sleeve::Short, [61, 144, 135], [235, 166, 95]),
+        IndigoKosode => (Sleeve::Wide, [64, 93, 153], [177, 212, 222]),
+        AutumnKosode => (Sleeve::Wide, [184, 87, 59], [235, 170, 96]),
+        Haori => (Sleeve::Wide, [104, 67, 134], [249, 182, 112]),
+        LapisRobe => (Sleeve::Wide, [52, 127, 145], [226, 171, 88]),
+        FjordTunic => (Sleeve::Snug, [70, 118, 142], [195, 177, 127]),
+        DyedCloak => (Sleeve::Snug, [162, 83, 62], [239, 172, 101]),
+        WinterCoat => (Sleeve::Snug, [86, 116, 100], [221, 211, 179]),
+        _ => {
+            let (cloth, trim) = collection_colors(item)?;
+            let cut = match item {
+                SakuraKosode | OasisCaftan | MoonSilk => Sleeve::Wide,
+                SeaCloak | TabletDress => Sleeve::Snug,
+                _ => Sleeve::Short,
+            };
+            (cut, cloth, trim)
+        }
+    };
+    let (long, hem, middle, pleats) = match cut {
+        Sleeve::Short => (0.155, 0.158, 0.146, (5.0, 0.010)),
+        Sleeve::Wide => (0.235, 0.205, 0.170, (3.0, 0.008)),
+        Sleeve::Snug => (0.225, 0.132, 0.134, (4.0, 0.004)),
+    };
+    let mut cloth_batch = Batch::default();
+    cloth_batch.drape(
+        Vec3::ZERO,
+        &[
+            (-long, hem, hem),
+            (-long * 0.45, middle, middle),
+            (0.02, 0.132, 0.130),
+            (0.085, 0.088, 0.088),
+            (0.115, 0.020, 0.020),
+        ],
+        pleats,
+        |up, _| {
+            if up < 0.12 { trim } else { shift(cloth, 6) }
+        },
     );
-    if cloak {
-        let top = [v(-0.32, 0.914, -0.24), v(0.385, 0.944, -0.23)];
-        let ends = [v(-0.43, 0.398, -0.432), v(0.45, 0.469, -0.449)];
-        b.face(&[top[0], top[1], ends[1], ends[0]], shift(color, -13));
-        b.beam(ends[0], ends[1], 0.049, trim);
-        for (i, p) in ends.into_iter().enumerate() {
-            b.beam(top[i], p, 0.046, shift(trim, -12));
+    if matches!(cut, Sleeve::Snug) {
+        // A thick, soft cuff.
+        let ring: Vec<Vec3> = (0..=16)
+            .map(|i| {
+                let a = i as f32 / 16.0 * TAU;
+                v(a.cos() * 0.122, -long, a.sin() * 0.122)
+            })
+            .collect();
+        cloth_batch.cord(&ring, 0.032, trim);
+    }
+    let shoulder = v(side * 0.330, 0.895, 0.0) - super::nili::shoulder(side);
+    let along = v(side * 0.120, -0.205, 0.045).normalize();
+    let mut batch = Batch::default();
+    batch.stamp(
+        cloth_batch,
+        Transform::from_translation(shoulder)
+            .with_rotation(Quat::from_rotation_arc(Vec3::NEG_Y, along)),
+    );
+    Some(batch.mesh())
+}
+
+/// Hangs the matching sleeves of every garment on an arm.
+pub(super) fn sleeves(
+    arm: &mut ChildSpawnerCommands,
+    side: f32,
+    meshes: &mut Assets<Mesh>,
+    material: &Handle<Matte>,
+) {
+    for item in Cosmetic::ALL {
+        if let Some(mesh) = sleeve(item, side) {
+            arm.spawn((
+                Costume(item),
+                Mesh3d(meshes.add(mesh)),
+                MeshMaterial3d(material.clone()),
+                Transform::default(),
+                Visibility::Hidden,
+            ));
         }
     }
-    for side in [-1.0, 1.0] {
-        fabric_pin(b, v(side * 0.232, 0.864, 0.313), trim, [179, 120, 69]);
+}
+
+fn wool_coat(b: &mut Batch, color: Tint, trim: Tint, cloak: bool) {
+    robe(b, color, trim, (7.0, 0.010));
+    // A thick collar and a buttoned front.
+    let collar: Vec<Vec3> = (0..=28)
+        .map(|i| {
+            let a = i as f32 / 28.0 * TAU;
+            v(
+                a.cos() * 0.350,
+                0.985 - 0.022 * a.sin(),
+                a.sin() * 0.305 - 0.012,
+            )
+        })
+        .collect();
+    b.cord(&collar, 0.064, trim);
+    let front: Vec<_> = (0..=8)
+        .map(|i| on_robe(0.25, 0.44 + i as f32 * 0.062, 0.006))
+        .collect();
+    b.ribbon(&front, 0.085, shift(trim, -14));
+    for i in 0..4 {
+        let (p, _) = on_robe(0.25, 0.52 + i as f32 * 0.115, 0.020);
+        b.with(Finish::Gloss, |b| {
+            b.gem(p, 0.024, 0.024, 0.014, 0.0, [146, 92, 56]);
+        });
     }
-    b.beam(v(-0.23, 0.855, 0.34), v(0.23, 0.86, 0.34), 0.029, trim);
+    if cloak {
+        // The cape falls over the back, wider towards the hem.
+        let mut corners = Vec::new();
+        let mut triangles = Vec::new();
+        const ROWS: u32 = 8;
+        const STEPS: u32 = 20;
+        for row in 0..=ROWS {
+            let down = row as f32 / ROWS as f32;
+            for i in 0..=STEPS {
+                let across = i as f32 / STEPS as f32;
+                let turn = 0.53 + across * 0.44;
+                let fold = (across * TAU * 4.5).cos();
+                let (p, out) = on_robe(turn, 0.975 - down * 0.60, 0.030 + down * 0.085);
+                let p = p + out * fold * 0.018 * down;
+                let rim = row == ROWS || i == 0 || i == STEPS;
+                let tone = if rim {
+                    trim
+                } else {
+                    shift(color, (fold * 9.0) as i16 - 12)
+                };
+                corners.push((p, super::mesh::rgba(tone, 1.0)));
+            }
+        }
+        for row in 0..ROWS {
+            for i in 0..STEPS {
+                let a = row * (STEPS + 1) + i;
+                let c = a + STEPS + 1;
+                triangles.extend([[a, a + 1, c + 1], [a, c + 1, c]]);
+            }
+        }
+        b.smooth(&corners, &triangles);
+        for triangle in &mut triangles {
+            triangle.swap(1, 2);
+        }
+        b.smooth(&corners, &triangles);
+        for side in [-1.0, 1.0] {
+            fabric_pin(b, v(side * 0.262, 0.935, 0.262), GOLD, [179, 120, 69]);
+        }
+    }
 }
 
 fn kosode(b: &mut Batch, cloth: Tint, trim: Tint, formal: bool) {
-    let point = |ring: usize, i: usize| {
-        let (y, x, z) = [
-            (0.43, 0.408, 0.359),
-            (0.66, 0.450, 0.396),
-            (0.86, 0.47, 0.389),
-            (0.965, 0.357, 0.314),
-        ][ring];
-        let theta = i as f32 * TAU / 18.0;
-        v(theta.cos() * x, y, theta.sin() * z - 0.025)
+    robe(b, cloth, trim, (5.0, 0.006));
+    // The collar crosses in front, left over right.
+    for (side, tone, lift) in [(1.0, shift(trim, -18), 0.004), (-1.0, trim, 0.014)] {
+        let line: Vec<_> = (0..=10)
+            .map(|i| {
+                let t = i as f32 / 10.0;
+                let turn = 0.25 - side * (0.115 - t * 0.215);
+                on_robe(turn, 0.995 - t * 0.40, lift)
+            })
+            .collect();
+        b.ribbon(&line, 0.070, tone);
+    }
+    let sash = if formal {
+        shift(trim, -26)
+    } else {
+        shift(cloth, -34)
     };
-    for ring in 0..3 {
-        for i in 0..18 {
-            let tint = if ring == 0 && i % 3 == 0 {
-                shift(cloth, 21)
-            } else {
-                cloth
-            };
-            b.face(
-                &[
-                    point(ring, i),
-                    point(ring + 1, i),
-                    point(ring + 1, i + 1),
-                    point(ring, i + 1),
-                ],
-                shift(tint, (i * 9 % 20) as i16 - 9),
-            );
-        }
-    }
-    for side in [-1.0, 1.0] {
-        let shoulder = v(side * 0.218, 0.945, 0.265);
-        let cross = v(-side * 0.128, 0.684, 0.391);
-        b.beam(
-            shoulder,
-            cross,
-            0.053,
-            if side < 0.0 { trim } else { shift(trim, -22) },
-        );
-        b.block(
-            v(side * 0.431, 0.761, -0.019),
-            v(if formal { 0.239 } else { 0.183 }, 0.287, 0.39),
-            Quat::from_rotation_z(side * 0.16),
-            shift(cloth, if formal { -19 } else { 5 }),
-        );
-        b.beam(
-            v(side * 0.504, 0.663, -0.185),
-            v(side * 0.504, 0.663, 0.167),
-            0.043,
-            trim,
-        );
-    }
-    for (x, y, z) in [
-        (-0.24, 0.51, 0.311),
-        (0.16, 0.57, 0.348),
-        (0.29, 0.70, 0.288),
+    girdle(b, 0.605, 0.125, 0.012, sash);
+    girdle(b, 0.605, 0.030, 0.026, trim);
+    for (turn, y) in [
+        (0.13, 0.49),
+        (0.20, 0.735),
+        (0.34, 0.50),
+        (0.40, 0.72),
+        (0.06, 0.74),
+        (0.58, 0.52),
+        (0.72, 0.76),
+        (0.88, 0.50),
     ] {
-        for i in 0..5 {
-            let a = i as f32 * TAU / 5.0;
-            b.gem(
-                v(x + a.cos() * 0.032, y + a.sin() * 0.032, z),
-                0.024,
-                0.028,
-                0.019,
-                a,
-                trim,
-            );
-        }
+        let (at, out) = on_robe(turn, y, 0.010);
+        blossom(b, at, out, 0.036, trim);
     }
 }
 
+/// Five petals flat on the cloth.
+fn blossom(b: &mut Batch, at: Vec3, out: Vec3, size: f32, tint: Tint) {
+    let turn = Quat::from_rotation_arc(Vec3::Z, out.normalize_or(Vec3::Z));
+    let mut flower = Batch::default();
+    for i in 0..5 {
+        let a = i as f32 * TAU / 5.0;
+        let d = v(a.cos(), a.sin(), 0.0);
+        flower.gem(d * size, size * 0.62, size * 0.62, size * 0.18, 0.0, tint);
+    }
+    flower.gem(Vec3::ZERO, size * 0.42, size * 0.42, size * 0.30, 0.0, GOLD);
+    b.stamp(flower, Transform::from_translation(at).with_rotation(turn));
+}
+
 fn garment(m: &mut Batch, color: Tint, edge: Tint, mantle: bool) {
-    let rings = [
-        (0.44, 0.364, 0.352),
-        (0.50, 0.407, 0.379),
-        (0.72, 0.454, 0.389),
-        (0.84, 0.456, 0.385),
-        (0.935, 0.387, 0.329),
-    ];
-    let point = |ring: usize, i: usize| {
-        let (y, rx, rz) = rings[ring];
-        let a = i as f32 / 18.0 * TAU;
-        let fold = 0.013 * (a * 9.0).cos();
-        let diagonal = a.cos() * if mantle { 0.064 } else { 0.021 };
-        v(
-            a.cos() * (rx + fold),
-            y + diagonal * (0.4 + ring as f32 * 0.19),
-            a.sin() * (rz + fold) - 0.024,
-        )
-    };
-    for ring in 0..rings.len() - 1 {
-        for i in 0..18 {
-            let trim = ring == 0 || mantle && matches!(i, 3 | 4 | 13 | 14) && ring >= 2;
-            m.face(
+    robe(m, color, edge, (9.0, 0.016));
+    if mantle {
+        // A long cloth over one shoulder, around the hip and across the back.
+        for (step, tone) in [(0.0, 0), (0.055, -14), (0.110, 8)] {
+            let line: Vec<_> = (0..=34)
+                .map(|i| {
+                    let t = i as f32 / 34.0;
+                    let y = 0.985 - step - 0.36 * (t * std::f32::consts::PI).sin();
+                    on_robe(0.36 - t, y, 0.016 + 0.012 * (1.0 - step * 6.0))
+                })
+                .collect();
+            m.ribbon(&line, 0.078, shift(edge, tone));
+        }
+    } else {
+        girdle(m, 0.62, 0.048, 0.014, edge);
+        let (knot, _) = on_robe(0.29, 0.62, 0.026);
+        m.gem(knot, 0.034, 0.030, 0.022, 0.0, shift(edge, 8));
+        for (dx, long) in [(-0.022, 0.13), (0.020, 0.10)] {
+            m.ribbon(
                 &[
-                    point(ring, i),
-                    point(ring + 1, i),
-                    point(ring + 1, i + 1),
-                    point(ring, i + 1),
+                    (knot, Vec3::Z),
+                    (knot + v(dx * 0.7, -long * 0.5, 0.014), Vec3::Z),
+                    (knot + v(dx * 1.4, -long, 0.018), Vec3::Z),
                 ],
-                shift(if trim { edge } else { color }, (i * 9 % 17) as i16 - 9),
+                0.036,
+                shift(edge, -10),
             );
         }
     }
-    m.face(
-        &[
-            v(-0.31, 0.61, 0.315),
-            v(-0.27, 0.51, 0.342),
-            v(0.07, 0.66, 0.409),
-            v(0.025, 0.73, 0.406),
-        ],
-        edge,
-    );
-    m.face(
-        &[
-            v(0.025, 0.73, 0.406),
-            v(0.07, 0.66, 0.409),
-            v(0.37, 0.815, 0.279),
-            v(0.29, 0.872, 0.268),
-        ],
-        shift(edge, 6),
-    );
-    m.gem(v(-0.311, 0.857, 0.258), 0.069, 0.065, 0.032, 0.4, GOLD);
+    let (pin, _) = on_robe(0.375, 0.935, 0.020);
+    m.gem(pin, 0.055, 0.052, 0.028, 0.4, GOLD);
     m.gem(
-        v(-0.312, 0.856, 0.287),
-        0.035,
-        0.035,
-        0.013,
+        pin + v(-0.012, 0.0, 0.022),
+        0.030,
+        0.030,
+        0.014,
         0.4,
         if mantle { edge } else { CREAM },
     );
 }
 
+/// A spot on the band around Nili's crown, in front of the ears.
+fn crown_spot(turn: f32, up: f32, lift: f32) -> (Vec3, Vec3) {
+    let a = turn * TAU;
+    let out = v(a.cos(), 0.42, a.sin() * 0.98).normalize();
+    let p = v(
+        a.cos() * 0.300,
+        1.530 - 0.010 * a.sin() + up,
+        a.sin() * 0.262 + 0.040,
+    );
+    (p + out * lift - v(out.x, 0.0, out.z) * up * 0.8, out)
+}
+
+fn crown_ring(up: f32, lift: f32) -> Vec<Vec3> {
+    (0..=36)
+        .map(|i| crown_spot((i % 36) as f32 / 36.0, up, lift).0)
+        .collect()
+}
+
+/// Two rows of leaves on a twig around the crown, with room for blossoms.
+fn wreath(
+    b: &mut Batch,
+    leaf: Tint,
+    twig: Tint,
+    mut extra: impl FnMut(&mut Batch, usize, Vec3, Vec3),
+) {
+    b.cord(&crown_ring(0.0, 0.008), 0.014, twig);
+    for i in 0..26_usize {
+        let turn = i as f32 / 26.0;
+        // The leaves meet over the forehead.
+        let ahead = if (0.25..0.75).contains(&turn) {
+            -1.0
+        } else {
+            1.0
+        };
+        let (at, out) = crown_spot(turn, 0.0, 0.010);
+        for (row, up) in [(0, 0.052_f32), (1, -0.034)] {
+            let (tip, _) = crown_spot(turn + ahead * 0.040, up, 0.040);
+            let tone = shift(leaf, ((i * 7 + row * 5) % 4) as i16 * 9 - 14);
+            b.leaf(at, tip, out, 0.058, tone);
+        }
+        extra(b, i, at, out);
+    }
+}
+
+/// A round hat from its outline: height above `at` and radius, from the brim up.
+fn round_hat(b: &mut Batch, at: Vec3, outline: &[(f32, f32)], colour: impl Fn(f32) -> Tint) {
+    b.lathe(at, outline, 28, colour);
+}
+
 fn hat(m: &mut Batch, color: Tint, band: Tint, straw: bool) {
-    let center = v(0.038, 1.59, -0.019);
-    m.frustum(
-        center,
-        0.42,
-        if straw { 0.49 } else { 0.44 },
-        0.044,
-        14,
-        shift(color, -14),
+    let at = v(0.02, 1.575, -0.010);
+    let brim = if straw { 0.485 } else { 0.430 };
+    round_hat(
+        m,
+        at,
+        &[
+            (0.030, 0.0),
+            (0.010, brim * 0.80),
+            (-0.012, brim),
+            (0.012, brim + 0.006),
+            (0.048, brim * 0.80),
+            (0.070, 0.3185),
+        ],
+        |t| shift(color, if t < 0.5 { -22 } else { 4 }),
     );
-    m.frustum(
-        center + Vec3::Y * 0.044,
-        if straw { 0.49 } else { 0.44 },
-        0.298,
-        0.071,
-        14,
-        color,
+    round_hat(
+        m,
+        at,
+        &[(0.055, 0.324), (0.090, 0.3185), (0.135, 0.304)],
+        |_| band,
     );
-    m.frustum(center + Vec3::Y * 0.105, 0.298, 0.277, 0.061, 14, band);
-    m.frustum(
-        center + Vec3::Y * 0.157,
-        0.278,
-        if straw { 0.185 } else { 0.147 },
-        0.145,
-        14,
-        shift(color, 13),
+    round_hat(
+        m,
+        at,
+        &[
+            (0.130, 0.300),
+            (0.200, 0.280),
+            (0.262, 0.220),
+            (0.296, 0.120),
+            (0.304, 0.010),
+        ],
+        |t| shift(color, 4 + (t * 12.0) as i16),
     );
-    m.gem(
-        center + v(0.153, 0.139, 0.229),
-        0.044,
-        0.046,
-        0.022,
-        0.4,
-        GOLD,
-    );
+    let bow = at + v(0.205, 0.100, 0.246);
+    for side in [-1.0, 1.0] {
+        m.gem(
+            bow + v(side * 0.044, 0.006, -side * 0.030),
+            0.050,
+            0.036,
+            0.026,
+            0.7,
+            shift(band, 12),
+        );
+    }
+    m.gem(bow, 0.024, 0.026, 0.024, 0.4, GOLD);
 }
 
 fn expedition(b: &mut Batch, item: Cosmetic, base: Tint, trim: Tint) {
@@ -818,14 +965,6 @@ fn expedition(b: &mut Batch, item: Cosmetic, base: Tint, trim: Tint) {
                 trim,
                 matches!(item, OlivePeplos | MulberryToga | MoonSilk),
             );
-            for side in [-1.0, 1.0] {
-                b.block(
-                    v(side * 0.34, 0.868, -0.018),
-                    v(0.22, 0.136, 0.39),
-                    Quat::from_rotation_z(side * 0.31),
-                    shift(base, 12),
-                );
-            }
             match item {
                 AegeanChiton | MosaicTunic => {
                     for i in 0..8 {
@@ -964,34 +1103,29 @@ fn expedition(b: &mut Batch, item: Cosmetic, base: Tint, trim: Tint) {
                 }
             }
         }
-        MyrtleCrown | GoldLaurel | KnitBand => {
-            for i in 0..18 {
-                let a = i as f32 * TAU / 18.0;
-                let p = v(a.cos() * 0.339, 1.55 + a.sin() * 0.044, a.sin() * 0.304);
-                b.block(
-                    p,
-                    v(0.112, 0.047, 0.036),
-                    Quat::from_rotation_y(-a - 1.13) * Quat::from_rotation_z(0.29),
-                    shift(base, (i % 3) as i16 * 11),
+        MyrtleCrown | GoldLaurel => {
+            wreath(b, base, trim, |b, i, at, out| {
+                if item == MyrtleCrown {
+                    if i % 2 == 0 {
+                        blossom(b, at + out * 0.028, out, 0.028, trim);
+                    }
+                } else if i % 3 == 0 {
+                    b.with(Finish::Gloss, |b| {
+                        b.gem(at + out * 0.034, 0.022, 0.022, 0.022, 0.0, trim);
+                    });
+                }
+            });
+        }
+        KnitBand => {
+            for (n, dy) in [-0.030_f32, 0.0, 0.030].into_iter().enumerate() {
+                b.cord(
+                    &crown_ring(dy, 0.010),
+                    0.026,
+                    if n == 1 { trim } else { shift(base, 10) },
                 );
-                if item != KnitBand {
-                    let form = if item == MyrtleCrown { 0.024 } else { 0.039 };
-                    b.gem(
-                        p + v(a.cos() * 0.016, 0.043, a.sin() * 0.022),
-                        form,
-                        0.040,
-                        0.023,
-                        a,
-                        trim,
-                    );
-                }
-                if item == MyrtleCrown && i % 3 == 0 {
-                    b.gem(p + Vec3::Y * 0.071, 0.045, 0.038, 0.043, a, trim);
-                }
             }
-            if item == KnitBand {
-                fabric_pin(b, v(0.048, 1.57, 0.327), trim, base);
-            }
+            let (at, out) = crown_spot(0.23, 0.0, 0.040);
+            blossom(b, at, out, 0.040, trim);
         }
         FoldedPetasos | RiverKasa => {
             let wide = item == RiverKasa;

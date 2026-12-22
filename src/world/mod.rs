@@ -13,14 +13,18 @@ pub(crate) use adventure::{
 };
 mod architecture;
 mod buildings;
+mod clay;
 mod clothes;
 mod construction;
 pub(crate) mod critters;
 mod encounter;
+#[cfg(test)]
+mod gallery;
 pub(crate) mod glow;
 pub(crate) use encounter::{
     Scene as EncounterScene, animate as animate_encounters, sync as encounter_scene,
 };
+mod isles;
 mod japan;
 mod landscape;
 mod lanterns;
@@ -28,6 +32,8 @@ mod market_buildings;
 mod mesh;
 mod monuments;
 pub(crate) mod motion;
+mod nature;
+pub(crate) mod nili;
 mod nordic;
 mod oasis;
 mod pets;
@@ -38,6 +44,10 @@ mod people;
 mod roman;
 mod ships;
 mod sky;
+#[cfg(test)]
+mod still_life;
+#[cfg(test)]
+mod studio;
 pub(crate) mod surface;
 pub(crate) mod trinkets;
 mod upgrades;
@@ -137,11 +147,6 @@ pub struct Art {
     doorway: [Handle<Mesh>; Region::ALL.len()],
     lantern_material: Handle<Matte>,
     pub(crate) glow: glow::Glow,
-    house: Handle<Scene>,
-    store: Handle<Scene>,
-    tower: Handle<Scene>,
-    pine: Handle<Scene>,
-    stone: Handle<Scene>,
     chapter: Option<usize>,
     world_version: Option<u32>,
 }
@@ -159,7 +164,6 @@ pub fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    assets: Res<AssetServer>,
     mut bind_poses: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut waters: ResMut<Assets<water::Water>>,
     mut images: ResMut<Assets<Image>>,
@@ -260,8 +264,6 @@ pub fn setup(
         unlit: true,
         ..default()
     });
-    let scene =
-        |path: &'static str, index| assets.load(GltfAssetLabel::Scene(index).from_asset(path));
     let hulls =
         Region::ALL.map(|region| std::array::from_fn(|i| meshes.add(ships::hull(region, i))));
     let sails =
@@ -286,11 +288,6 @@ pub fn setup(
         kinds: HashMap::new(),
         glow: glow.clone(),
         work: Parts::prepare(&mut meshes, &mut materials),
-        house: scene("embedded://models/villages/aegean.glb", 0),
-        store: scene("embedded://models/villages/aegean.glb", 1),
-        tower: scene("embedded://models/works/aegean.glb", 0),
-        pine: scene("embedded://models/waldwinkel/wood_tree.glb", 0),
-        stone: scene("embedded://models/waldwinkel/resource_rock.glb", 0),
         chapter: None,
         world_version: None,
     };
@@ -329,18 +326,7 @@ pub fn setup(
             Visibility::default(),
         ))
         .with_children(|parent| {
-            // The body loads in the background; the legs wait for it.
-            parent
-                .spawn(SceneRoot(scene("embedded://models/hippo.glb", 0)))
-                .observe(
-                    |_: Trigger<bevy::scene::SceneInstanceReady>,
-                     mut limbs: Query<&mut Visibility, With<Limb>>| {
-                        for mut shown in &mut limbs {
-                            *shown = Visibility::Inherited;
-                        }
-                    },
-                );
-            clothes::spawn(parent, &mut meshes, &art.live);
+            nili::spawn(parent, &mut meshes, &art.live);
             for job in Job::ALL {
                 parent.spawn((
                     JobPack(job),
@@ -351,18 +337,6 @@ pub fn setup(
                     bevy::pbr::NotShadowCaster,
                 ));
             }
-            for side in [-1.0, 1.0] {
-                for leg in [false, true] {
-                    let (pivot, geometry) = actors::hippo_limb(side, leg);
-                    parent.spawn((
-                        Limb { side, leg },
-                        Mesh3d(meshes.add(geometry)),
-                        MeshMaterial3d(art.live.clone()),
-                        Transform::from_translation(pivot),
-                        Visibility::Hidden,
-                    ));
-                }
-            }
         });
     people::stage(
         &mut commands,
@@ -371,7 +345,7 @@ pub fn setup(
         &mut materials,
         &art.live,
     );
-    let bird = meshes.add(actors::bird());
+    let bird = meshes.add(nature::gull());
     for i in 0..4 {
         commands.spawn((
             Bird(i),
@@ -527,29 +501,12 @@ pub fn sync(
             if region == Region::Greece {
                 let bank = cols as f32 * LOT_STEP * 0.5;
                 parent.spawn((
-                    SceneRoot(art.tower.clone()),
-                    Transform::from_xyz(bank + 0.83, 0.0, -2.97),
-                ));
-                for (x, z, scale) in [(-bank - 1.14, -4.49, 0.49), (bank - 0.65, -5.42, 0.42)] {
-                    parent.spawn((
-                        SceneRoot(art.pine.clone()),
-                        Transform::from_xyz(x, 0.0, z).with_scale(Vec3::splat(scale)),
-                    ));
-                }
-                for (x, z, scale) in [
-                    (-bank - 1.32, 4.04, 0.71),
-                    (-bank + 0.37, 4.54, 0.45),
-                    (bank + 1.67, 3.52, 0.65),
-                    (bank + 1.88, -3.3, 0.58),
-                ] {
-                    parent.spawn((
-                        SceneRoot(art.stone.clone()),
-                        Transform::from_xyz(x, -0.26, z).with_scale(Vec3::splat(scale)),
-                    ));
-                }
-                parent.spawn((
-                    SceneRoot(art.store.clone()),
-                    Transform::from_xyz(-bank - 0.77, 0.06, -3.43).with_scale(Vec3::splat(0.55)),
+                    Mesh3d(meshes.add(mesh::bake_shade(
+                        buildings::outskirts(bank, town.chapter),
+                        0.6,
+                        true,
+                    ))),
+                    MeshMaterial3d(art.matte.clone()),
                 ));
             }
         });
@@ -631,12 +588,6 @@ pub fn sync(
                                     ));
                                 }
                             }
-                            if kind == Kind::House && region == Region::Greece {
-                                model.spawn((
-                                    SceneRoot(art.house.clone()),
-                                    buildings::house_transform(level),
-                                ));
-                            }
                         });
                     }
                     if let Some(work) = work {
@@ -659,13 +610,9 @@ fn building_mesh(
         .entry((region, kind, level))
         .or_insert_with(|| {
             let mesh = mesh::bake_shade(model(region, kind, level), 0.72, true);
-            let mut height = mesh
+            let height = mesh
                 .compute_aabb()
                 .map_or(1.5, |bounds| bounds.center.y + bounds.half_extents.y);
-            if region == Region::Greece && kind == Kind::House {
-                let base = buildings::house_transform(level);
-                height = height.max(base.translation.y + 2.944 * base.scale.y);
-            }
             (meshes.add(mesh), height)
         })
         .0

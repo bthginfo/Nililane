@@ -31,7 +31,7 @@ struct SurfaceSettings {
 
 // Must match `Finish` in `src/world/mesh.rs`.
 fn sway_of(alpha: f32) -> f32 {
-    if alpha > 0.45 && alpha < 0.97 {
+    if alpha > 0.45 && alpha < 0.96 {
         return clamp((0.95 - alpha) / 0.40, 0.0, 1.0);
     }
     return 0.0;
@@ -125,7 +125,16 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
 
     // Broad brush strokes and a fine grain, so large walls and lawns are never one flat tone.
-    let grain = surface.detail.x;
+    let skin = finish > 0.985 && finish < 0.995;
+    let gloss = finish > 0.965 && finish <= 0.985;
+    var grain = surface.detail.x;
+    if skin || gloss {
+        grain = 0.0;
+    }
+    if gloss {
+        pbr.material.perceptual_roughness = 0.16;
+        pbr.material.reflectance = vec3<f32>(0.62);
+    }
     if grain > 0.0 {
         let broad = noise3(p * vec3<f32>(1.9, 3.1, 1.9)) - 0.5;
         let fine = noise3(p * vec3<f32>(11.0, 17.0, 11.0) + vec3<f32>(3.0, 7.0, 1.0)) - 0.5;
@@ -152,6 +161,18 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         color = vec4<f32>(
             color.rgb + pbr.material.base_color.rgb * vec3<f32>(0.55, 0.62, 0.18)
                 * through * (1.0 - night) * 0.42,
+            color.a
+        );
+    }
+
+    // Light creeps around soft skin and tints the turn into shadow.
+    if skin && lights.n_directional_lights > 0u {
+        let to_sun = lights.directional_lights[0].direction_to_light;
+        let turn = dot(pbr.N, to_sun);
+        let wrap = smoothstep(-0.45, 0.25, turn) * (1.0 - smoothstep(0.05, 0.65, turn));
+        color = vec4<f32>(
+            color.rgb + pbr.material.base_color.rgb * vec3<f32>(0.62, 0.34, 0.36)
+                * wrap * (1.0 - night) * 0.42,
             color.a
         );
     }

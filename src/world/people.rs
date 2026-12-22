@@ -16,8 +16,9 @@ use crate::{
 };
 
 use super::{
-    buildings::{CREAM, GOLD, MARBLE, OAK},
-    mesh::{Batch, Tint, shift, v},
+    buildings::{CREAM, GOLD, OAK},
+    clay::Clay,
+    mesh::{Batch, Finish, Tint, shift, v},
     motion::{self, Motion, Path},
     surface::Matte,
 };
@@ -60,6 +61,10 @@ pub struct Cast {
     clothes: [[Outfit; STYLES]; Region::ALL.len()],
 }
 
+/// The little crown that floats over the guest of honour.
+#[derive(Component)]
+pub struct Crown;
+
 pub fn stage(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
@@ -82,6 +87,14 @@ pub fn stage(
             }
         })
     });
+    commands.spawn((
+        Crown,
+        Mesh3d(meshes.add(crown())),
+        MeshMaterial3d(matte.clone()),
+        Transform::default(),
+        Visibility::Hidden,
+        NotShadowCaster,
+    ));
     let shadow = meshes.add(Ellipse::new(0.21, 0.15));
     let shade = materials.add(StandardMaterial {
         base_color: Color::srgba(0.19, 0.12, 0.09, 0.30),
@@ -398,183 +411,209 @@ fn outfit(index: usize, region: Region) -> (Mesh, [Vec3; BONES]) {
     let mut end = [0; BONES];
     let mut joint = [Vec3::ZERO; BONES];
     joint[0] = v(0.0, HIP, 0.0);
-    let pleats = [
-        (hem, width * 1.15, 0.132),
-        (hem + 0.038, width * 1.16, 0.135),
-        (0.46, width * 0.84, 0.105),
-        (0.58, width * 1.11, 0.122),
-        (0.655, width * 0.69, 0.099),
-    ];
-    for (i, pair) in pleats.windows(2).enumerate() {
-        let [(y0, x0, z0), (y1, x1, z1)] = [pair[0], pair[1]];
-        wrap(
-            &mut b,
-            (y0, x0, z0),
-            (y1, x1, z1),
-            if i == 0 { mantle } else { cloth },
-            12,
-            true,
-        );
-    }
-    wrap(
+    let hemline = |up: f32, _: f32| {
+        if up < 0.10 { mantle } else { cloth }
+    };
+    let folds = if nordic || japan { 0.005 } else { 0.011 };
+    drape(
         &mut b,
-        (0.458, width * 0.88, 0.113),
-        (0.489, width * 0.87, 0.120),
-        belt,
-        12,
-        false,
+        &[
+            (hem, width * 1.18, 0.142),
+            (0.44, width * 0.93, 0.118),
+            (0.555, width * 1.06, 0.124),
+            (0.628, width * 0.92, 0.106),
+            (0.672, width * 0.46, 0.068),
+        ],
+        folds,
+        hemline,
     );
-    b.gem(v(0.044, 0.475, 0.127), 0.022, 0.020, 0.010, 0.18, GOLD);
-
-    if nordic {
-        let wool = shift(cloth, -12);
-        b.gem(v(0.0, 0.60, -0.05), width * 1.19, 0.113, 0.138, 0.49, wool);
-        for sign in [-1.0, 1.0] {
-            b.beam(
-                v(sign * width * 0.77, 0.636, 0.083),
-                v(sign * width * 0.94, 0.445, 0.113),
-                0.037,
-                mantle,
+    let sash = |b: &mut Batch, y: f32, thick: f32, tint: Tint| {
+        b.cord(&around(y, width * 0.95, 0.121), thick, tint);
+    };
+    if japan {
+        for (y, tone) in [(0.438, -8), (0.462, 6), (0.486, -8)] {
+            sash(&mut b, y, 0.0165, shift(belt, tone));
+        }
+        // The bow of the obi rests on the back.
+        clay(&mut b, Finish::Matte, 0.020, |c| {
+            c.limb(
+                v(0.0, 0.47, -0.14),
+                v(-0.074, 0.485, -0.150),
+                (0.018, 0.036),
+                0.02,
+                belt,
+            )
+            .limb(
+                v(0.0, 0.47, -0.14),
+                v(0.074, 0.485, -0.150),
+                (0.018, 0.036),
+                0.02,
+                belt,
+            )
+            .egg(
+                v(0.0, 0.468, -0.150),
+                v(0.022, 0.026, 0.022),
+                0.01,
+                shift(belt, 24),
             );
-            b.gem(
-                v(sign * width * 0.67, 0.566, 0.133),
-                0.034,
-                0.040,
-                0.016,
-                sign,
-                GOLD,
+        });
+        // Kosode lapels cross above the obi.
+        for (side, tint, lift) in [(-1.0_f32, CREAM, 0.0), (1.0, mantle, 0.006)] {
+            b.cord(
+                &[
+                    v(-side * 0.052, 0.690, 0.030),
+                    v(-side * 0.046, 0.655, 0.078 + lift),
+                    v(0.0, 0.590, 0.122 + lift),
+                    v(side * 0.046, 0.505, 0.128 + lift),
+                ],
+                0.0155,
+                tint,
             );
         }
-        if matches!(style, 0 | 2 | 3 | 7) {
-            let mut cloak = [
-                v(-width * 1.17, 0.57, -0.08),
-                v(-width * 1.04, 0.214, -0.165),
-                v(width * 1.10, 0.274, -0.171),
-                v(width * 1.25, 0.61, -0.089),
-            ];
-            cloak.reverse();
-            b.face(&cloak, wool);
-            b.beam(
-                v(-width * 1.04, 0.216, -0.165),
-                v(width * 1.10, 0.274, -0.171),
-                0.030,
-                mantle,
-            );
-        }
-        for x in [-0.082, -0.028, 0.026, 0.080] {
-            b.gem(
-                v(x, hem + 0.043, 0.133),
-                0.025,
-                0.019,
-                0.011,
-                x * 12.0,
-                GOLD,
-            );
-        }
-    } else if japan {
-        // Kosode lapels cross at the upper edge of the obi.
-        b.beam(
-            v(-width * 0.57, 0.647, 0.092),
-            v(width * 0.42, 0.486, 0.137),
-            0.036,
-            mantle,
-        );
-        b.beam(
-            v(width * 0.56, 0.646, 0.094),
-            v(-width * 0.57, 0.428, 0.135),
-            0.041,
-            CREAM,
-        );
-        wrap(
-            &mut b,
-            (0.427, width * 0.87, 0.116),
-            (0.482, width * 0.89, 0.126),
-            belt,
-            12,
-            false,
-        );
-        b.slab(
-            v(0.0, 0.459, -0.132),
-            v(0.155, 0.072, 0.068),
-            shift(belt, 8),
-        );
-        if matches!(style, 0 | 3 | 5) {
-            for i in -2..=2 {
-                let x = i as f32 * width * 0.35;
-                b.beam(
-                    v(x * 0.78, 0.425, 0.117),
-                    v(x, hem + 0.023, 0.133),
-                    0.015,
-                    shift(cloth, 19),
+        if !matches!(style, 0 | 3 | 5) {
+            for (x, y) in [(-0.068, 0.30), (0.066, 0.25), (0.093, 0.36), (-0.02, 0.24)] {
+                if y < hem + 0.02 {
+                    continue;
+                }
+                b.gem(
+                    v(x, y, 0.137),
+                    0.021,
+                    0.021,
+                    0.008,
+                    x * 18.0,
+                    shift(mantle, 20),
                 );
             }
-        } else {
-            for (x, y) in [(-0.068, 0.30), (0.066, 0.25), (0.093, 0.36)] {
-                b.gem(v(x, y, 0.139), 0.025, 0.022, 0.006, x * 18.0, mantle);
-            }
         }
-    } else if roman || matches!(style, 0 | 1 | 4 | 7) {
-        let a = v(-width * 0.82, 0.652, 0.078);
-        let center = v(-width * 0.26, 0.479, 0.139);
-        let lower = v(width * 0.94, 0.303, 0.127);
-        let back = v(-width * 0.68, 0.563, -0.129);
-        b.face(
-            &[
-                a,
-                center,
-                v(-width * 0.54, 0.443, 0.115),
-                v(-width * 1.13, 0.54, 0.050),
-            ],
-            mantle,
-        );
-        b.face(
-            &[
-                v(-width * 0.54, 0.443, 0.115),
-                center,
-                v(width * 0.98, 0.416, 0.124),
-                lower,
-            ],
-            shift(mantle, -8),
-        );
-        b.face(
-            &[
-                a,
-                v(-width * 1.13, 0.54, 0.050),
-                back,
-                v(-width * 0.49, 0.65, -0.071),
-            ],
-            shift(mantle, -15),
-        );
-        b.beam(
-            center + v(0.0, 0.013, 0.003),
-            lower + v(0.0, 0.055, 0.002),
-            0.018,
-            shift(mantle, 17),
-        );
-        b.gem(a + v(0.016, -0.026, 0.023), 0.027, 0.029, 0.013, 0.2, GOLD);
+    } else {
+        sash(&mut b, 0.462, 0.0155, belt);
+        b.with(Finish::Gloss, |b| {
+            b.gem(v(0.0, 0.462, 0.133), 0.024, 0.024, 0.013, 0.18, GOLD);
+        });
     }
-    b.frustum(v(0.0, 0.61, 0.014), 0.058, 0.062, 0.103, 8, skin);
+    if nordic {
+        let wool = shift(cloth, -22);
+        // A fur collar over the shoulders.
+        clay(&mut b, Finish::Matte, 0.024, |c| {
+            for i in 0..9 {
+                let a = i as f32 / 9.0 * std::f32::consts::TAU;
+                c.egg(
+                    v(a.sin() * width * 0.72, 0.640, a.cos() * 0.080),
+                    v(0.044, 0.030, 0.040),
+                    0.016,
+                    [226, 208, 178],
+                );
+            }
+        });
+        if matches!(style, 0 | 2 | 3 | 7) {
+            clay(&mut b, Finish::Matte, 0.026, |c| {
+                c.limb(
+                    v(-0.06, 0.60, -0.112),
+                    v(-0.09, 0.25, -0.158),
+                    (0.048, 0.054),
+                    0.06,
+                    wool,
+                )
+                .limb(
+                    v(0.06, 0.60, -0.112),
+                    v(0.09, 0.25, -0.158),
+                    (0.048, 0.054),
+                    0.06,
+                    wool,
+                )
+                .limb(
+                    v(0.0, 0.60, -0.120),
+                    v(0.0, 0.25, -0.170),
+                    (0.050, 0.056),
+                    0.06,
+                    wool,
+                );
+            });
+        }
+        b.with(Finish::Gloss, |b| {
+            for side in [-1.0, 1.0] {
+                b.gem(
+                    v(side * width * 0.46, 0.596, 0.126),
+                    0.022,
+                    0.026,
+                    0.012,
+                    side,
+                    GOLD,
+                );
+            }
+        });
+    } else if roman || (!japan && matches!(style, 0 | 1 | 4 | 7)) {
+        // A stole from the left shoulder around the right hip.
+        let line: Vec<(Vec3, Vec3)> = (0..=28)
+            .map(|i| {
+                let a = i as f32 / 28.0 * std::f32::consts::TAU;
+                let high = 0.5 - 0.5 * a.cos();
+                let y = 0.640 - high * 0.215;
+                let slim = 1.0 - ((y - 0.52) / 0.13).max(0.0) * 0.22;
+                let out = v(-a.cos(), 0.0, a.sin());
+                (
+                    v(
+                        -a.cos() * (width * 1.07 * slim + 0.012),
+                        y,
+                        a.sin() * (0.127 * slim + 0.014),
+                    ),
+                    out,
+                )
+            })
+            .collect();
+        for (lower, tone) in [(0.0, 0), (0.028, -14)] {
+            let fold: Vec<Vec3> = line
+                .iter()
+                .map(|(p, out)| *p - Vec3::Y * lower + *out * lower * 0.12)
+                .collect();
+            b.cord(&fold, 0.021, shift(mantle, tone));
+        }
+        b.with(Finish::Gloss, |b| {
+            b.gem(
+                v(-width * 0.80, 0.646, 0.070),
+                0.023,
+                0.023,
+                0.015,
+                0.2,
+                GOLD,
+            );
+        });
+    }
     head(&mut b, index, region, skin, hair, cloth);
     if (japan && matches!(style, 2 | 6))
         || (!japan && (age == Age::Child || matches!(style, 0 | 2 | 6)))
     {
-        b.beam(
-            v(width * 0.66, 0.594, 0.127),
-            v(-width * 0.63, 0.414, 0.127),
-            0.021,
+        // A little bag for the road.
+        let leather = if style == 2 { CREAM } else { shift(OAK, 34) };
+        b.cord(
+            &[
+                v(width * 0.62, 0.652, 0.070),
+                v(width * 0.24, 0.575, 0.137),
+                v(-width * 0.50, 0.452, 0.142),
+                v(-width * 0.96, 0.405, 0.100),
+            ],
+            0.0095,
             OAK,
         );
-        b.block(
-            v(-width * 0.82, 0.379, 0.142),
-            v(0.117, 0.125, 0.075),
-            Quat::from_rotation_z(-0.16),
-            if style == 2 { CREAM } else { OAK },
-        );
+        clay(&mut b, Finish::Matte, 0.022, |c| {
+            c.egg(
+                v(-width * 1.02, 0.360, 0.118),
+                v(0.058, 0.058, 0.036),
+                0.02,
+                leather,
+            )
+            .egg(
+                v(-width * 1.02, 0.384, 0.130),
+                v(0.056, 0.034, 0.034),
+                0.01,
+                shift(leather, -26),
+            );
+        });
         b.gem(
-            v(-width * 0.82, 0.396, 0.184),
-            0.021,
-            0.015,
-            0.009,
+            v(-width * 1.02, 0.366, 0.164),
+            0.013,
+            0.013,
+            0.008,
             0.1,
             GOLD,
         );
@@ -584,78 +623,93 @@ fn outfit(index: usize, region: Region) -> (Mesh, [Vec3; BONES]) {
     for (side_index, side) in [-1.0, 1.0].into_iter().enumerate() {
         let base = 1 + side_index * 4;
         let shoulder = v(side * width * 1.06, 0.590, 0.013);
-        b.gem(
-            shoulder + v(0.0, -0.039, 0.0),
-            0.068,
-            0.086,
-            0.074,
-            0.17,
-            if side < 0.0 && roman { mantle } else { cloth },
-        );
+        let elbow = shoulder + v(side * 0.022, -0.130, 0.012);
+        let wrist = shoulder + v(side * 0.022, -0.226, 0.048);
+        let hand = shoulder + v(side * 0.020, -0.262, 0.062);
+        let long = nordic || japan;
+        clay(&mut b, Finish::Skin, 0.021, |c| {
+            c.limb(elbow, wrist, (0.036, 0.029), 0.02, skin)
+                .egg(hand, v(0.034, 0.042, 0.036), 0.022, skin)
+                .limb(
+                    hand + v(-side * 0.014, 0.010, 0.012),
+                    hand + v(-side * 0.022, -0.010, 0.038),
+                    (0.015, 0.012),
+                    0.010,
+                    skin,
+                );
+            if !long {
+                c.limb(shoulder - Vec3::Y * 0.02, elbow, (0.044, 0.037), 0.02, skin);
+            }
+        });
+        let sleeve = if side < 0.0 && roman { mantle } else { cloth };
+        clay(&mut b, Finish::Matte, 0.024, |c| {
+            c.egg(
+                shoulder - v(side * 0.012, 0.014, 0.0),
+                v(0.064, 0.064, 0.066),
+                0.03,
+                sleeve,
+            );
+            if nordic {
+                c.limb(
+                    shoulder,
+                    wrist + v(0.0, 0.034, -0.012),
+                    (0.058, 0.046),
+                    0.03,
+                    sleeve,
+                );
+            } else if japan {
+                // Wide sleeves hang down at the wrist.
+                c.limb(
+                    shoulder,
+                    elbow + v(0.0, -0.034, 0.012),
+                    (0.058, 0.062),
+                    0.03,
+                    sleeve,
+                )
+                .limb(
+                    elbow + v(0.0, -0.030, -0.012),
+                    elbow + v(side * 0.004, -0.086, -0.022),
+                    (0.050, 0.044),
+                    0.03,
+                    shift(sleeve, 10),
+                );
+            } else {
+                c.limb(
+                    shoulder,
+                    shoulder.lerp(elbow, 0.66),
+                    (0.060, 0.056),
+                    0.03,
+                    sleeve,
+                )
+                .blush(
+                    shoulder.lerp(elbow, 1.18),
+                    v(0.09, 0.030, 0.09),
+                    0.9,
+                    mantle,
+                );
+            }
+        });
         if nordic {
-            b.beam(
-                shoulder + v(0.0, -0.035, 0.005),
-                shoulder + v(side * 0.023, -0.184, 0.033),
-                0.095,
-                shift(cloth, 7),
-            );
-            b.slab(
-                shoulder + v(side * 0.028, -0.176, 0.033),
-                v(0.105, 0.031, 0.104),
-                mantle,
-            );
-        } else if japan {
-            b.block(
-                shoulder + v(side * 0.028, -0.085, 0.002),
-                v(0.128, 0.171, 0.145),
-                Quat::from_rotation_z(side * 0.11),
-                cloth,
-            );
-            b.slab(
-                shoulder + v(side * 0.030, -0.165, 0.008),
-                v(0.119, 0.028, 0.132),
+            b.gem(
+                wrist + v(0.0, 0.026, -0.006),
+                0.050,
+                0.020,
+                0.048,
+                0.0,
                 mantle,
             );
         }
-        b.beam(
-            shoulder + v(0.0, -0.079, 0.0),
-            shoulder + v(side * 0.021, -0.172, 0.033),
-            0.074,
-            skin,
-        );
-        b.gem(
-            shoulder + v(side * 0.022, -0.180, 0.032),
-            0.040,
-            0.052,
-            0.043,
-            0.35,
-            skin,
-        );
-        b.gem(
-            shoulder + v(side * 0.023, -0.225, 0.048),
-            0.037,
-            0.055,
-            0.036,
-            0.10,
-            skin,
-        );
-        b.gem(
-            shoulder + v(side * 0.022, -0.272, 0.066),
-            0.038,
-            0.042,
-            0.032,
-            0.25,
-            skin,
-        );
         if delicate {
-            b.gem(
-                shoulder + v(side * 0.022, -0.230, 0.049),
-                0.041,
-                0.014,
-                0.043,
-                0.30,
-                GOLD,
-            );
+            b.with(Finish::Gloss, |b| {
+                b.gem(
+                    wrist + v(0.0, 0.004, -0.002),
+                    0.035,
+                    0.012,
+                    0.035,
+                    0.30,
+                    GOLD,
+                );
+            });
         }
         joint[base] = shoulder;
         end[base] = b.vertices();
@@ -664,45 +718,76 @@ fn outfit(index: usize, region: Region) -> (Mesh, [Vec3; BONES]) {
         let hip = v(x, HIP, 0.0);
         let knee = hip - Vec3::Y * THIGH;
         let shin = knee - Vec3::Y * SHIN;
-        b.frustum(
-            knee - v(0.0, 0.012, 0.0),
-            0.050,
-            0.068,
-            THIGH + 0.018,
-            8,
-            skin,
-        );
+        let hose = if nordic { shift(cloth, -46) } else { skin };
+        let coat = if nordic { Finish::Matte } else { Finish::Skin };
+        clay(&mut b, coat, 0.026, |c| {
+            c.limb(hip - Vec3::Y * 0.02, knee, (0.062, 0.049), 0.02, hose);
+        });
         joint[base + 1] = hip;
         end[base + 1] = b.vertices();
 
-        b.frustum(shin, 0.035, 0.054, SHIN + 0.020, 8, skin);
-        b.gem(
-            knee - v(0.0, 0.047, -0.005),
-            0.052,
-            0.109,
-            0.051,
-            0.22,
-            skin,
-        );
+        clay(&mut b, coat, 0.024, |c| {
+            c.limb(knee, shin + Vec3::Y * 0.012, (0.049, 0.036), 0.02, hose)
+                .egg(
+                    knee - v(0.0, 0.066, 0.010),
+                    v(0.043, 0.060, 0.043),
+                    0.03,
+                    hose,
+                );
+        });
         joint[base + 2] = knee;
         end[base + 2] = b.vertices();
 
-        b.gem(shin + v(0.0, -0.021, 0.044), 0.056, 0.027, 0.096, 0.2, OAK);
-        b.gem(
-            shin + v(0.0, -0.003, 0.038),
-            0.047,
-            0.035,
-            0.076,
-            0.22,
-            skin,
-        );
-        for z in [0.021, 0.064] {
-            b.beam(
-                shin + v(-0.037, 0.014, z),
-                shin + v(0.036, 0.016, z + 0.024),
+        if nordic {
+            // Soft leather boots with a woollen rim.
+            clay(&mut b, Finish::Matte, 0.024, |c| {
+                c.egg(
+                    shin + v(0.0, -0.010, 0.036),
+                    v(0.050, 0.034, 0.086),
+                    0.03,
+                    OAK,
+                )
+                .limb(shin, shin + Vec3::Y * 0.052, (0.046, 0.050), 0.03, OAK);
+            });
+            b.gem(
+                shin + v(0.0, 0.064, 0.0),
+                0.056,
                 0.020,
-                shift(OAK, 26),
+                0.056,
+                0.0,
+                [226, 208, 178],
             );
+        } else {
+            clay(&mut b, Finish::Skin, 0.022, |c| {
+                c.egg(
+                    shin + v(0.0, -0.004, 0.034),
+                    v(0.040, 0.029, 0.072),
+                    0.03,
+                    skin,
+                )
+                .egg(shin + Vec3::Y * 0.010, v(0.036, 0.034, 0.036), 0.03, skin);
+            });
+            clay(&mut b, Finish::Matte, 0.022, |c| {
+                c.egg(
+                    shin + v(0.0, -0.032, 0.036),
+                    v(0.050, 0.015, 0.088),
+                    0.01,
+                    OAK,
+                );
+            });
+            for z in [0.030, 0.066] {
+                b.cord(
+                    &[
+                        shin + v(-0.043, -0.020, z),
+                        shin + v(-0.026, 0.020, z),
+                        shin + v(0.0, 0.031 - z * 0.12, z),
+                        shin + v(0.026, 0.020, z),
+                        shin + v(0.043, -0.020, z),
+                    ],
+                    0.0085,
+                    shift(OAK, 26),
+                );
+            }
         }
         joint[base + 3] = shin;
         end[base + 3] = b.vertices();
@@ -725,260 +810,517 @@ fn outfit(index: usize, region: Region) -> (Mesh, [Vec3; BONES]) {
     (mesh, joint)
 }
 
-fn wrap(
-    b: &mut Batch,
-    base: (f32, f32, f32),
-    top: (f32, f32, f32),
-    tint: Tint,
-    sides: usize,
-    folds: bool,
-) {
-    let ring = |i: usize, (y, rx, rz): (f32, f32, f32)| {
-        let angle = (i as f32 + 0.5) / sides as f32 * std::f32::consts::TAU;
-        let pleat = if folds && i % 2 == 1 { 0.97 } else { 1.016 };
-        v(angle.cos() * rx * pleat, y, angle.sin() * rz * pleat)
-    };
-    for i in 0..sides {
-        b.face(
-            &[
-                ring(i, base),
-                ring(i, top),
-                ring(i + 1, top),
-                ring(i + 1, base),
-            ],
-            if folds {
-                shift(tint, (i * 13 % 21) as i16 - 8)
-            } else {
-                tint
-            },
-        );
-    }
+/// Someone at rest, for the photo studio.
+#[cfg(test)]
+pub(super) fn figure(index: usize, region: Region) -> Mesh {
+    let mut mesh = outfit(index, region).0;
+    mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_INDEX);
+    mesh.remove_attribute(Mesh::ATTRIBUTE_JOINT_WEIGHT);
+    mesh
 }
 
 fn head(b: &mut Batch, index: usize, region: Region, skin: Tint, hair: Tint, cloth: Tint) {
     let age = Age::ALL[index / 8];
-    let w = 0.130 + (index % 4) as f32 * 0.009 + 0.023 * f32::from(age == Age::Child);
+    let child = age == Age::Child;
+    let w = 0.143 + (index % 4) as f32 * 0.006 + 0.014 * f32::from(child);
     let style = index % 8;
-    let rings = [
-        (0.685, w * 0.50, 0.072),
-        (0.732, w * 0.82, 0.108),
-        (0.799, w, 0.123),
-        (0.863, w * 0.96, 0.117),
-        (0.922, w * 0.68, 0.087),
-    ];
-    for pair in rings.windows(2) {
-        wrap(b, pair[0], pair[1], skin, 10, false);
+    let warm = |tint: Tint, red: i16| {
+        [
+            shift(tint, red)[0],
+            shift(tint, -12)[1],
+            shift(tint, -14)[2],
+        ]
+    };
+    let mut skull = Clay::default();
+    skull
+        .limb(
+            v(0.0, 0.640, 0.0),
+            v(0.0, 0.720, 0.0),
+            (0.050, 0.050),
+            0.03,
+            skin,
+        )
+        .egg(v(0.0, 0.828, 0.0), v(w, 0.134, 0.132), 0.03, skin)
+        // Round cheeks and a soft chin.
+        .egg(
+            v(-w * 0.44, 0.772, 0.052),
+            v(0.070, 0.056, 0.064),
+            0.05,
+            skin,
+        )
+        .egg(
+            v(w * 0.44, 0.772, 0.052),
+            v(0.070, 0.056, 0.064),
+            0.05,
+            skin,
+        )
+        .egg(v(0.0, 0.734, 0.060), v(0.050, 0.034, 0.046), 0.05, skin)
+        .egg(
+            v(0.0, 0.792, 0.138),
+            v(0.023, 0.021, 0.024),
+            0.018,
+            shift(skin, 4),
+        )
+        .blush(
+            v(0.0, 0.790, 0.158),
+            v(0.030, 0.026, 0.026),
+            0.4,
+            warm(skin, 14),
+        );
+    for side in [-1.0, 1.0] {
+        skull
+            .egg(
+                v(side * (w + 0.002), 0.800, -0.006),
+                v(0.022, 0.034, 0.026),
+                0.012,
+                skin,
+            )
+            .blush(
+                v(side * w * 0.60, 0.768, 0.104),
+                v(0.046, 0.032, 0.046),
+                0.65,
+                warm(skin, 20),
+            );
     }
-    b.gem(v(0.0, 0.898, -0.029), w + 0.019, 0.111, 0.133, 0.31, hair);
-    b.gem(
-        v(0.0, 0.827, -0.086),
-        w + 0.008,
-        0.118,
-        0.076,
-        0.45,
-        shift(hair, -2),
-    );
+    b.with(Finish::Skin, |b| skull.fire(b, 0.0205));
+
+    // The hair is one piece with the face cut out of it.
+    let bald = age == Age::Senior && matches!(style, 3 | 5);
+    let long = matches!(style, 1 | 4 | 7);
+    clay(b, Finish::Matte, 0.0225, |c| {
+        c.egg(
+            v(0.0, 0.852, -0.022),
+            v(w + 0.017, 0.134, 0.138),
+            0.02,
+            hair,
+        )
+        .egg(
+            v(0.0, 0.790, -0.070),
+            v(w + 0.008, 0.100, 0.088),
+            0.04,
+            hair,
+        );
+        if long {
+            c.egg(
+                v(0.0, 0.725, -0.092),
+                v(w * 0.82, 0.092, 0.062),
+                0.05,
+                shift(hair, -6),
+            );
+        }
+        c.egg(
+            v(0.0, 0.774, 0.130),
+            v(w * 0.96, 0.112, 0.120),
+            0.02,
+            shift(hair, -16),
+        )
+        .carve();
+        if bald {
+            c.egg(v(0.0, 0.960, 0.02), v(w * 0.86, 0.110, 0.130), 0.02, hair)
+                .carve();
+        } else {
+            // A fringe swept to one side.
+            let sweep = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
+            for (x, y, r) in [
+                (-0.62, 0.888, 0.036),
+                (-0.18, 0.902, 0.042),
+                (0.30, 0.898, 0.040),
+                (0.68, 0.880, 0.034),
+            ] {
+                let at = v(sweep * x * w, y, (1.0 - x * x * 0.62_f32).sqrt() * 0.114);
+                c.egg(
+                    at,
+                    v(0.050, r, 0.030),
+                    0.022,
+                    shift(hair, (x * 14.0) as i16),
+                );
+            }
+        }
+        for side in [-1.0, 1.0] {
+            c.limb(
+                v(side * (w + 0.002), 0.862, 0.030),
+                v(side * (w - 0.002), if long { 0.742 } else { 0.812 }, 0.020),
+                (0.028, 0.018),
+                0.02,
+                shift(hair, 5),
+            );
+        }
+    });
+    hairdo(b, style, region, age, w, hair, cloth);
+
+    for side in [-1.0, 1.0] {
+        let eye = skull.settle(v(side * w * 0.40, 0.812, 0.140), -0.006);
+        let mut ball = Clay::default();
+        ball.egg(eye, v(0.0185, 0.0265, 0.0150), 0.004, [48, 32, 36]);
+        b.with(Finish::Gloss, |b| ball.fire(b, 0.0088));
+        let glint = ball.settle(eye + v(-0.006, 0.010, 0.02), 0.001);
+        b.with(Finish::Flame, |b| {
+            b.gem(glint, 0.0066, 0.0074, 0.004, 0.0, [255, 252, 246])
+        });
+        let brow: Vec<Vec3> = [-0.022, 0.0, 0.022]
+            .iter()
+            .map(|x| {
+                let rise = 0.862 - x * x * 9.0 - side * x * 0.10;
+                skull.settle(v(side * w * 0.40 + x, rise, 0.140), 0.003)
+            })
+            .collect();
+        b.cord(&brow, 0.0068, shift(hair, -10));
+        if long {
+            let lash = eye + v(side * 0.015, 0.012, 0.004);
+            b.cord(
+                &[lash, lash + v(side * 0.013, 0.010, -0.004)],
+                0.0040,
+                [48, 32, 36],
+            );
+            b.with(Finish::Gloss, |b| {
+                b.gem(
+                    v(side * (w + 0.013), 0.755, 0.004),
+                    0.013,
+                    0.019,
+                    0.013,
+                    0.2,
+                    GOLD,
+                );
+            });
+        }
+    }
+    let smile: Vec<Vec3> = (0..=6)
+        .map(|i| {
+            let t = i as f32 / 3.0 - 1.0;
+            skull.settle(v(t * 0.031, 0.740 + t * t * 0.021, 0.130), 0.001)
+        })
+        .collect();
+    b.cord(&smile, 0.0056, [124, 58, 50]);
+    if matches!(style, 3 | 5) && !child {
+        // A full beard leaves room for the smile.
+        clay(b, Finish::Matte, 0.0215, |c| {
+            c.egg(
+                v(0.0, 0.724, 0.074),
+                v(w * 0.70, 0.070, 0.074),
+                0.02,
+                shift(hair, 4),
+            );
+            for side in [-1.0, 1.0] {
+                c.limb(
+                    v(side * w * 0.66, 0.740, 0.074),
+                    v(side * (w - 0.004), 0.812, 0.030),
+                    (0.034, 0.022),
+                    0.03,
+                    hair,
+                );
+            }
+            c.egg(
+                v(0.0, 0.768, 0.150),
+                v(0.060, 0.034, 0.052),
+                0.012,
+                shift(hair, -10),
+            )
+            .carve();
+        });
+        for side in [-1.0, 1.0] {
+            b.cord(
+                &[
+                    v(0.0, 0.770, 0.155),
+                    v(side * 0.026, 0.768, 0.150),
+                    v(side * 0.052, 0.756, 0.134),
+                ],
+                0.0105,
+                shift(hair, 10),
+            );
+        }
+    }
+}
+
+fn crown() -> Mesh {
+    let mut b = Batch::default();
+    b.with(Finish::Gloss, |b| {
+        for (y, thick) in [(0.0, 0.020), (0.055, 0.013)] {
+            b.cord(&band(y, 0.115, 0.115, 0.0), thick, GOLD);
+        }
+        for i in 0..5 {
+            let a = i as f32 / 5.0 * std::f32::consts::TAU;
+            let at = |a: f32, y: f32| v(a.sin() * 0.115, y, a.cos() * 0.115);
+            let (l, r, tip) = (at(a - 0.42, 0.0), at(a + 0.42, 0.0), at(a, 0.150));
+            b.face(&[l, r, tip], GOLD);
+            b.face(&[r, l, tip], shift(GOLD, -30));
+            b.gem(tip, 0.022, 0.022, 0.022, 0.0, [255, 236, 170]);
+            b.gem(at(a, 0.030) * 1.06, 0.017, 0.020, 0.017, 0.0, [222, 82, 96]);
+        }
+    });
+    b.mesh()
+}
+
+/// Hats, scarves, buns and curls on top of the plain hair.
+fn hairdo(b: &mut Batch, style: usize, region: Region, age: Age, w: f32, hair: Tint, cloth: Tint) {
+    let bun = |b: &mut Batch, at: Vec3, size: f32| {
+        clay(b, Finish::Matte, 0.0225, |c| {
+            c.egg(at, v(size, size * 0.92, size), 0.01, hair);
+        });
+    };
     match style {
         0 | 2 | 5 if region == Region::Oasis => {
-            let headscarf = if style == 2 {
-                [231, 210, 169]
+            let scarf = if style == 2 {
+                [236, 216, 178]
             } else {
                 shift(cloth, 24)
             };
-            b.gem(
-                v(0.0, 0.91, -0.039),
-                w + 0.024,
-                0.116,
-                0.142,
-                0.31,
-                headscarf,
-            );
-            for (side, length) in [(-1.0, 0.18), (1.0, 0.103)] {
-                let start = v((w + 0.012) * side, 0.908, 0.048);
-                b.beam(
-                    start,
-                    start + v(-side * 0.013, -length, -0.044),
-                    0.046,
-                    headscarf,
-                );
-            }
-            b.frustum(
-                v(0.0, 0.918, -0.029),
-                w + 0.029,
-                w + 0.005,
-                0.030,
-                11,
-                shift(cloth, -30),
+            clay(b, Finish::Matte, 0.0245, |c| {
+                c.egg(
+                    v(0.0, 0.868, -0.022),
+                    v(w + 0.030, 0.136, 0.150),
+                    0.02,
+                    scarf,
+                )
+                .egg(
+                    v(0.0, 0.760, -0.085),
+                    v(w + 0.026, 0.120, 0.082),
+                    0.06,
+                    scarf,
+                )
+                .egg(
+                    v(0.0, 0.765, 0.150),
+                    v(w * 1.02, 0.126, 0.140),
+                    0.02,
+                    shift(scarf, -20),
+                )
+                .carve();
+            });
+            b.cord(
+                &band(0.908, w + 0.022, 0.140, -0.020),
+                0.0135,
+                shift(cloth, -34),
             );
         }
         3 | 6 if region == Region::Oasis => {
-            b.frustum(
-                v(0.0, 0.926, -0.032),
-                w + 0.024,
-                w + 0.014,
-                0.063,
-                12,
-                shift(cloth, 18),
+            for (i, (y, r)) in [(0.905, 0.020), (0.934, 0.016), (0.962, 0.002)]
+                .into_iter()
+                .enumerate()
+            {
+                b.cord(
+                    &band(y, w + r, 0.128 + r * 0.7, -0.020),
+                    0.026,
+                    shift(cloth, [22, 6, 18][i]),
+                );
+            }
+            b.gem(
+                v(0.0, 0.968, -0.020),
+                w * 0.92,
+                0.050,
+                0.114,
+                0.0,
+                shift(cloth, 10),
             );
-            b.frustum(v(0.0, 0.988, -0.032), w + 0.014, w * 0.62, 0.039, 12, cloth);
-            b.gem(v(0.0, 0.954, 0.092), 0.035, 0.039, 0.027, 0.20, GOLD);
+            b.with(Finish::Gloss, |b| {
+                b.gem(v(0.0, 0.938, 0.140), 0.021, 0.027, 0.014, 0.0, GOLD);
+            });
         }
         0 | 3 | 7 if region == Region::Nordic => {
             let wool = shift(cloth, -8);
-            b.gem(v(0.0, 0.91, -0.067), w + 0.043, 0.161, 0.144, 0.31, wool);
-            for side in [-1.0, 1.0] {
-                b.beam(
-                    v(side * (w + 0.027), 0.885, 0.018),
-                    v(side * (w - 0.029), 0.713, 0.016),
-                    0.047,
+            clay(b, Finish::Matte, 0.0245, |c| {
+                c.egg(
+                    v(0.0, 0.862, -0.028),
+                    v(w + 0.036, 0.152, 0.152),
+                    0.02,
                     wool,
-                );
-                b.beam(
-                    v(side * 0.091, 0.969, 0.08),
-                    v(side * 0.120, 0.873, 0.085),
-                    0.025,
-                    shift(wool, 41),
-                );
-            }
+                )
+                .egg(
+                    v(0.0, 0.742, -0.055),
+                    v(w + 0.014, 0.090, 0.105),
+                    0.06,
+                    wool,
+                )
+                .limb(
+                    v(0.0, 0.950, -0.10),
+                    v(0.0, 0.925, -0.215),
+                    (0.060, 0.018),
+                    0.05,
+                    wool,
+                )
+                .egg(
+                    v(0.0, 0.795, 0.150),
+                    v(w * 1.00, 0.136, 0.150),
+                    0.02,
+                    shift(wool, 40),
+                )
+                .carve();
+            });
         }
         2 | 4 if region == Region::Nordic => {
-            b.frustum(
-                v(0.0, 0.905, -0.017),
-                w + 0.019,
-                w + 0.020,
-                0.045,
-                12,
-                shift(cloth, 32),
-            );
-            b.frustum(v(0.0, 0.95, -0.017), w + 0.021, w * 0.58, 0.083, 12, cloth);
-            b.frustum(
-                v(0.0, 1.033, -0.017),
-                w * 0.58,
-                0.025,
-                0.039,
-                12,
-                shift(cloth, 17),
+            clay(b, Finish::Matte, 0.0235, |c| {
+                c.egg(
+                    v(0.0, 0.905, -0.016),
+                    v(w + 0.022, 0.118, 0.142),
+                    0.02,
+                    cloth,
+                )
+                .egg(
+                    v(0.0, 1.030, -0.022),
+                    v(0.036, 0.036, 0.036),
+                    0.01,
+                    [240, 226, 200],
+                )
+                .egg(v(0.0, 0.775, 0.060), v(w * 1.4, 0.118, 0.26), 0.01, cloth)
+                .carve();
+            });
+            b.cord(
+                &band(0.902, w + 0.016, 0.136, -0.016),
+                0.024,
+                shift(cloth, 34),
             );
         }
         2 | 7 if region == Region::Japan => {
-            b.frustum(v(0.0, 0.92, 0.0), 0.245, 0.227, 0.030, 14, shift(GOLD, -15));
-            b.frustum(v(0.0, 0.95, 0.0), 0.227, 0.033, 0.15, 14, shift(CREAM, -9));
-            b.beam(
-                v(-0.121, 0.928, 0.07),
-                v(-0.068, 0.719, 0.079),
-                0.015,
+            b.lathe(
+                v(0.0, 0.900, -0.005),
+                &[
+                    (0.0, 0.246),
+                    (0.012, 0.250),
+                    (0.060, 0.170),
+                    (0.118, 0.070),
+                    (0.142, 0.0),
+                ],
+                26,
+                |t| {
+                    if (t * 7.0).fract() < 0.22 {
+                        [196, 156, 96]
+                    } else {
+                        [234, 204, 142]
+                    }
+                },
+            );
+            b.lathe(
+                v(0.0, 0.900, -0.005),
+                &[(0.0, 0.0), (0.0, 0.246)],
+                26,
+                |_| [150, 112, 70],
+            );
+            for side in [-1.0, 1.0] {
+                b.cord(
+                    &[
+                        v(side * (w + 0.014), 0.900, 0.030),
+                        v(side * (w - 0.010), 0.780, 0.066),
+                        v(0.0, 0.698, 0.092),
+                    ],
+                    0.0070,
+                    cloth,
+                );
+            }
+        }
+        4 if region == Region::Japan => {
+            bun(b, v(0.0, 0.998, -0.050), 0.060);
+            b.cord(
+                &[v(-0.095, 0.985, -0.050), v(0.115, 1.030, -0.050)],
+                0.0085,
+                GOLD,
+            );
+            for i in 0..5 {
+                let a = i as f32 / 5.0 * std::f32::consts::TAU;
+                let at = v(0.120 + a.cos() * 0.020, 0.952 + a.sin() * 0.020, 0.028);
+                b.gem(at, 0.015, 0.015, 0.010, a, [246, 166, 178]);
+            }
+            b.gem(v(0.120, 0.952, 0.038), 0.010, 0.010, 0.008, 0.0, GOLD);
+        }
+        1 | 6 => {
+            bun(b, v(0.0, 0.930, -0.150), 0.062);
+            b.cord(
+                &band(0.930, (w + 0.017) * 0.80, 0.111, -0.022),
+                0.0115,
                 cloth,
             );
         }
-        4 if region == Region::Japan => {
-            b.gem(v(0.0, 0.989, -0.063), 0.072, 0.052, 0.068, 0.4, hair);
-            b.beam(
-                v(-0.085, 0.976, -0.073),
-                v(0.111, 1.032, -0.073),
-                0.022,
-                GOLD,
-            );
-            b.gem(v(0.10, 1.023, -0.069), 0.037, 0.048, 0.026, 0.0, cloth);
-        }
-        1 | 6 => {
-            b.gem(v(0.0, 0.944, -0.142), 0.079, 0.075, 0.070, 0.45, hair);
-            b.gem(v(0.0, 0.929, -0.108), 0.078, 0.032, 0.069, 0.29, cloth);
-        }
         2 if region == Region::Greece => {
-            b.frustum(v(0.0, 0.90, 0.0), 0.207, 0.135, 0.062, 12, CREAM);
-            b.frustum(v(0.0, 0.957, 0.0), 0.137, 0.091, 0.069, 10, shift(GOLD, 11));
+            b.lathe(
+                v(0.0, 0.900, -0.010),
+                &[
+                    (0.0, 0.226),
+                    (0.012, 0.230),
+                    (0.026, 0.160),
+                    (0.060, 0.142),
+                    (0.096, 0.112),
+                    (0.116, 0.0),
+                ],
+                26,
+                |_| [240, 208, 142],
+            );
+            b.lathe(
+                v(0.0, 0.900, -0.010),
+                &[(0.0, 0.0), (0.0, 0.226)],
+                26,
+                |_| [176, 140, 88],
+            );
+            b.cord(&band(0.930, 0.158, 0.158, -0.010), 0.0125, cloth);
         }
-        3 | 5 if age != Age::Child => {
-            b.gem(v(0.0, 0.716, 0.068), w * 0.77, 0.062, 0.058, 0.47, hair);
-            b.gem(v(0.0, 0.751, 0.112), 0.072, 0.019, 0.019, 0.21, hair);
-        }
+        3 | 5 if age != Age::Child => {}
         _ => {
-            for n in 0..7 {
-                let angle = 0.08 + n as f32 * 0.44;
-                b.gem(
-                    v(
-                        angle.cos() * w * 0.91,
-                        0.882 + (n % 2) as f32 * 0.017,
-                        angle.sin() * 0.101,
-                    ),
-                    0.043,
-                    0.050,
-                    0.046,
-                    angle,
-                    shift(hair, (n % 4) as i16 * 4),
-                );
-            }
+            // Curls all over the crown.
+            clay(b, Finish::Matte, 0.0235, |c| {
+                for i in 0..13 {
+                    let a = i as f32 * 2.4;
+                    let up = 0.30 + 0.68 * (i as f32 / 12.0);
+                    let r = (1.0 - up * up).sqrt();
+                    c.egg(
+                        v(
+                            a.cos() * r * (w + 0.010),
+                            0.860 + up * 0.122,
+                            a.sin() * r * 0.126 - 0.026,
+                        ),
+                        v(0.043, 0.040, 0.043),
+                        0.012,
+                        shift(hair, (i % 4) as i16 * 5 - 5),
+                    );
+                }
+            });
         }
     }
     if region == Region::Rome && matches!(style, 0 | 4) {
-        for side in [-1.0, 1.0] {
-            for i in 0..4 {
-                let x = side * (w - i as f32 * 0.019);
-                let z = 0.026 + i as f32 * 0.024;
-                b.gem(
-                    v(x, 0.895 + i as f32 * 0.005, z),
-                    0.027,
-                    0.015,
-                    0.022,
-                    i as f32,
-                    [112, 142, 76],
-                );
-            }
-        }
-    }
-    b.gem(
-        v(0.0, 0.782, 0.126),
-        0.031,
-        0.039,
-        0.036,
-        0.38,
-        shift(skin, 9),
-    );
-    b.gem(
-        v(0.0, 0.736, 0.106),
-        0.038,
-        0.011,
-        0.012,
-        0.3,
-        shift(skin, -37),
-    );
-    for side in [-1.0, 1.0] {
-        let eye = v(side * w * 0.48, 0.807, 0.112);
-        b.gem(eye, 0.030, 0.023, 0.017, 0.12, [70, 47, 38]);
-        b.gem(
-            eye + v(-0.006, 0.008, 0.014),
-            0.008,
-            0.008,
-            0.004,
-            0.2,
-            MARBLE,
-        );
-        b.beam(
-            eye + v(-0.022, 0.031, 0.0),
-            eye + v(0.019, 0.033 + side * 0.006, -0.003),
-            0.013,
-            hair,
-        );
-        b.gem(
-            v(side * w * 0.76, 0.768, 0.092),
-            0.031,
-            0.020,
-            0.018,
-            0.27,
-            shift(skin, -8),
-        );
-        b.gem(v(side * w, 0.781, 0.0), 0.033, 0.043, 0.033, 0.11, skin);
-        if matches!(style, 1 | 4 | 7) {
-            b.gem(
-                v(side * (w + 0.008), 0.747, 0.027),
-                0.018,
-                0.030,
-                0.015,
-                0.2,
-                GOLD,
+        // A laurel wreath.
+        for i in 0..14 {
+            let a = (i as f32 + 0.5) / 14.0 * std::f32::consts::TAU;
+            let at = |a: f32, wide: f32| {
+                v(
+                    a.sin() * (w + wide),
+                    0.918,
+                    a.cos() * (0.122 + wide) - 0.020,
+                )
+            };
+            let along = if a < std::f32::consts::PI {
+                -0.30
+            } else {
+                0.30
+            };
+            b.leaf(
+                at(a, 0.020),
+                at(a + along, 0.036) + Vec3::Y * 0.028,
+                v(a.sin(), 0.4, a.cos()),
+                0.034,
+                [120, 156, 82],
             );
         }
     }
+}
+
+fn clay(b: &mut Batch, finish: Finish, cell: f32, form: impl FnOnce(&mut Clay)) {
+    let mut lump = Clay::default();
+    form(&mut lump);
+    b.with(finish, |b| lump.fire(b, cell));
+}
+
+/// A closed line around the body.
+fn around(y: f32, wide: f32, deep: f32) -> Vec<Vec3> {
+    band(y, wide, deep, 0.0)
+}
+
+fn band(y: f32, wide: f32, deep: f32, back: f32) -> Vec<Vec3> {
+    (0..=20)
+        .map(|i| {
+            let a = (i % 20) as f32 / 20.0 * std::f32::consts::TAU;
+            v(a.cos() * wide, y, a.sin() * deep + back)
+        })
+        .collect()
+}
+
+/// A lighter relative of [`Batch::drape`] for the many people in the street.
+fn drape(b: &mut Batch, rings: &[(f32, f32, f32)], folds: f32, colour: impl Fn(f32, f32) -> Tint) {
+    b.drape_with((26, 3), Vec3::ZERO, rings, (8.0, folds), colour);
 }
 
 fn pose(
@@ -1182,6 +1524,8 @@ type Residents<'w, 's> = Query<
     Without<Joint>,
 >;
 
+type CrownOnly = (With<Crown>, Without<Resident>, Without<Joint>);
+
 #[allow(clippy::type_complexity)]
 pub fn animate(
     game: Res<Game>,
@@ -1190,7 +1534,10 @@ pub fn animate(
     mut residents: Residents,
     mut joints: Query<&mut Transform, With<Joint>>,
     mut reactions: ResMut<Reactions>,
+    crown: Single<(&mut Transform, &mut Visibility), CrownOnly>,
 ) {
+    let (mut crown, mut crowned) = crown.into_inner();
+    let mut honoured = None;
     let town = game.visible_town(&save);
     let region = Region::of(town.chapter);
     let layout = CHAPTERS[town.chapter].layout;
@@ -1282,6 +1629,7 @@ pub fn animate(
             ));
         }
     }
+    let star = crate::tips::honoured(town);
     for (actor, mut transform, mut visible, mut mesh, mut skin) in &mut residents {
         let Some((i, walk)) = active.get(actor.0) else {
             if *visible != Visibility::Hidden {
@@ -1303,6 +1651,9 @@ pub fn animate(
         transform.translation = walk.motion.at;
         transform.rotation = Quat::from_rotation_y(walk.motion.yaw);
         transform.scale = Vec3::splat(person_scale(age, *i));
+        if star == Some(*i) {
+            honoured = Some(walk.motion.at + Vec3::Y * 1.24 * person_scale(age, *i));
+        }
         let reaction = walk.reacting_for.and_then(|age| {
             let visit = town.guest_history().get(*i)?;
             visit.verdict().map(|verdict| {
@@ -1325,6 +1676,16 @@ pub fn animate(
                 *transform = placed;
             }
         }
+    }
+    let next = if let Some(at) = honoured {
+        crown.translation = at + Vec3::Y * (game.clock * 2.4).sin() * 0.035;
+        crown.rotation = Quat::from_rotation_y(game.clock * 1.3);
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    if *crowned != next {
+        *crowned = next;
     }
 }
 

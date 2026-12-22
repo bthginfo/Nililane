@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::{Build, Good, Island, Level, Task, Terrain, terrain::HALL_DOOR};
+use super::{Boon, Build, Good, Island, Level, Task, Terrain, terrain::HALL_DOOR};
 use crate::model::Kind;
 
 pub const NILI_CAPACITY: u16 = 10;
@@ -299,7 +299,7 @@ impl Island {
             .map(|property| u16::from(property.tier))
             .max()
             .unwrap_or(0);
-        (NILI_CAPACITY + 2 * best).min(MAX_CAPACITY)
+        (NILI_CAPACITY + 2 * best).min(MAX_CAPACITY) + 3 * self.boons(Boon::Backpack)
     }
 
     pub(super) fn drop_load(&mut self, pile: DroppedLoad) {

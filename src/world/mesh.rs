@@ -18,16 +18,22 @@ pub enum Finish {
     Window,
     /// Flames and lamps that always shine.
     Flame,
+    /// Soft hide and fur that let a little light through.
+    Skin,
+    /// Wet or polished things that mirror the light, such as eyes.
+    Gloss,
 }
 
 impl Finish {
     /// Must match `finish` in `assets/shaders/surface.wgsl`.
-    fn alpha(self) -> f32 {
+    pub(super) fn alpha(self) -> f32 {
         match self {
             Self::Matte => 1.0,
             Self::Sway(amount) => 0.95 - amount.clamp(0.0, 1.0) * 0.40,
             Self::Window => 0.25,
             Self::Flame => 0.0,
+            Self::Skin => 0.99,
+            Self::Gloss => 0.98,
         }
     }
 }
@@ -96,6 +102,253 @@ impl Batch {
         }
         self.indices
             .extend(triangles.iter().flatten().map(|i| first + i));
+    }
+
+    /// A single point of a sculpted skin; `colour` is sRGB from 0 to 1.
+    pub(super) fn point(&mut self, position: Vec3, normal: Vec3, colour: Vec3) {
+        let colour = colour.clamp(Vec3::ZERO, Vec3::ONE);
+        let mut paint = Color::srgb(colour.x, colour.y, colour.z)
+            .to_linear()
+            .to_f32_array();
+        paint[3] = self.finish.alpha();
+        self.push(position, normal, paint);
+    }
+
+    /// A facet between four points already in the batch.
+    pub(super) fn patch(&mut self, corners: [u32; 4], forward: bool) {
+        self.quad(corners, forward);
+    }
+
+    /// Adds everything from `other`, moved to `place`.
+    pub fn stamp(&mut self, other: Self, place: Transform) {
+        let first = self.positions.len() as u32;
+        let turn = place.rotation;
+        self.positions.extend(
+            other
+                .positions
+                .iter()
+                .map(|p| place.transform_point(Vec3::from_array(*p)).to_array()),
+        );
+        self.normals.extend(other.normals.iter().map(|n| {
+            (turn * (Vec3::from_array(*n) / place.scale))
+                .normalize_or(Vec3::Y)
+                .to_array()
+        }));
+        self.colors.extend(other.colors);
+        self.indices.extend(other.indices.iter().map(|i| first + i));
+    }
+
+    /// A flat, soft strip of cloth or leather. Every step names a spot and the way it faces.
+    pub fn ribbon(&mut self, line: &[(Vec3, Vec3)], width: f32, tint: Tint) {
+        let last = line.len() - 1;
+        let color = self.paint(tint);
+        let edge = self.paint(shift(tint, -22));
+        let mut corners = Vec::with_capacity(line.len() * 4);
+        for (i, &(p, out)) in line.iter().enumerate() {
+            let along = line[(i + 1).min(last)].0 - line[i.saturating_sub(1)].0;
+            let across = out.cross(along).normalize_or(Vec3::X) * width * 0.5;
+            let out = out.normalize_or(Vec3::Z);
+            corners.push((p - across - out * width * 0.10, edge));
+            corners.push((p - across * 0.82 + out * width * 0.06, color));
+            corners.push((p + across * 0.82 + out * width * 0.06, color));
+            corners.push((p + across - out * width * 0.10, edge));
+        }
+        let mut triangles = Vec::new();
+        for i in 0..last as u32 {
+            for j in 0..3 {
+                let a = i * 4 + j;
+                triangles.extend([[a, a + 5, a + 1], [a, a + 4, a + 5]]);
+            }
+        }
+        self.smooth(&corners, &triangles);
+    }
+
+    /// A pointed leaf with a middle rib, coloured on both sides.
+    pub fn leaf(&mut self, root: Vec3, tip: Vec3, out: Vec3, width: f32, tint: Tint) {
+        let side = (tip - root).cross(out).normalize_or(Vec3::X) * width * 0.5;
+        let out = out.normalize_or(Vec3::Y) * width * 0.22;
+        let bulge = root.lerp(tip, 0.42);
+        let (left, right, rib) = (bulge - side - out, bulge + side - out, bulge + out * 0.4);
+        let dark = shift(tint, -16);
+        for (a, b, c, tone) in [
+            (root, rib, left, tint),
+            (rib, tip, left, tint),
+            (root, right, rib, dark),
+            (right, tip, rib, dark),
+        ] {
+            self.face(&[a, b, c], tone);
+            self.face(&[a, c, b], shift(tone, -20));
+        }
+    }
+
+    /// A round, seamless rope along `line`. A line that ends where it began is closed.
+    pub fn cord(&mut self, line: &[Vec3], radius: f32, tint: Tint) {
+        const SIDES: u32 = 8;
+        let last = line.len() - 1;
+        let closed = line[0].distance(line[last]) < 1e-4;
+        let color = self.paint(tint);
+        let first = self.positions.len() as u32;
+        let mut across = Vec3::ZERO;
+        for (i, &p) in line.iter().enumerate() {
+            let before = if i > 0 {
+                line[i - 1]
+            } else if closed {
+                line[last - 1]
+            } else {
+                p
+            };
+            let after = if i < last {
+                line[i + 1]
+            } else if closed {
+                line[1]
+            } else {
+                p
+            };
+            let along = (after - before).normalize_or(Vec3::Y);
+            // Carry the frame along, so the rope does not twist.
+            across = if i == 0 {
+                along.any_orthonormal_vector()
+            } else {
+                (across - along * across.dot(along)).normalize_or(along.any_orthonormal_vector())
+            };
+            let other = along.cross(across);
+            for side in 0..SIDES {
+                let a = side as f32 / SIDES as f32 * std::f32::consts::TAU;
+                let out = across * a.cos() + other * a.sin();
+                self.push(p + out * radius, out, color);
+            }
+        }
+        for i in 0..last as u32 {
+            for side in 0..SIDES {
+                let next = (side + 1) % SIDES;
+                let ring = first + i * SIDES;
+                self.quad(
+                    [
+                        ring + side,
+                        ring + next,
+                        ring + SIDES + next,
+                        ring + SIDES + side,
+                    ],
+                    true,
+                );
+            }
+        }
+        if !closed {
+            for (p, out, ring, forward) in [
+                (line[0], line[0] - line[1], first, false),
+                (
+                    line[last],
+                    line[last] - line[last - 1],
+                    first + last as u32 * SIDES,
+                    true,
+                ),
+            ] {
+                let out = out.normalize_or(Vec3::Y);
+                let tip = self.push(p + out * radius * 0.7, out, color);
+                for side in 0..SIDES {
+                    let next = (side + 1) % SIDES;
+                    if forward {
+                        self.indices.extend([ring + side, ring + next, tip]);
+                    } else {
+                        self.indices.extend([ring + next, ring + side, tip]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Soft cloth around an upright body: `rings` are height, half width and half depth
+    /// from the hem up, `folds` how many pleats and how deep. The colour depends on how
+    /// far up (0 to 1) and around (in turns) a spot is.
+    pub fn drape(
+        &mut self,
+        center: Vec3,
+        rings: &[(f32, f32, f32)],
+        (pleats, depth): (f32, f32),
+        colour: impl Fn(f32, f32) -> Tint,
+    ) {
+        self.drape_with((44, 5), center, rings, (pleats, depth), colour);
+    }
+
+    /// The same cloth with a chosen number of points around and per ring.
+    pub fn drape_with(
+        &mut self,
+        (around, steps): (usize, usize),
+        center: Vec3,
+        rings: &[(f32, f32, f32)],
+        (pleats, depth): (f32, f32),
+        colour: impl Fn(f32, f32) -> Tint,
+    ) {
+        use std::f32::consts::TAU;
+        let rows = (rings.len() - 1) * steps;
+        let at = |row: f32| {
+            let i = (row.floor() as usize).min(rings.len() - 2);
+            let t = row - i as f32;
+            let (a, b) = (rings[i], rings[i + 1]);
+            let before = rings[i.saturating_sub(1)];
+            let after = rings[(i + 2).min(rings.len() - 1)];
+            let curve = |p: f32, a: f32, b: f32, q: f32| {
+                let (m, n) = ((b - p) * 0.5, (q - a) * 0.5);
+                let (t2, t3) = (t * t, t * t * t);
+                a * (2.0 * t3 - 3.0 * t2 + 1.0)
+                    + m * (t3 - 2.0 * t2 + t)
+                    + b * (3.0 * t2 - 2.0 * t3)
+                    + n * (t3 - t2)
+            };
+            v(
+                curve(before.1, a.1, b.1, after.1),
+                a.0 + (b.0 - a.0) * t,
+                curve(before.2, a.2, b.2, after.2),
+            )
+        };
+        let mut corners = Vec::with_capacity((rows + 1) * (around + 1) + around + 1);
+        for row in 0..=rows {
+            let up = row as f32 / rows as f32;
+            let ring = at(row as f32 / steps as f32);
+            for i in 0..=around {
+                let turn = (i % around) as f32 / around as f32;
+                let a = turn * TAU;
+                // Pleats hang deepest at the hem and vanish at the neck.
+                let fold = (a * pleats).cos() + 0.4 * (a * (pleats * 1.7).round() + 1.0).sin();
+                let out = 1.0 + fold * depth * (1.0 - up).powf(0.7) / ring.x.max(0.1);
+                let p = center + v(a.cos() * ring.x * out, ring.y, a.sin() * ring.z * out);
+                let dark = (fold.min(0.0) * 16.0 * (1.0 - up)) as i16;
+                corners.push((p, self.paint(shift(colour(up, turn), dark))));
+            }
+        }
+        // The hem turns inward, so nobody looks through the cloth from below.
+        for i in 0..=around {
+            let (p, _) = corners[i];
+            let inner = center + (p - center) * v(0.86, 1.0, 0.86) + Vec3::Y * 0.03;
+            corners.push((inner, self.paint(shift(colour(0.0, 0.0), -60))));
+        }
+        let wide = around as u32 + 1;
+        let mut triangles = Vec::new();
+        for row in 0..rows as u32 {
+            for i in 0..around as u32 {
+                let a = row * wide + i;
+                triangles.extend([[a, a + wide, a + wide + 1], [a, a + wide + 1, a + 1]]);
+            }
+        }
+        let inside = (rows as u32 + 1) * wide;
+        for i in 0..around as u32 {
+            let (a, b) = (inside + i, i);
+            triangles.extend([[a, b, b + 1], [a, b + 1, a + 1]]);
+        }
+        let first = self.positions.len();
+        self.smooth(&corners, &triangles);
+        // Close the seam where the cloth meets itself.
+        for row in 0..=rows {
+            let (a, b) = (
+                first + row * (around + 1),
+                first + row * (around + 1) + around,
+            );
+            let normal = (Vec3::from_array(self.normals[a]) + Vec3::from_array(self.normals[b]))
+                .normalize_or(Vec3::Y)
+                .to_array();
+            self.normals[a] = normal;
+            self.normals[b] = normal;
+        }
     }
 
     pub fn vertices(&self) -> usize {

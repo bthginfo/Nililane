@@ -234,6 +234,16 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                     button(
                         info,
                         hud,
+                        Action::Medals,
+                        "Medaillen",
+                        "medal_3",
+                        "",
+                        Style::Quiet,
+                        false,
+                    );
+                    button(
+                        info,
+                        hud,
                         Action::Wardrobe,
                         "Garderobe",
                         "nili",

@@ -18,10 +18,12 @@ use crate::{
     cosmetics::{Category, Cosmetic},
     errands::{Job, ManualStage, NiliControl, Route, RouteStage},
     layout::{lot_col, lot_id, lot_row},
+    medals::{self, Medal},
     model::{
         self, Assortment, GuestTip, HarborPlan, Kind, LOTS, Miss, Phase, Price, QuestState, Town,
         Weather,
     },
+    patrons::Keepsake,
     save::{self, Campaign, Channel},
     street::{self, Activity},
     tips::{self, Charm, Pops, Stride, Tips},
@@ -46,6 +48,8 @@ pub enum Panel {
     Brief,
     /// The three lucky charms of the morning.
     Charm,
+    /// A patron says thank you and lets Nili pick a keepsake.
+    Thanks,
     Build,
     Details,
     Goals,
@@ -54,6 +58,7 @@ pub enum Panel {
     Pause,
     Options,
     Wardrobe,
+    Medals,
     Guide,
     Demolish,
     Report,
@@ -77,6 +82,7 @@ pub enum Action {
     Pause,
     Options,
     Wardrobe,
+    Medals,
     WardrobeTab(Category),
     WardrobeRegion(Option<Region>),
     Wear(Cosmetic),
@@ -115,6 +121,8 @@ pub enum Action {
     ConfirmDemolish,
     Open,
     Charm(Charm),
+    Thanks,
+    Gift(Keepsake),
     Aid,
     AidAt(usize),
     RingBell(usize),
@@ -305,6 +313,8 @@ pub struct Game {
     /// newly finished goals and the moment three stars are certain. The last field marks the
     /// quests that still wait for their turn in the chain, to announce the one that comes up.
     goal_marks: Option<(usize, u32, u64, u8, u64)>,
+    /// The harbor and quest whose thank-you has already opened by itself.
+    thanks_seen: Option<(usize, usize)>,
     /// Cues that play alongside the main one, optionally delayed.
     sounds: Vec<Sound>,
     /// Whether the current toast reports a failure.
@@ -456,6 +466,7 @@ impl Default for Game {
             checkpoint: 0.0,
             cue: None,
             goal_marks: None,
+            thanks_seen: None,
             sounds: Vec::new(),
             note_failed: false,
             note_serial: 0,
@@ -847,8 +858,22 @@ pub fn frame(
         }
         if let Some(town) = save.active_town() {
             goal_news(&mut game, town);
-            game.tips.sow(town);
+            match game.tips.sow(town) {
+                Some(tips::Honour::Arrives) if game.note_left <= 0.0 => {
+                    game.message(
+                        "Ein Ehrengast mit Krone ist da · Zufrieden gibt es Münzregen",
+                        Cue::Ferry,
+                    );
+                }
+                Some(tips::Honour::Delighted(door)) => {
+                    let at = Vec3::new(door.x, 1.2, door.y);
+                    game.pops.push(at, "Der Ehrengast ist begeistert!", true);
+                    game.play_later(Cue::Star, 0.0, None);
+                }
+                _ => {}
+            }
         }
+        greet_patrons(&mut game, &mut save);
         if after.is_some() {
             game.checkpoint += real_dt;
             if game.checkpoint >= 5.0 {
@@ -1210,7 +1235,7 @@ fn steer(
     axis: Vec2,
     dt: f32,
     layout: crate::layout::Layout,
-    quick: bool,
+    quick: f32,
 ) {
     game.walk_axis = axis;
     let dt = dt.min(0.25);
@@ -1230,26 +1255,37 @@ fn gather_tips(game: &mut Game, town: &mut Town, dt: f32) {
         .tips
         .gather(Vec2::from_array(nili.position), town.charm, dt);
     for (n, catch) in catches.into_iter().enumerate() {
-        town.tip(catch.value + catch.bonus);
+        let value = catch.value + town.keepsakes(Keepsake::Shell);
+        town.tip(value + catch.bonus);
         let at = Vec3::new(catch.at.x, 0.75, catch.at.y);
         if catch.bonus > 0 {
             game.pops.push(
                 at,
-                format!("Serie ×{} · +{}", catch.combo, catch.value + catch.bonus),
+                format!("Serie ×{} · +{}", catch.combo, value + catch.bonus),
                 true,
             );
             game.play_later(Cue::Goal, 0.08, Some(1.12));
         } else {
-            game.pops.push(at, format!("+{}", catch.value), false);
+            game.pops.push(at, format!("+{value}"), false);
         }
         game.play_later(Cue::Tip, n as f32 * 0.05, Some(tips::chime(catch.combo)));
     }
 }
 
+/// How much faster Nili runs than usual.
+fn quickness(town: &Town) -> f32 {
+    let charm = if town.charm == Some(Charm::Hooves) {
+        0.25
+    } else {
+        0.0
+    };
+    charm + 0.12 * town.keepsakes(Keepsake::Sandals) as f32
+}
+
 fn walk_day(game: &mut Game, town: &mut Town, axis: Vec2, dt: f32) {
     let chapter = &CHAPTERS[town.chapter];
     take_control(town, game, true);
-    let quick = town.charm == Some(Charm::Hooves);
+    let quick = quickness(town);
     let Phase::Open(day) = &mut town.phase else {
         return;
     };
@@ -1291,7 +1327,7 @@ fn drive_errand(game: &mut Game, save: &mut Campaign, axis: Vec2, dt: f32, work:
         return;
     };
     let chapter = &CHAPTERS[town.chapter];
-    let quick = town.charm == Some(Charm::Hooves);
+    let quick = quickness(town);
     let Phase::Open(day) = &mut town.phase else {
         return;
     };
@@ -1349,7 +1385,27 @@ fn drive_errand(game: &mut Game, save: &mut Campaign, axis: Vec2, dt: f32, work:
     }
 }
 
+/// Announces a medal that is new since `before`.
+fn medal_news(game: &mut Game, save: &Campaign, before: [usize; Medal::ALL.len()]) {
+    if let Some((medal, tier, pay)) = medals::news(&before, save) {
+        game.message(
+            format!(
+                "Medaille · {} in {} · +{pay} {}",
+                medal.name(),
+                Medal::metal(tier),
+                if pay == 1 {
+                    "Kleiderstern"
+                } else {
+                    "Kleidersterne"
+                }
+            ),
+            Cue::Star,
+        );
+    }
+}
+
 fn finish_day(game: &mut Game, save: &mut Campaign) {
+    let medals = medals::tiers(save);
     game.job = None;
     game.nearby = None;
     game.destination = None;
@@ -1363,12 +1419,17 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
             report.stars,
             town.totals.income + town.totals.caravan_income,
         );
+        let tally = report.tally.clone();
         if stars > 0 {
             save.record(chapter, day, stars);
             save.record_income(chapter, income);
         }
+        if !save.in_tutorial() {
+            save.feats.book(&tally);
+        }
         game.cue = Some(if stars > 0 { Cue::Earned } else { Cue::Day });
     }
+    medal_news(game, save, medals);
     game.show(Panel::Report);
     game.save(save);
 }
@@ -1450,6 +1511,25 @@ fn harbor_news(game: &mut Game, town: &Town, before: HarborPulse) {
             format!("Serie ×{} · +1 Ansehen", after.streak - after.streak % step),
             Cue::Aid,
         );
+    }
+}
+
+/// The harbor and quest whose patron wants to thank Nili right now.
+fn thankful(save: &Campaign) -> Option<(usize, (usize, crate::campaign::Goal))> {
+    let town = save.active_town().filter(|_| !save.in_tutorial())?;
+    Some((town.chapter, town.grateful(&CHAPTERS[town.chapter])?))
+}
+
+/// The thank-you opens by itself once, as soon as nothing else is going on.
+fn greet_patrons(game: &mut Game, save: &mut Campaign) {
+    if game.view != View::Street || game.panel != Panel::None || game.note_left > 0.0 {
+        return;
+    }
+    if let Some((chapter, (index, _))) = thankful(save)
+        && game.thanks_seen != Some((chapter, index))
+    {
+        apply(Action::Thanks, game, save);
+        game.play_later(Cue::Goal, 0.0, None);
     }
 }
 
@@ -1726,10 +1806,11 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 return;
             }
             match game.panel {
-                Panel::Options | Panel::Guide | Panel::Wardrobe => {
+                Panel::Options | Panel::Guide | Panel::Wardrobe | Panel::Medals => {
                     let invoking = match game.panel {
                         Panel::Options => Action::Options,
                         Panel::Wardrobe => Action::Wardrobe,
+                        Panel::Medals => Action::Medals,
                         _ => Action::Guide,
                     };
                     game.show(if game.view == View::Street {
@@ -1773,6 +1854,7 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
         }
         Action::Options => game.show(Panel::Options),
         Action::Wardrobe => game.show(Panel::Wardrobe),
+        Action::Medals => game.show(Panel::Medals),
         Action::WardrobeTab(category) => {
             game.wardrobe_tab = category;
             game.focus = Some(action);
@@ -2015,6 +2097,27 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 Err(reason) => game.message(reason.label(), Cue::Blocked),
             }
         }
+        Action::Thanks => {
+            if let Some((chapter, (index, _))) = thankful(save) {
+                game.thanks_seen = Some((chapter, index));
+                game.show(Panel::Thanks);
+            }
+        }
+        Action::Gift(gift) => {
+            let accepted = save
+                .active_town_mut()
+                .is_some_and(|town| town.accept_gift(&CHAPTERS[town.chapter], gift));
+            if accepted {
+                game.show(Panel::None);
+                game.message(format!("Andenken · {}", gift.name()), Cue::Star);
+                let medals = medals::tiers(save);
+                save.feats.quests += 1;
+                medal_news(game, save, medals);
+                game.save(save);
+                apply(Action::Thanks, game, save);
+            }
+        }
+        Action::Open if thankful(save).is_some() => apply(Action::Thanks, game, save),
         Action::Open if save.active_town().is_some_and(Charm::waiting) && !save.in_tutorial() => {
             game.show(Panel::Charm);
         }

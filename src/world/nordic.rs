@@ -5,6 +5,7 @@ use crate::{campaign::NORDIC_START, model::Kind};
 use super::{
     architecture::{panel_roof, tank},
     mesh::{Batch, Finish, Grain, Tint, shift, v},
+    nature::mound,
 };
 
 const OAK: Tint = [99, 71, 52];
@@ -972,15 +973,8 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         let z = grain.span(-6.36, -4.69);
         let base = v(x, -0.23, z);
         let h = grain.span(0.43, 1.65);
-        b.rock(base, 1.44, h, 1.40, grain.span(0.0, 4.0), shift(STONE, -26));
-        b.rock(
-            base + v(0.09, h * 0.30, -0.11),
-            1.22,
-            h * 0.79,
-            1.15,
-            grain.span(0.0, 3.0),
-            turf_color,
-        );
+        let seed = i as u32 + chapter as u32 * 13;
+        mound(b, base, v(1.44, h * 1.05, 1.36), seed, turf_color, STONE);
         for n in 0..2 {
             pine(
                 b,
@@ -1011,39 +1005,4 @@ pub fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) {
         wide - 0.9
     };
     landmark(b, v(x, 0.031, 3.66), local % 4);
-}
-
-pub fn distant(chapter: usize) -> Mesh {
-    let local = chapter - NORDIC_START;
-    let mut rng = Grain::new(chapter as u32 * 8119 + 53);
-    let mut b = Batch::default();
-    for i in 0..6 {
-        let x = -47.0 + i as f32 * 17.3;
-        let z = -23.0 - (i % 3) as f32 * 7.0 + rng.span(-1.3, 1.5);
-        let high = rng.span(5.6, 8.9) + if local / 6 == 1 { 2.7 } else { 0.0 };
-        let w = rng.span(6.0, 8.5);
-        for ridge in 0..3 {
-            let p = v(x + ridge as f32 * 3.8, -0.56, z + rng.span(-1.1, 1.7));
-            let shade = shift([119, 150, 153], i as i16 * 3 - ridge as i16 * 6);
-            b.rock(
-                p,
-                w,
-                high * rng.span(0.60, 0.95),
-                w * 0.58,
-                ridge as f32 * 0.81,
-                shade,
-            );
-            if local / 6 <= 1 && (i + ridge) % 3 != 0 {
-                b.rock(
-                    p + v(0.0, high * 0.59, 0.0),
-                    w * 0.36,
-                    high * 0.29,
-                    w * 0.22,
-                    ridge as f32 * 0.81,
-                    [199, 214, 209],
-                );
-            }
-        }
-    }
-    b.mesh()
 }

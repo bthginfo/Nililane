@@ -932,26 +932,3 @@ pub(super) fn bank(b: &mut Batch, wide: f32, chapter: usize, grain: &mut Grain) 
         }
     }
 }
-
-pub(super) fn distant(chapter: usize) -> Mesh {
-    let mut b = Batch::default();
-    let mut grain = Grain::new(27 + chapter as u32 * 441);
-    let tint = paving(4, 5, chapter);
-    for n in 0..12 {
-        let x = -53.0 + n as f32 * 9.7;
-        let z = -21.5 - grain.span(0.0, 8.2);
-        let y = grain.span(1.8, 4.9);
-        b.rock(
-            v(x, -1.18, z),
-            grain.span(6.0, 10.8),
-            y,
-            grain.span(5.0, 8.1),
-            n as f32,
-            shift(tint, -25 + n as i16 * 2),
-        );
-        if n % 3 == chapter % 3 {
-            palm(&mut b, v(x, -0.43, z + 6.2), 0.83, n as f32);
-        }
-    }
-    b.mesh()
-}

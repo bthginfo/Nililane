@@ -6,6 +6,7 @@ use crate::{
     errands::{
         Blocked, JOB_TYPES, Job, ManualStage, NiliControl, Route, RouteStage, Stop, WELCOME_GUESTS,
     },
+    patrons::Keepsake,
     tips::Charm,
     trade::Voyage,
 };
@@ -1420,6 +1421,12 @@ pub struct Day {
 }
 
 impl Day {
+    /// Wreaths of honour make every finished tour worth a little more.
+    fn honour(&mut self, wreaths: u32) {
+        self.tally.income += 3 * wreaths;
+        self.tally.reputation += wreaths;
+    }
+
     pub fn stock_capacity(&self, lot: usize) -> u16 {
         self.supplied.as_ref().map_or_else(
             || {
@@ -1803,6 +1810,12 @@ pub enum DailyContract {
     Turnover(u32),
     Variety(u32),
     Street(u32),
+    /// Coins picked up in the street.
+    Tips(u32),
+    /// Happy guests in a row.
+    Streak(u32),
+    /// Tours and requests from the quay.
+    Tours(u32),
 }
 
 impl DailyContract {
@@ -1815,6 +1828,9 @@ impl DailyContract {
                 goal,
             ),
             Self::Street(goal) => (tally.street_bonus, goal),
+            Self::Tips(goal) => (tally.tips, goal),
+            Self::Streak(goal) => (tally.best_streak, goal),
+            Self::Tours(goal) => (tally.routes.iter().sum::<u32>() + tally.favors, goal),
         }
     }
 
@@ -1826,6 +1842,9 @@ impl DailyContract {
             Self::Turnover(_) => ("Münzen verdienen", "coin"),
             Self::Variety(_) => ("Verschiedene Wünsche erfüllen", "guest_book"),
             Self::Street(_) => ("Ansehen durch Hilfe in der Gasse", "nili"),
+            Self::Tips(_) => ("Trinkgeld aufsammeln", "savings"),
+            Self::Streak(_) => ("Zufriedene Gäste in Folge", "guest_happy"),
+            Self::Tours(_) => ("Touren und Bitten erledigen", "sandals"),
         }
     }
 
@@ -1903,6 +1922,12 @@ pub struct Town {
     /// Today's lucky charm, picked in the morning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charm: Option<Charm>,
+    /// One bit per quest whose patron has already given Nili a keepsake.
+    #[serde(default)]
+    pub thanked: u64,
+    /// The keepsakes that help in this harbor.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gifts: Vec<Keepsake>,
 }
 
 /// How many quests of the chain are open at the same time.
@@ -2022,12 +2047,15 @@ impl Town {
             let beat = (yesterday.specialties[age as usize] + 1).min(expected);
             DailyContract::Specialty(age, floor.max(beat))
         };
-        Some(match (self.day as usize + self.chapter) % 6 {
+        Some(match (self.day as usize + self.chapter) % 9 {
             0 => specialty(Age::Child, 1 + scale),
             1 => DailyContract::Turnover((17 + scale * 13).max(yesterday.income * 11 / 10)),
             2 => specialty(Age::Adult, 2 + scale),
             3 => DailyContract::Street(1 + scale.min(1)),
             4 => specialty(Age::Senior.on_island(self.chapter), 1 + scale),
+            6 => DailyContract::Tips(8 + 4 * scale),
+            7 => DailyContract::Streak(6 + 2 * scale),
+            8 => DailyContract::Tours(2 + scale.min(2)),
             _ => {
                 let offered = Service::ALL
                     .into_iter()
@@ -2187,6 +2215,8 @@ impl Town {
             quest_chain: true,
             quest_base: Vec::new(),
             charm: None,
+            thanked: 0,
+            gifts: Vec::new(),
         }
     }
 
@@ -2404,7 +2434,8 @@ impl Town {
             HarborPlan::Ferry => ferry + 3,
             HarborPlan::Water | HarborPlan::Neighbors => ferry.saturating_sub(2),
         };
-        (residents, ferry)
+        let lanterns = self.keepsakes(Keepsake::Lantern) as u16;
+        (residents, ferry + 2 * lanterns)
     }
 
     fn home_visits(&self, building: Building) -> u16 {
@@ -2424,13 +2455,13 @@ impl Town {
         if !self.planning()
             || !is_open(chapter, lot)
             || self.lots[lot].is_some()
-            || self.coins < kind.cost()
+            || self.coins < self.build_cost(kind)
             || !chapter.allowed().contains(&kind)
         {
             return false;
         }
+        self.coins -= self.build_cost(kind);
         self.lots[lot] = Some(Building::new(kind));
-        self.coins -= kind.cost();
         true
     }
 
@@ -2438,14 +2469,18 @@ impl Town {
         if !self.planning() {
             return false;
         }
-        let Some(building) = self.lots.get_mut(lot).and_then(Option::as_mut) else {
+        let Some(building) = self.lots.get(lot).copied().flatten() else {
             return false;
         };
-        if building.level >= MAX_LEVEL || self.coins < building.upgrade_cost() {
+        let cost = self.upgrade_cost(building);
+        if building.level >= MAX_LEVEL || self.coins < cost {
             return false;
         }
-        self.coins -= building.upgrade_cost();
-        building.level += 1;
+        self.coins -= cost;
+        self.lots[lot] = Some(Building {
+            level: building.level + 1,
+            ..building
+        });
         true
     }
 
@@ -2713,6 +2748,9 @@ impl Town {
             if let Some(source) = nearby {
                 let level = self.support(lot, source, 2);
                 plan.stock[lot] += level + u16::from(level > 0) * 2;
+            }
+            if b.kind.service().is_some() && plan.stock[lot] > 0 {
+                plan.stock[lot] += 2 * self.keepsakes(Keepsake::Basket) as u16;
             }
         }
         plan
@@ -3229,6 +3267,7 @@ impl Town {
         let contract = closing.then(|| self.daily_contract(chapter)).flatten();
         let order = trade_order(chapter, self.chapter);
         let rush = self.rush_deadline(chapter);
+        let wreaths = self.keepsakes(Keepsake::Wreath);
         let Phase::Open(day) = &mut self.phase else {
             return false;
         };
@@ -3247,6 +3286,7 @@ impl Town {
                 self.chapter,
                 rush,
             );
+            day.honour(wreaths);
         }
         resolve_visits(&self.lots, day, chapter, until, order);
         day.seconds = until;
@@ -3294,7 +3334,10 @@ impl Town {
                 0
             }
         });
-        let grant = 6 + u32::from(tally.served_total() == 0) * 3 + contract_bonus;
+        let grant = 6
+            + u32::from(tally.served_total() == 0) * 3
+            + 5 * self.keepsakes(Keepsake::Savings)
+            + contract_bonus;
         self.coins += tally.income + grant;
         self.phase = Phase::Report(Box::new(Report {
             tally,
@@ -3325,6 +3368,7 @@ impl Town {
 
     pub fn finish_controlled(&mut self, chapter: &Chapter) -> Option<Route> {
         let rush = self.rush_deadline(chapter);
+        let wreaths = self.keepsakes(Keepsake::Wreath);
         let Phase::Open(day) = &mut self.phase else {
             return None;
         };
@@ -3341,6 +3385,7 @@ impl Town {
             self.chapter,
             rush,
         );
+        day.honour(wreaths);
         Some(route)
     }
 
@@ -5890,7 +5935,7 @@ mod tests {
         let index = 9;
         let chapter = &CHAPTERS[index];
         let mut town = Town::new(index, chapter);
-        while (town.day as usize + index) % 6 != 1 {
+        while (town.day as usize + index) % 9 != 1 {
             town.day += 1;
         }
         let floor = match town.daily_contract(chapter) {
@@ -5913,6 +5958,30 @@ mod tests {
         let reward = DailyContract::Turnover(1).reward(index);
         assert_eq!(reward, 5 + 9 / 2);
         assert!(DailyContract::Turnover(1).reward(23) > reward);
+    }
+
+    #[test]
+    fn the_daily_extra_changes_every_day_and_counts_the_right_thing() {
+        let index = 21;
+        let chapter = &CHAPTERS[index];
+        let mut town = Town::new(index, chapter);
+        let mut kinds = Vec::new();
+        for day in 1..=9 {
+            town.day = day;
+            let kind = std::mem::discriminant(&town.daily_contract(chapter).unwrap());
+            assert_ne!(kinds.last(), Some(&kind), "day {day}");
+            kinds.push(kind);
+        }
+        let tally = Tally {
+            tips: 9,
+            best_streak: 7,
+            routes: [1, 2, 0, 0, 0],
+            favors: 1,
+            ..Tally::default()
+        };
+        assert_eq!(DailyContract::Tips(12).progress(&tally), (9, 12));
+        assert_eq!(DailyContract::Streak(6).progress(&tally), (7, 6));
+        assert_eq!(DailyContract::Tours(4).progress(&tally), (4, 4));
     }
 
     #[test]

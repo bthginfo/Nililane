@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use super::boons::Boon;
 use super::construction::{Builder, BuildingSite};
 use super::encounters::Encounters;
 use super::goals::Tally;
@@ -599,6 +600,9 @@ pub struct Island {
     /// What the richer island goals count; older saves start at zero.
     #[serde(default)]
     pub tally: Tally,
+    /// What grateful people gave Nili on this island.
+    #[serde(default)]
+    pub boons: Vec<Boon>,
 }
 
 pub(super) fn load_goods<'de, D: serde::Deserializer<'de>>(
@@ -642,6 +646,7 @@ impl Island {
             base_crafted: 0,
             masterwork_lots: Vec::new(),
             tally: Tally::default(),
+            boons: Vec::new(),
         }
     }
 
@@ -655,6 +660,7 @@ impl Island {
 
     pub fn storage_capacity(&self) -> u16 {
         HALL_STORAGE
+            + 30 * self.boons(Boon::Shelves)
             + self
                 .lots
                 .iter()
@@ -1043,7 +1049,8 @@ impl Island {
         } else {
             1.0
         };
-        let duration = seconds / ((1.0 + 0.48 * (crew - 1) as f32) * (1.0 + civic) * hands);
+        let duration = self.haste(Boon::Bellows) * seconds
+            / ((1.0 + 0.48 * (crew - 1) as f32) * (1.0 + civic) * hands);
         self.batches[lot] = Some(Production {
             output: Cargo { kind, units },
             duration,

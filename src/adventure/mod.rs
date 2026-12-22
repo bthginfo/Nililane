@@ -1,4 +1,5 @@
 mod advice;
+mod boons;
 mod construction;
 mod encounters;
 mod goals;
@@ -24,6 +25,7 @@ use crate::{
 };
 
 pub(crate) use advice::Advice;
+pub(crate) use boons::Boon;
 pub(crate) use construction::{BuildingSite, MAX_BUILD_CREW};
 pub(crate) use encounters::{Event, Status as EncounterStatus};
 pub(crate) use goals::{Challenge, Objective};
@@ -98,6 +100,9 @@ pub enum Command {
     SellExport,
     BuyPlan,
     BuyImports,
+    /// Opens the thank-you that is waiting.
+    Thanks,
+    Boon(Boon),
     /// Buys one entry of the harbor market.
     Buy(usize),
     Next,
@@ -115,6 +120,8 @@ pub enum Screen {
     Mission,
     Map,
     Storage,
+    /// Somebody says thank you and lets Nili pick a gift.
+    Thanks,
     Pause,
     Help,
     Finish,
@@ -168,6 +175,10 @@ pub struct Adventure {
     /// Seconds until the summary opens after the last island goal was met.
     pub finale: Option<f32>,
     milestones: Option<Milestones>,
+    /// How long Nili has been standing still.
+    resting: f32,
+    /// The thank-you that has already opened by itself, as the number of gifts before it.
+    greeted: Option<usize>,
     /// Islands the campaign save remembers as finished, one bit each.
     cleared: std::sync::atomic::AtomicU64,
 }
@@ -348,6 +359,8 @@ impl Default for Adventure {
             moved: false,
             finale: None,
             milestones: None,
+            resting: 0.0,
+            greeted: None,
             cleared: Default::default(),
         }
     }
@@ -421,6 +434,7 @@ impl Adventure {
         self.building = None;
         self.supply_for = None;
         self.finale = None;
+        self.greeted = None;
         self.milestones = None;
         self.scene_changes.clear();
         self.walkthrough = level.stage == 0 || practice;
@@ -600,10 +614,24 @@ impl Adventure {
             .or_else(|| (0..island.lots.len()).find(|&lot| island.site_supply(lot).is_some()))
     }
 
+    /// Somebody wants to give Nili something. Closing the panel keeps it for the goal list.
+    pub fn boon_waiting(&self) -> bool {
+        !self.practice()
+            && self
+                .terrain
+                .as_ref()
+                .zip(self.active())
+                .is_some_and(|(terrain, island)| island.boon_due(terrain.level))
+    }
+
     fn start_harvest(&mut self, kind: Good, site: usize) {
         self.strokes = self.strokes.wrapping_add(1);
         let seed = site as u32 * 53 + self.strokes * 977;
-        self.harvesting = Some(Harvest::new(kind, site, self.rhythm, seed));
+        let mut work = Harvest::new(kind, site, self.rhythm, seed);
+        let haste = self.active().map_or(1.0, |i| i.haste(Boon::Tools));
+        work.duration *= haste;
+        work.left *= haste;
+        self.harvesting = Some(work);
     }
 
     /// Chests opened and hidden on this island.
@@ -991,6 +1019,23 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
         }
         Command::Help => close(game, adventure, Screen::Help),
         Command::Map => close(game, adventure, Screen::Map),
+        Command::Thanks => {
+            if adventure.boon_waiting() {
+                close(game, adventure, Screen::Thanks);
+            }
+        }
+        Command::Boon(boon) => {
+            let level = adventure.terrain.as_ref().map(|terrain| terrain.level);
+            let accepted = adventure
+                .active_mut()
+                .zip(level)
+                .is_some_and(|(island, level)| island.accept_boon(level, boon));
+            if accepted {
+                adventure.save(game);
+                close(game, adventure, Screen::Walk);
+                game.adventure_toast(format!("Geschenk · {}", boon.name()), true);
+            }
+        }
         Command::Storage => close(game, adventure, Screen::Storage),
         Command::Encounters => {
             close(game, adventure, Screen::Mission);
@@ -1904,6 +1949,7 @@ pub(crate) fn first(a: &Adventure) -> Option<Action> {
             _ => Command::Close,
         },
         Screen::Pause | Screen::Help => Command::Close,
+        Screen::Thanks => Command::Boon(a.active()?.boon_offer()[0]),
         Screen::Finish => a.next_island().map_or(Command::Close, |_| Command::Next),
     };
     Some(Action::Adventure(initial))
@@ -2043,8 +2089,27 @@ pub fn step(
     if axis.length_squared() > 0.02 && adventure.building.take().is_some() {
         game.dirty = true;
     }
+    // A thank-you waits until Nili stands still and nothing else is going on.
+    adventure.resting = if axis == Vec2::ZERO {
+        adventure.resting + dt
+    } else {
+        0.0
+    };
+    if adventure.resting > 0.9
+        && adventure.building.is_none()
+        && adventure.finale.is_none()
+        && adventure.boon_waiting()
+        && adventure.greeted != adventure.active().map(|island| island.boons.len())
+    {
+        adventure.resting = 0.0;
+        adventure.greeted = adventure.active().map(|island| island.boons.len());
+        close(game, adventure, Screen::Thanks);
+        game.play_later(Cue::Goal, 0.0, None);
+        return;
+    }
     let carrying = adventure.active().is_some_and(Island::has_cargo);
-    let speed = if carrying { 4.75 } else { 5.4 } * game.stride.pace(axis, dt, false);
+    let quick = 0.12 * adventure.active().map_or(0, |i| i.boons(Boon::Sandals)) as f32;
+    let speed = if carrying { 4.75 } else { 5.4 } * game.stride.pace(axis, dt, quick);
     let delta = Vec2::new(axis.x + axis.y * 0.115, axis.y - axis.x * 0.115) * speed * dt;
     adventure.moved = false;
     if axis.length_squared() > 0.02
