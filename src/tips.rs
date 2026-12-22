@@ -184,8 +184,9 @@ pub struct Tips {
 
 impl Tips {
     /// Lets the guests served since the last call leave their tips. Tells when the
-    /// guest of honour arrives and when they are delighted.
-    pub fn sow(&mut self, town: &Town) -> Option<Honour> {
+    /// guest of honour arrives and when they are delighted; the arrival waits until the
+    /// message line is `free`.
+    pub fn sow(&mut self, town: &Town, free: bool) -> Option<Honour> {
         let Phase::Open(day) = &town.phase else {
             *self = Self::default();
             return None;
@@ -210,13 +211,14 @@ impl Tips {
         }
         let honoured = honoured(town);
         let mut news = None;
-        if let Some(guest) = honoured.filter(|_| !self.greeted)
-            && day.visits[guest].at <= day.seconds + 5.0
+        if let Some(visit) = honoured
+            .filter(|_| free && !self.greeted)
+            .map(|guest| &day.visits[guest])
+            && visit.at <= day.seconds + 5.0
+            && !visit.resolved
         {
             self.greeted = true;
-            if !day.visits[guest].resolved {
-                news = Some(Honour::Arrives);
-            }
+            news = Some(Honour::Arrives);
         }
         self.seen.resize(day.visits.len(), false);
         for (index, visit) in day.visits.iter().enumerate() {
@@ -439,12 +441,12 @@ mod tests {
         town.charm = Some(Charm::Purse);
         assert!(town.open(chapter));
         let mut tips = Tips::default();
-        tips.sow(&town);
+        tips.sow(&town, true);
         let mut dropped = 0;
         let mut paid = 0;
         while !town.tick(chapter, 0.25) {
             let before = tips.coins.len();
-            tips.sow(&town);
+            tips.sow(&town, true);
             dropped += tips.coins.len().saturating_sub(before);
             let layout = chapter.layout;
             for coin in &tips.coins {
@@ -518,21 +520,22 @@ mod tests {
             };
             festive += 1;
             let mut tips = Tips::default();
-            assert!(tips.sow(&town).is_none());
+            assert!(tips.sow(&town, true).is_none());
             let Phase::Open(open) = &mut town.phase else {
                 unreachable!()
             };
             open.seconds = open.visits[guest].at - 1.0;
-            assert_eq!(tips.sow(&town), Some(Honour::Arrives));
-            assert_eq!(tips.sow(&town), None);
+            assert_eq!(tips.sow(&town, false), None);
+            assert_eq!(tips.sow(&town, true), Some(Honour::Arrives));
+            assert_eq!(tips.sow(&town, true), None);
             let Phase::Open(open) = &mut town.phase else {
                 unreachable!()
             };
             open.visits[guest].resolved = true;
             open.visits[guest].shop = Some(chapter.starts[0].0 as u8);
-            assert!(matches!(tips.sow(&town), Some(Honour::Delighted(_))));
+            assert!(matches!(tips.sow(&town, true), Some(Honour::Delighted(_))));
             assert_eq!(tips.coins.len(), SHOWER as usize);
-            assert_eq!(tips.sow(&town), None);
+            assert_eq!(tips.sow(&town, true), None);
         }
         assert!((8..=18).contains(&festive), "{festive}");
     }

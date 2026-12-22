@@ -1,6 +1,31 @@
 # Spielreview und Abnahme
 
-## Modelle, Licht und Spielablauf (Quellcode nach 3.8.1)
+## Neue Modelle, Auftraggeber und Medaillen (Quellcode nach 3.8.1)
+
+- Neu geformt sind Nili, Kleidung, Tiere, Bewohner, Pflanzen, Felsen, Hügel
+  und die Inseln am Horizont. Symbole und Inselbilder sind Aufnahmen dieser
+  Modelle. Modelldateien und glTF-Lader sind entfallen.
+- Neu im Ablauf sind Auftraggeber mit Andenken, Ehrengäste, Medaillen, drei
+  weitere Tagesextras und Geschenke auf den Abenteuerinseln.
+- 161 Rust-Tests sind bestanden, drei Tests für Sichtproben und Bilder sind
+  ausgeklammert. Formatprüfung und Clippy sind sauber. Alte Spielstände
+  ohne die neuen Felder laden weiter.
+- Auf Bildern geprüft wurden Häfen aller fünf Regionen, eine Abenteuerinsel
+  bei Tag und Nacht, Titel, Garderobe, Spielhilfe, Medaillen, Dank und
+  Ehrengast. Dank, Medaillen, Pause und Abenteuerinsel liefen auch in der
+  Handy-Vorschau.
+- Dabei gefunden und behoben:
+  - die Ankunft des Ehrengasts wurde nicht gemeldet, wenn gerade eine andere
+    Meldung stand,
+  - die Krone war aus der hohen Kamera kaum zu erkennen,
+  - der Rahmen um die Auswahl war am Rand von Fenstern abgeschnitten,
+  - Nilis Marker verdeckte die Schrift auf Gebäudeschildern,
+  - alle Bewohner wurden schon beim Start geformt. Jetzt entstehen beim Start
+    nur die griechischen, die übrigen erst mit ihrer Region.
+- Alles lief auf einem Software-Renderer unter Linux. Auf einem echten Gerät
+  ist dieser Stand nicht geprüft, auch nicht die Bildrate.
+
+## Modelle, Licht und Spielablauf (erste Runde nach 3.8.1)
 
 - Neu sind Modelle, Oberflächen, Meer und Licht sowie Trinkgeld,
   Glücksbringer, Schwung, goldener Schlag und Schatztruhen.

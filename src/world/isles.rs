@@ -190,7 +190,7 @@ impl Isle {
                 let steep = ((rise.length() - 0.55) / 0.5).clamp(0.0, 1.0);
                 let grain = value_noise(p * 9.0 + Vec2::splat(12.0), self.seed + 21);
                 let green = shift(look.grass, ((grain - 0.5) * 34.0) as i16);
-                let meadow = mix(look.sand, green, (h - 0.26) / 0.30);
+                let meadow = mix(look.sand, green, (h - 0.17) / 0.13);
                 let layer = shift(look.cliff, ((h * 5.0).sin() * 9.0) as i16);
                 let bare = mix(meadow, layer, steep * ((h - 0.2) / 0.3).clamp(0.0, 1.0));
                 let cold = (h / self.high - look.snow + (grain - 0.5) * 0.16) / 0.10;
@@ -307,9 +307,9 @@ pub(super) fn horizon(b: &mut Batch, chapter: usize) {
     let near = if region == Region::Rome { 11.0 } else { 0.0 };
     let turn = harbor_stage(chapter) as f32 * 1.7;
     for (i, (x, z, wide, high)) in [
-        (-20.0, -14.2, 5.2, 2.1),
-        (6.0, -17.0, 6.4, 3.0),
-        (25.0, -14.5, 5.4, 2.2),
+        (-20.0, -14.2, 5.2, 2.9),
+        (6.0, -17.0, 6.4, 3.8),
+        (25.0, -14.5, 5.4, 3.0),
         (-9.0, -33.0, 11.0, 5.6),
         (45.0, -30.0, 12.0, 6.0),
         (-46.0, -30.0, 12.0, 5.4),

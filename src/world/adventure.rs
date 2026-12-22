@@ -1512,9 +1512,23 @@ fn seed_of(terrain: &Terrain) -> u32 {
     terrain.level.index as u32 * 7_919 + 3_571
 }
 
+/// How much rock shows at a place, from 0 on gentle ground to 1 on steep slopes.
+fn bareness(terrain: &Terrain, p: Vec2, noise: f32) -> f32 {
+    let height = terrain.height(p);
+    if height < 0.6 {
+        return 0.0;
+    }
+    let step = 0.45;
+    let rise = Vec2::new(
+        terrain.height(p + Vec2::X * step) - height,
+        terrain.height(p + Vec2::Y * step) - height,
+    );
+    ((rise.length() / step - 0.40 + (noise - 0.5) * 0.45) / 0.22).clamp(0.0, 1.0)
+}
+
 fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
     let mut b = Batch::default();
-    let step = if terrain.level.stage < 5 { 1.05 } else { 1.30 };
+    let step = if terrain.level.stage < 5 { 0.78 } else { 0.92 };
     let span = (terrain.radius * 1.18 / step).ceil() as i32;
     let lanes = Lanes::new(terrain);
     let seed = seed_of(terrain);
@@ -1526,16 +1540,9 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
     let ground = |p: Vec2, height: f32, t: f32| -> Tint {
         let edge = terrain.shore(p);
         let shore = edge < 4.2 + t * 2.6;
-        let stone = height > 2.8 + t * 1.5;
         let snow = terrain.level.region == Region::Nordic && height > 6.7 + t * 2.8;
         if snow {
             return shift([216, 224, 219], (t * 8.0) as i16);
-        }
-        if stone {
-            return shift(
-                colors.rock,
-                ((value_noise(p * 0.31, seed) - 0.5) * 18.0) as i16,
-            );
         }
         if shore {
             let wet = (1.0 - edge / 1.6).clamp(0.0, 1.0);
@@ -1559,15 +1566,18 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
             earth,
             (1.0 - (lanes.distance(p) - 0.45) / 0.8).clamp(0.0, 1.0) * 0.62,
         );
-        shift(tint, ((detail - 0.5) * 16.0) as i16)
+        let tint = shift(tint, ((detail - 0.5) * 16.0) as i16);
+        // Grass climbs the hills; where they are steep, layers of bare rock show.
+        let layers = (height * 4.6 + detail * 3.0).sin() * 9.0 + (t - 0.5) * 22.0;
+        let stone = shift(mix(colors.rock, colors.coast, 0.16), layers as i16);
+        mix(tint, stone, bareness(terrain, p, t))
     };
-    // Meadows and beaches flow softly; steep slopes break into facets of bare rock.
     let columns = (span * 2 + 1) as usize;
     let mut corners = Vec::with_capacity(columns * columns);
     for row in -span..=span {
         for col in -span..=span {
-            let seed = (col + 112) as u32 * 2543
-                + (row + 112) as u32 * 1531
+            let seed = (col + 160) as u32 * 2543
+                + (row + 160) as u32 * 1531
                 + terrain.level.index as u32 * 121;
             let p = (Vec2::new(col as f32, row as f32)
                 + (Vec2::new(unit(seed), unit(seed + 304)) - Vec2::splat(0.5)) * 0.42)
@@ -1594,16 +1604,7 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
                 [at(0, 0), at(0, 1), at(1, 1)],
                 [at(0, 0), at(1, 1), at(1, 0)],
             ] {
-                let [a, c, d] = triangle.map(|i| corners[i as usize].0);
-                let slope = (c - a).cross(d - a).normalize_or(Vec3::Y);
-                let top = a.y.max(c.y).max(d.y);
-                if top < 0.35 || slope.y > 0.80 && top < 3.0 {
-                    soft.push(triangle);
-                    continue;
-                }
-                let base = corners[triangle[0] as usize].1;
-                let tone = unit(triangle[0] * 7 + triangle[2]) * 20.0 - 10.0;
-                b.face(&[a, c, d], shift(mix(base, colors.rock, 0.62), tone as i16));
+                soft.push(triangle);
             }
         }
     }
@@ -1612,6 +1613,29 @@ fn landscape(terrain: &Terrain, colors: Palette) -> Mesh {
         .map(|(point, tint)| (point, rgba(tint, 1.0)))
         .collect();
     b.smooth(&corners, &soft);
+    // Ledges and loose stones break up the bare slopes.
+    let mut left = 46;
+    for n in 0..900_u32 {
+        let key = seed.wrapping_add(n * 61);
+        let p = (Vec2::new(unit(key), unit(key + 7)) - Vec2::splat(0.5)) * terrain.radius * 2.1;
+        if left == 0 {
+            break;
+        }
+        if terrain.shore(p) < 2.0 || bareness(terrain, p, 0.35) < 0.75 {
+            continue;
+        }
+        left -= 1;
+        let size = 0.26 + unit(key + 13) * unit(key + 19) * 0.62;
+        let tone = shift(colors.rock, (unit(key + 23) * 24.0) as i16 - 8);
+        b.rock(
+            v(p.x, terrain.height(p) + size * 0.10, p.y),
+            size * 1.25,
+            size * 0.62,
+            size,
+            unit(key + 29) * 6.0,
+            tone,
+        );
+    }
     // Flagstones laid along the yard and the lanes; the earth shows between them.
     let flag = |b: &mut Batch, p: Vec2, size: Vec2, n: u32| {
         let spin = (unit(n) - 0.5) * 0.36;

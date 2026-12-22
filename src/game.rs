@@ -858,12 +858,10 @@ pub fn frame(
         }
         if let Some(town) = save.active_town() {
             goal_news(&mut game, town);
-            match game.tips.sow(town) {
-                Some(tips::Honour::Arrives) if game.note_left <= 0.0 => {
-                    game.message(
-                        "Ein Ehrengast mit Krone ist da · Zufrieden gibt es Münzregen",
-                        Cue::Ferry,
-                    );
+            let free = game.note_left <= 0.0;
+            match game.tips.sow(town, free) {
+                Some(tips::Honour::Arrives) => {
+                    game.message("Ein Ehrengast ist da · Folge der Krone", Cue::Ferry);
                 }
                 Some(tips::Honour::Delighted(door)) => {
                     let at = Vec3::new(door.x, 1.2, door.y);

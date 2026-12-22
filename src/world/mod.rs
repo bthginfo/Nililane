@@ -708,7 +708,7 @@ type Extras<'w, 's> = Query<
     )>,
 >;
 
-pub use people::{Reactions, animate as animate_people};
+pub use people::{Reactions, animate as animate_people, invite as invite_people};
 pub use pets::{animate as animate_pets, setup as setup_pets};
 pub use sky::{animate as animate_weather, setup as setup_weather};
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]

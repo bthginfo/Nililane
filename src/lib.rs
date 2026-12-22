@@ -148,6 +148,7 @@ pub fn run() {
                 )
                     .chain(),
                 (
+                    world::invite_people,
                     world::sync,
                     world::animate,
                     world::dress_nili,

@@ -53,6 +53,7 @@ pub(crate) fn animate_pops(
         &mut Node,
         &ComputedNode,
         &mut Visibility,
+        &mut GlobalZIndex,
     )>,
     mut words: Query<(&mut Text, &mut TextFont, &mut TextColor)>,
 ) {
@@ -60,7 +61,7 @@ pub(crate) fn animate_pops(
         return;
     };
     let playing = matches!(game.view, View::Street | View::Adventure) && game.panel == Panel::None;
-    for (slot, children, mut pill, mut node, computed, mut shown) in &mut pills {
+    for (slot, children, mut pill, mut node, computed, mut shown, mut layer) in &mut pills {
         let place = game
             .pops
             .0
@@ -71,16 +72,20 @@ pub(crate) fn animate_pops(
             shown.set_if_neq(Visibility::Hidden);
             continue;
         };
+        // Big news stands in front of the speech bubbles, small change behind them.
+        layer.set_if_neq(GlobalZIndex(if pop.big { 1 } else { -1 }));
         let life = pop.age / POP_LIFE;
         // Up quickly, then a slow drift while the word fades.
         let rise = 1.0 - (1.0 - life).powi(3);
-        let alpha = ((1.0 - life) / 0.35).clamp(0.0, 1.0);
+        let mut alpha = ((1.0 - life) / 0.35).clamp(0.0, 1.0);
         for &child in children {
             let Ok((mut text, mut font, mut color)) = words.get_mut(child) else {
                 continue;
             };
             if text.0 != pop.text {
                 text.0.clone_from(&pop.text);
+                // The new width is only known after the next layout.
+                alpha = 0.0;
             }
             let size = if pop.big { 29.0 } else { 22.0 };
             if font.font_size != size {

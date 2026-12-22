@@ -25,7 +25,7 @@ deinstalliere sie einmal vor dem Update. Was neu ist, steht unter
 
 ![Nachtschicht in Raml Yasmin mit beleuchteten Gassen, Mondgarten und Karawanserei](docs/bilder/oasen-nacht.jpg)
 
-![Nili mit Bewohnern und dem ausgebauten Wohnhof in Naxos](docs/bilder/naxos.jpg)
+![Rhodos am Tag mit bewachsenen Hügeln, Läden und einlaufender Fähre](docs/bilder/rhodos.jpg)
 
 ![Tempeldächer, Reisfelder und Kirschbäume in Hakatajima](docs/bilder/japan.jpg)
 
@@ -50,7 +50,7 @@ Naxos eine Bitte vom Kai ansteht, kannst du dort auf **Hilfe starten**
 tippen. Ab Amorgos wählst du zusätzlich eigene Touren. Tippe neben
 dem passenden Abholort und Ziel auf **Starten** und steuere Nili los.
 
-![Nili vor einer Schatztruhe in den Salzgärten, in der Handy-Ansicht](docs/bilder/handy-abenteuer.jpg)
+![Siedlung in den Salzgärten in der Handy-Ansicht](docs/bilder/handy-abenteuer.jpg)
 
 ## Auf dem Tablet spielen
 
@@ -190,15 +190,34 @@ Du führst Nili selbst entlang der Spur.
 
 Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
 
-**Modelle und Licht**
+**Alles neu modelliert**
 
-- Gebäude, Schiffe, Bäume, Felsen und Figuren sind runder und haben mehr
-  Details. Fenster leuchten nachts, Flammen glühen, Blätter und Stoffe
-  bewegen sich im Wind.
-- Das Meer hat Dünung, Lichtnetze über dem Sand, Glitzern und eine Brandung,
-  die an die Küste läuft. Es reagiert auf Wind und Sturm.
+- Nili, ihre Kleidung, Hund und Katze, alle Bewohner, Bäume, Felsen und
+  Wolken sind neu geformt, mit runden Formen statt Kanten.
+- Symbole, Inselbilder und Titelbilder sind Fotos der echten Spielmodelle.
+  Was im Menü steht, sieht genauso aus wie in der Gasse.
+- Hinter den Häfen liegen Inseln mit Hügeln, Wäldern und Dörfern, je nach
+  Region anders. Hügel sind bewachsen, Fels zeigt sich nur am Steilhang.
+- Fenster leuchten nachts, Flammen glühen, Blätter und Stoffe bewegen sich
+  im Wind. Das Meer hat Dünung, Lichtnetze, Glitzern und Brandung.
 - Nachts trägt Nili ein warmes Licht. Auf dem Desktop kommen HDR und ein
   sanfter Lichtschein dazu.
+
+**Aufträge mit Gesicht**
+
+- **Auftraggeber.** Hinter jedem Auftrag steht jemand: 30 Leute mit Porträt,
+  Beruf und eigenen Worten, sechs in jeder Region.
+- **Andenken.** Nach jedem Auftrag bedankt sich die Person. Du wählst eins von
+  drei Andenken, etwa „Werkzeugkiste“ oder „Hafenlaterne“. Es wirkt, solange
+  du in diesem Hafen arbeitest.
+- **Tagesextras.** Neu sind Trinkgeld sammeln, gute Laune halten und Touren
+  erledigen.
+- **Medaillen.** Zwölf Medaillen in Bronze, Silber und Gold zählen über die
+  ganze Reise. Jede Stufe bringt Sterne für die Garderobe.
+
+![Titus bedankt sich und bietet drei Andenken zur Wahl an](docs/bilder/andenken.jpg)
+
+![Nilis zwölf Medaillen mit Fortschritt und Sternen](docs/bilder/medaillen.jpg)
 
 **Mehr zu tun in der Gasse**
 
@@ -207,6 +226,8 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
 - **Glücksbringer.** Ab dem zweiten Tag wählst du morgens einen von drei, zum
   Beispiel „Magnetmuschel“ oder „Flinke Füße“. Er wirkt bis zum Abend.
 - **Schwung.** Läuft Nili weiter geradeaus, geht es schneller voran.
+- **Ehrengast.** An vielen Tagen kommt mit der Fähre jemand mit Krone. Wird
+  der Wunsch erfüllt, regnet es Münzen in die Gasse.
 
 **Mehr zu tun auf den Inseln**
 
@@ -215,6 +236,8 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
   am nächsten Vorkommen in Reichweite von selbst weiter.
 - **Schatztruhen.** Auf jeder Insel sind Truhen mit Waren versteckt. Wer alle
   findet, bekommt eine Belohnung.
+- **Geschenke.** Nach je zwei Inselzielen darfst du dir etwas aussuchen, zum
+  Beispiel einen größeren Rucksack oder schnellere Werkstätten.
 
 ## Neu in 3.8.1
 

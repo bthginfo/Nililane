@@ -870,7 +870,7 @@ pub fn paving(n: usize, row: usize) -> Tint {
 pub fn far_bank(b: &mut Batch, chapter: usize) {
     let mut grain = Grain::new(1713 + chapter as u32 * 391);
     let z = -16.8;
-    for i in -10i32..=10 {
+    for i in -20i32..=20 {
         let x = i as f32 * 2.18;
         let bank = 0.50 + (x * 0.19).cos() * 0.11;
         let tint = shift([156, 178, 116], grain.span(-9.0, 8.0) as i16);

@@ -58,7 +58,81 @@ struct Outfit {
 
 #[derive(Resource)]
 pub struct Cast {
-    clothes: [[Outfit; STYLES]; Region::ALL.len()],
+    /// The figures of each region; empty until somebody travels there.
+    clothes: [Vec<Outfit>; Region::ALL.len()],
+}
+
+impl Cast {
+    fn look(&self, region: Region, style: usize) -> &Outfit {
+        let here = &self.clothes[region as usize];
+        // Greece is always there, so nobody is ever missing.
+        &(if here.is_empty() {
+            &self.clothes[Region::Greece as usize]
+        } else {
+            here
+        })[style]
+    }
+
+    fn sew(
+        &mut self,
+        region: Region,
+        meshes: &mut Assets<Mesh>,
+        binds: &mut Assets<SkinnedMeshInverseBindposes>,
+    ) {
+        if !self.clothes[region as usize].is_empty() {
+            return;
+        }
+        // Sculpting is slow work, so a few hands share it.
+        const HANDS: usize = 4;
+        let sculpted: Vec<_> = std::thread::scope(|scope| {
+            let hands: Vec<_> = (0..HANDS)
+                .map(|hand| {
+                    scope.spawn(move || {
+                        let share = STYLES / HANDS;
+                        (hand * share..(hand + 1) * share)
+                            .map(|index| outfit(index, region))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            hands
+                .into_iter()
+                .flat_map(|hand| hand.join().unwrap())
+                .collect()
+        });
+        self.clothes[region as usize] = sculpted
+            .into_iter()
+            .enumerate()
+            .map(|(index, (mesh, rest))| Outfit {
+                mesh: meshes.add(mesh),
+                bind: binds.add(SkinnedMeshInverseBindposes::from(
+                    rest.iter()
+                        .map(|p| Mat4::from_translation(-*p))
+                        .collect::<Vec<_>>(),
+                )),
+                rest,
+                age: Age::ALL[index / 8],
+            })
+            .collect();
+    }
+}
+
+/// Sculpts the people of the region that is about to be shown.
+pub fn invite(
+    game: Res<Game>,
+    save: Res<Campaign>,
+    adventure: Res<crate::adventure::Adventure>,
+    mut cast: ResMut<Cast>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut binds: ResMut<Assets<SkinnedMeshInverseBindposes>>,
+) {
+    let town = Region::of(game.visible_town(&save).chapter);
+    let island = adventure.terrain.as_ref().map(|t| t.level.region);
+    for region in [Some(town), island].into_iter().flatten() {
+        if cast.clothes[region as usize].is_empty() {
+            cast.sew(region, &mut meshes, &mut binds);
+        }
+    }
 }
 
 /// The little crown that floats over the guest of honour.
@@ -72,21 +146,8 @@ pub fn stage(
     materials: &mut Assets<StandardMaterial>,
     matte: &Handle<Matte>,
 ) {
-    let clothes = Region::ALL.map(|region| {
-        std::array::from_fn(|index| {
-            let (mesh, rest) = outfit(index, region);
-            Outfit {
-                mesh: meshes.add(mesh),
-                bind: bind_poses.add(SkinnedMeshInverseBindposes::from(
-                    rest.iter()
-                        .map(|p| Mat4::from_translation(-*p))
-                        .collect::<Vec<_>>(),
-                )),
-                rest,
-                age: Age::ALL[index / 8],
-            }
-        })
-    });
+    let mut cast = Cast { clothes: default() };
+    cast.sew(Region::Greece, meshes, bind_poses);
     commands.spawn((
         Crown,
         Mesh3d(meshes.add(crown())),
@@ -103,7 +164,7 @@ pub fn stage(
         ..default()
     });
     for i in 0..RESIDENTS {
-        let look = &clothes[0][i % STYLES];
+        let look = cast.look(Region::Greece, i % STYLES);
         let actor = commands
             .spawn((
                 Resident(i),
@@ -136,14 +197,14 @@ pub fn stage(
             NotShadowCaster,
         ));
     }
-    commands.insert_resource(Cast { clothes });
+    commands.insert_resource(cast);
 }
 
 #[derive(Component)]
 pub(crate) struct WorkerJoint;
 
 pub(super) fn worker_rig(parent: &mut EntityCommands, cast: &Cast, index: usize, region: Region) {
-    let look = &cast.clothes[region as usize][8 + index % 8];
+    let look = cast.look(region, 8 + index % 8);
     let mut joints = Vec::with_capacity(BONES);
     parent.with_children(|root| {
         joints.extend(look.rest.iter().map(|&at| {
@@ -170,7 +231,7 @@ pub(super) fn worker_pose(
     seconds: f32,
     busy: bool,
 ) -> [Transform; BONES] {
-    let look = &cast.clothes[region as usize][8 + index % 8];
+    let look = cast.look(region, 8 + index % 8);
     let mut joints = pose(look, stride, moving, seconds.sin(), None);
     if busy {
         let swing = (seconds * 4.6).sin() * 0.42;
@@ -201,7 +262,7 @@ pub(super) fn station_pose(
     gesture: StationGesture,
     seconds: f32,
 ) -> [Transform; BONES] {
-    let look = &cast.clothes[region as usize][8 + index % 8];
+    let look = cast.look(region, 8 + index % 8);
     let mut body = pose(look, 0.0, 0.0, (seconds * 1.4).sin(), None);
     let (lean, left, right, reach) = match gesture {
         StationGesture::Saw => {
@@ -1033,6 +1094,7 @@ fn head(b: &mut Batch, index: usize, region: Region, skin: Tint, hair: Tint, clo
 
 fn crown() -> Mesh {
     let mut b = Batch::default();
+    b.gem(v(0.0, 0.03, 0.0), 0.100, 0.085, 0.100, 0.0, [206, 62, 82]);
     b.with(Finish::Gloss, |b| {
         for (y, thick) in [(0.0, 0.020), (0.055, 0.013)] {
             b.cord(&band(y, 0.115, 0.115, 0.0), thick, GOLD);
@@ -1643,7 +1705,7 @@ pub fn animate(
             |visit| visit.age(*i),
         );
         let style = age as usize * 8 + (i * 7 + town.chapter / 3) % 8;
-        let look = &cast.clothes[region as usize][style];
+        let look = cast.look(region, style);
         if mesh.0 != look.mesh {
             mesh.0 = look.mesh.clone();
             skin.inverse_bindposes = look.bind.clone();
@@ -1679,7 +1741,11 @@ pub fn animate(
     }
     let next = if let Some(at) = honoured {
         crown.translation = at + Vec3::Y * (game.clock * 2.4).sin() * 0.035;
-        crown.rotation = Quat::from_rotation_y(game.clock * 1.3);
+        // Leaning back shows its points to the high camera.
+        crown.rotation =
+            Quat::from_rotation_x(-0.75) * Quat::from_rotation_y((game.clock * 1.6).sin() * 0.5);
+        // Large enough to find in the crowd from the high camera.
+        crown.scale = Vec3::splat(2.3 + (game.clock * 4.8).sin() * 0.12);
         Visibility::Inherited
     } else {
         Visibility::Hidden

@@ -4426,30 +4426,7 @@ pub(crate) fn project(
             .ok()
             .map(|point| viewport.point(point))
     };
-    if let Ok((mut node, mut visible)) = player.single_mut() {
-        let here = Vec2::from_array(island.position);
-        let toward_camera = Vec2::new(0.18, 1.32).normalize();
-        let obscured = terrain
-            .plots
-            .iter()
-            .zip(&island.lots)
-            .filter(|(_, property)| property.is_some())
-            .map(|(&plot, _)| plot - here)
-            .chain(std::iter::once(-here))
-            .any(|delta| {
-                (0.75..3.0).contains(&delta.dot(toward_camera))
-                    && delta.perp_dot(toward_camera).abs() < 1.26
-            });
-        let point = crate::world::adventure_position(terrain, here) + Vec3::Y * 2.17;
-        if obscured && let Ok(pixel) = camera.world_to_viewport(transform, point) {
-            let pos = viewport.point(pixel);
-            node.left = Val::Px(pos.x - 15.0);
-            node.top = Val::Px(pos.y - 22.0);
-            *visible = Visibility::Inherited;
-        } else {
-            *visible = Visibility::Hidden;
-        }
-    }
+    let mut labels = Vec::new();
     for (tip, computed, mut node, mut vis) in &mut tips {
         let height = match tip.0 {
             Target::Plot(lot) if island.lots[lot].is_some() => 2.6,
@@ -4466,10 +4443,42 @@ pub(crate) fn project(
             .filter(|&point| point.cmpge(Vec2::ZERO).all() && point.cmple(size).all())
             .and_then(|point| floating::above(limits, point, extent, 3.0))
         {
+            labels.push(rect);
             floating::place_box(&mut node, rect);
             *vis = Visibility::Inherited;
         } else {
             *vis = Visibility::Hidden;
+        }
+    }
+    if let Ok((mut node, mut visible)) = player.single_mut() {
+        let here = Vec2::from_array(island.position);
+        let toward_camera = Vec2::new(0.18, 1.32).normalize();
+        let obscured = terrain
+            .plots
+            .iter()
+            .zip(&island.lots)
+            .filter(|(_, property)| property.is_some())
+            .map(|(&plot, _)| plot - here)
+            .chain(std::iter::once(-here))
+            .any(|delta| {
+                (0.75..3.0).contains(&delta.dot(toward_camera))
+                    && delta.perp_dot(toward_camera).abs() < 1.26
+            });
+        let point = crate::world::adventure_position(terrain, here) + Vec3::Y * 2.17;
+        if obscured && let Ok(pixel) = camera.world_to_viewport(transform, point) {
+            let pos = viewport.point(pixel) - Vec2::new(15.0, 22.0);
+            let pin = Rect::from_corners(pos, pos + Vec2::splat(30.0));
+            // The marker stands on top of a label instead of covering its words.
+            let top = labels
+                .iter()
+                .filter(|label| !label.intersect(pin).is_empty())
+                .map(|label| label.min.y - 32.0)
+                .fold(pos.y, f32::min);
+            node.left = Val::Px(pos.x);
+            node.top = Val::Px(top);
+            *visible = Visibility::Inherited;
+        } else {
+            *visible = Visibility::Hidden;
         }
     }
     if let Some(target) = a.waypoint.or_else(|| a.tutorial().map(|t| t.2))
