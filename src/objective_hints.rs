@@ -269,7 +269,7 @@ pub(super) fn hint(goal: Goal, chapter: &Chapter) -> String {
             order.tier
         ),
         Goal::Streak(_) => {
-            "Niemand darf leer ausgehen, sonst beginnt die Serie neu. Volle Regale helfen.".into()
+            "Niemand darf leer ausgehen, sonst beginnt die Serie neu. Deine beste Serie zählt.".into()
         }
         Goal::TourDay(count) => format!(
             "Schick Nili an einem Tag auf {count} verschiedene Touren, etwa Nachschub und Wasser."

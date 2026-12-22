@@ -1874,7 +1874,7 @@ impl DailyContract {
             Self::Specialty(Age::Child, _) => ("Lieblingsangebote für Kinder", "age_child"),
             Self::Specialty(Age::Adult, _) => ("Lieblingsangebote für Erwachsene", "age_adult"),
             Self::Specialty(Age::Senior, _) => ("Lieblingsangebote für ältere Gäste", "age_senior"),
-            Self::Turnover(_) => ("Münzen verdienen", "coin"),
+            Self::Turnover(_) => ("Münzen von Gästen verdienen", "coin"),
             Self::Variety(_) => ("Verschiedene Wünsche erfüllen", "guest_book"),
             Self::Street(_) => ("Ansehen durch Hilfe in der Gasse", "nili"),
             Self::Tips(_) => ("Trinkgeld aufsammeln", "savings"),
@@ -2077,6 +2077,15 @@ impl Town {
         if harbor_stage(self.chapter) < 2 || matches!(self.phase, Phase::Report(_)) {
             return None;
         }
+        Some(self.extra(chapter, self.day as usize + self.chapter))
+    }
+
+    /// One of the nine kinds of extra that take turns.
+    fn extra(&self, chapter: &Chapter, turn: usize) -> DailyContract {
+        // Where a quest already asks for a row of happy guests, the extra asks for help.
+        let row = chapter
+            .objectives(self.chapter)
+            .any(|goal| matches!(goal, Goal::Streak(_)));
         let scale = (chapter.layout.width().saturating_sub(4) / 2) as u32;
         // Yesterday's market sets the bar, so the extra grows with the harbor.
         let none = Tally::default();
@@ -2091,10 +2100,11 @@ impl Town {
             let beat = (yesterday.specialties[age as usize] + 1).min(expected);
             DailyContract::Specialty(age, floor.max(beat))
         };
-        Some(match (self.day as usize + self.chapter) % 9 {
+        match turn % 9 {
             0 => specialty(Age::Child, 1 + scale),
             1 => DailyContract::Turnover((17 + scale * 13).max(yesterday.income * 11 / 10)),
             2 => specialty(Age::Adult, 2 + scale),
+            7 if row => DailyContract::Street(1 + scale.min(1)),
             3 => DailyContract::Street(1 + scale.min(1)),
             4 => specialty(Age::Senior.on_island(self.chapter), 1 + scale),
             6 => DailyContract::Tips(8 + 4 * scale),
@@ -2115,15 +2125,25 @@ impl Town {
                 let floor = 2 + scale.min(1);
                 DailyContract::Variety(floor.max((yesterday.widest_day + 1).min(offered)))
             }
-        })
+        }
     }
 
-    /// The harder version of the daily extra that Nili may bet on, if there is room for one.
+    /// A goal that Nili may bet on: harder than an extra and never the same as today's.
     pub fn wager_offer(&self, chapter: &Chapter) -> Option<DailyContract> {
         self.wager_terms(chapter, self.betting() && self.bold)
     }
 
     fn wager_terms(&self, chapter: &Chapter, bold: bool) -> Option<DailyContract> {
+        let today = std::mem::discriminant(&self.daily_contract(chapter)?);
+        let turn = self.day as usize + self.chapter;
+        let goal = (5..14)
+            .map(|ahead| self.extra(chapter, turn + ahead))
+            .filter(|goal| std::mem::discriminant(goal) != today)
+            .find(|&goal| self.harder(chapter, goal, false).is_some())?;
+        self.harder(chapter, goal, bold)
+    }
+
+    fn harder(&self, chapter: &Chapter, goal: DailyContract, bold: bool) -> Option<DailyContract> {
         // A bold wager doubles what is asked for on top.
         let more = |goal: u32, percent: u32| {
             let percent = if bold { percent * 2 - 100 } else { percent };
@@ -2131,8 +2151,7 @@ impl Town {
                 .div_ceil(100)
                 .max(goal + 1 + u32::from(bold))
         };
-        let contract = self.daily_contract(chapter)?;
-        Some(match contract {
+        Some(match goal {
             DailyContract::Specialty(age, goal) => {
                 let expected = self
                     .visit_plan(chapter)
@@ -6227,10 +6246,16 @@ mod tests {
             let mut offers = 0;
             for day in 1..=9 {
                 town.day = day;
-                let easy = town.daily_contract(chapter).unwrap();
+                let extra = town.daily_contract(chapter).unwrap();
                 if let Some(hard) = town.wager_offer(chapter) {
                     offers += 1;
                     let none = Tally::default();
+                    let kind = std::mem::discriminant(&hard);
+                    assert_ne!(kind, std::mem::discriminant(&extra));
+                    let easy = (0..9)
+                        .map(|turn| town.extra(chapter, turn))
+                        .find(|goal| std::mem::discriminant(goal) == kind)
+                        .unwrap();
                     assert!(hard.progress(&none).1 > easy.progress(&none).1);
                 }
             }

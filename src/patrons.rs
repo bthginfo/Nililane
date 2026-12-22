@@ -4,10 +4,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    adventure::unit,
     campaign::{CHAPTERS, Chapter, Goal, Region, harbor_stage},
     model::{Building, Kind, Town},
     quest_mix::{Theme, theme},
+    tips::shuffle,
 };
 
 pub struct Patron {
@@ -124,14 +124,52 @@ pub fn request(chapter: usize, goal: Goal) -> &'static str {
             "Ich habe schon viele Häfen gesehen. Deiner hat das Zeug zu mehr!",
         ],
     };
-    // Every other time somebody says what only people from here would say.
-    let turn = chapter + pick(chapter, goal);
-    if turn.is_multiple_of(2) {
-        LOCAL[CHAPTERS[chapter].region as usize][seat(theme(goal))]
-    } else {
-        lines[pick(chapter, goal)]
+    // People say what only somebody from here would say. Greece, where the journey
+    // begins, also knows the general lines above.
+    let region = CHAPTERS[chapter].region;
+    let turn = (chapter + pick(chapter, goal)) % 2;
+    match (region, turn) {
+        (Region::Greece, 1) => lines[pick(chapter, goal)],
+        (Region::Greece, _) | (_, 0) => LOCAL[region as usize][seat(theme(goal))],
+        _ => MORE[region as usize - 1][seat(theme(goal))],
     }
 }
+
+/// A second line for each person outside Greece.
+static MORE: [[&str; 6]; Region::ALL.len() - 1] = [
+    [
+        "Ziegel, Mörtel, gute Laune: Alles da. Nur du hast noch gefehlt!",
+        "Wasser marsch! Mit etwas Feinschliff staunt sogar der Kaiser.",
+        "Frische Ware, ehrlicher Preis! Das ruf ich heute, bis ich heiser bin.",
+        "Sandalen festziehen, Nili! Wir laufen wie die Boten des Kaisers.",
+        "Unter den Arkaden ist noch Platz. Holen wir die Leute aus der Sonne!",
+        "Gute Straßen, gute Geschäfte. Wo die einen sind, sind die anderen nicht weit.",
+    ],
+    [
+        "Das Dach zuerst schwungvoll, dann stabil. Oder war es andersherum?",
+        "Ein Meister ist nie fertig. Schauen wir, was noch geht!",
+        "Alles hübsch gefaltet und gestapelt. Jetzt fehlen nur noch die Käufer.",
+        "Pssst, ich kenne einen Weg durch den Bambus. Wer zuerst da ist!",
+        "Die Laternen brennen schon. Zeit, dass Gäste kommen!",
+        "Ein Boot aus Osaka hat angelegt. Zeigen wir, was wir können!",
+    ],
+    [
+        "Hammer in die Hand, Mütze auf! Vor dem ersten Schnee steht das.",
+        "Bei uns hält alles hundert Jahre. Dieses hier soll zweihundert schaffen.",
+        "Warm eingepackt und frisch gewebt. Wer friert, der kauft!",
+        "Kapuze zu und los! Bis zum Leuchtfeuer und zurück.",
+        "Am langen Tisch rücken wir zusammen. Für jeden ist noch Platz.",
+        "Hinter dem Horizont wartet Silber. Aber nur auf volle Schiffe!",
+    ],
+    [
+        "Bis der Mond aufgeht, soll der erste Bogen stehen. Schaffen wir das?",
+        "Meine Großmutter kannte jede Quelle hier. Ich will sie stolz machen!",
+        "Probier mal, das ist Rosenwasser. Damit bleibt jeder am Stand stehen.",
+        "Barfuß über die kühlen Fliesen, ich zeig dir die Abkürzung!",
+        "Setzt euch, es gibt Minztee! Nur müde Gäste fehlen mir noch.",
+        "Die Sterne stehen gut für eine Reise. Haben wir genug geladen?",
+    ],
+];
 
 /// One line per person that fits nowhere but in their region.
 static LOCAL: [[&str; 6]; Region::ALL.len()] = [
@@ -195,6 +233,10 @@ pub fn thanks(chapter: usize, goal: Goal) -> String {
 }
 
 fn gratitude(chapter: usize, goal: Goal) -> &'static str {
+    let region = CHAPTERS[chapter].region as usize;
+    if region > 0 {
+        return DEBT[region - 1][seat(theme(goal))];
+    }
     let lines: [&str; 3] = match theme(goal) {
         Theme::Build => [
             "Steht wie eine Eins! Such dir etwas aus, das hast du dir verdient.",
@@ -229,6 +271,42 @@ fn gratitude(chapter: usize, goal: Goal) -> &'static str {
     };
     lines[pick(chapter, goal)]
 }
+
+/// How the people outside Greece say thank you.
+static DEBT: [[&str; 6]; Region::ALL.len() - 1] = [
+    [
+        "Das hält tausend Jahre! Such dir etwas aus.",
+        "So glatt war der Marmor noch nie. Das ist für dich!",
+        "Die Körbe sind leer und mein Beutel ist voll. Greif zu!",
+        "Schneller als jeder Wagen im Zirkus! Willst du was davon?",
+        "Alle satt und sauber, so muss das sein. Nimm dir etwas, Kind.",
+        "Ein Handschlag, ein Wort, ein Geschenk. So macht man das bei uns.",
+    ],
+    [
+        "Kein Balken knarrt. Bitte, nimm ein kleines Geschenk an.",
+        "Jetzt ist es schön und ruhig zugleich. Such dir etwas aus.",
+        "Nicht ein Krümel ist übrig! Das hier habe ich für dich eingepackt.",
+        "Du bist ja leiser als ein Fuchs und schneller! Hier, für dich.",
+        "Alle haben gelächelt. Heute Abend trinke ich meinen Tee sehr zufrieden.",
+        "Ein guter Handel macht beide froh. Wähle, was dir gefällt.",
+    ],
+    [
+        "Da bläst kein Sturm mehr durch! Nimm dir was aus der Truhe.",
+        "Das ist Arbeit, die man noch den Enkeln zeigt. Für dich!",
+        "Alles weg, sogar das Regal wollten sie kaufen! Such dir was aus.",
+        "Ich krieg kaum noch Luft, so schnell warst du! Hier, nimm.",
+        "So laut war es am Feuer lange nicht. Komm, das ist für dich.",
+        "Davon singen wir beim nächsten Fest! Greif in die Kiste.",
+    ],
+    [
+        "Schau, wie das Mondlicht darauf fällt. Such dir etwas aus!",
+        "Jetzt blüht hier alles. Nimm das als Dank mit auf den Weg.",
+        "Sogar die letzte Dattel ist verkauft! Wähl dir etwas Schönes.",
+        "Meine Spuren im Sand sind noch warm, so schnell ging das! Für dich.",
+        "Volle Kissen, volle Gläser, frohe Gäste. Das hier schenke ich dir.",
+        "Die Kamele nicken schon zufrieden. Nimm, was dir gefällt!",
+    ],
+];
 
 fn pick(chapter: usize, goal: Goal) -> usize {
     let place = CHAPTERS[chapter]
@@ -360,20 +438,16 @@ impl Town {
     /// The three gifts to choose from. They stay the same when the game is reloaded.
     /// Something new comes first, a second one of a kind only when nothing else is left.
     pub fn gift_offer(&self) -> [Keepsake; 3] {
-        let seed = self.chapter as u32 * 1_511 + self.thanked.count_ones() * 389 + 7;
-        let (mut fresh, mut again): (Vec<_>, Vec<_>) = Keepsake::ALL
+        // Every harbor has its own order, and each thank-you goes on where the last ended.
+        let mut gifts = Keepsake::ALL;
+        shuffle(&mut gifts, self.chapter as u32 * 1_511 + 7);
+        gifts.rotate_left(self.thanked.count_ones() as usize * 3 % Keepsake::ALL.len());
+        let (fresh, again): (Vec<_>, Vec<_>) = gifts
             .into_iter()
             .filter(|&gift| gift == Keepsake::Purse || self.keepsakes(gift) < Keepsake::MOST)
             .partition(|&gift| self.keepsakes(gift) == 0);
-        std::array::from_fn(|n| {
-            let choices = if fresh.is_empty() {
-                &mut again
-            } else {
-                &mut fresh
-            };
-            let at = (unit(seed + n as u32 * 53) * choices.len() as f32) as usize;
-            choices.remove(at.min(choices.len() - 1))
-        })
+        let choices = [fresh, again].concat();
+        std::array::from_fn(|n| choices[n])
     }
 
     pub fn accept_gift(&mut self, chapter: &Chapter, gift: Keepsake) -> bool {
@@ -405,6 +479,19 @@ mod tests {
                 assert!(patron.portrait.starts_with("patron_"));
                 assert!(request(index, goal).chars().count() < 90);
                 assert!(thanks(index, goal).chars().count() < 100);
+            }
+        }
+    }
+
+    #[test]
+    fn nobody_repeats_what_was_said_in_another_region() {
+        let mut said = std::collections::HashMap::new();
+        for (index, chapter) in CHAPTERS.iter().enumerate() {
+            for goal in chapter.objectives(index) {
+                for words in [request(index, goal), gratitude(index, goal)] {
+                    let region = *said.entry(words).or_insert(chapter.region);
+                    assert_eq!(region, chapter.region, "{words}");
+                }
             }
         }
     }

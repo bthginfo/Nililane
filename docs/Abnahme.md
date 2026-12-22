@@ -1,5 +1,48 @@
 # Spielreview und Abnahme
 
+## Spielrunden mit synthetischen Testspielern (Quellcode nach 3.8.1)
+
+Fünf erfundene Personen, gespielt von KI-Agenten, haben das Spiel über
+Bildschirmfotos und echte Eingaben bedient. Sie kannten weder Quellcode noch
+Dokumentation. Ihre Noten von 1 bis 10 zeigen Schwachstellen, sie ersetzen
+keine Tests mit Menschen. Der Rechner lief langsam, Laufspiele waren deshalb
+schwerer als auf einem Gerät.
+
+| Person | Spielspaß | Abwechslung | Optik | Verständlichkeit | Weiterspielen |
+| --- | --- | --- | --- | --- | --- |
+| Mia, 9, Handy | 6 → 7 | 4 → 8 | 7 → 9 | 5 → 5 | 6 → 7 |
+| Jonas, 17, Abenteuerinseln | 5 → 6 | 4 → 4 | 7 → 8 | 6 → 5 | 5 → 5 |
+| Deniz, 29, Stratege | 5 → 6 → 6 | 4 → 6 → 7 | 7 → 9 → 9 | 6 → 6 → 7 | 5 → 6 → 5 |
+| Sabine, 41, Tablet | 5 → 7 | 3 → 8 | 7 → 8 | 6 → 6 | 5 → 7 |
+| Renate, 63, späte Häfen | 6 → 7 → 7 | 4 → 5 → 5 | 7 → 9 → 9 | – → 7 → 6 | 5 → 7 → 7 |
+
+Deniz und Renate spielten eine dritte Runde. Die Herausforderung bewertete
+Deniz mit 2 → 3 → 3.
+
+- Aus der Kritik entstanden unter anderem: Gassenspiele, Album, vergrabene
+  Schätze, Zwischenfälle mit Folgen, die doppelte Wette, das einfache
+  Preisfenster, der kürzere Abend, Startmaterial auf den Inseln, eigene
+  Sprüche je Region und ein eigener Spielplan je Hafen.
+- Dabei gefundene Fehler sind behoben, zum Beispiel:
+  - ein Tippfenster öffnete sich unsichtbar im Gassenspiel und hielt es an,
+  - Meldungen verdeckten Ergebnisse und Knöpfe,
+  - „Zur Gasse“ war bei langen Auftragslisten abgeschnitten,
+  - Andenken wurden doppelt angeboten, obwohl es neue gab,
+  - ein zweites Tippen in der Garderobe kaufte das Kleid sofort.
+- Nach der dritten Runde kamen noch dazu: eigene Danksprüche je Region, andere
+  Ziele für Extra und Wette, Einsätze nach Kassenstand und ein Stern für fünf
+  Fähnchen. Diese Änderungen hat kein Testspieler mehr gespielt.
+- Offen bleiben:
+  - Für geübte Spieler ist das Spiel zu leicht, und Geld bleibt übrig.
+  - Die Auftragsarten ähneln sich zwischen den Regionen.
+  - Alle Regionen haben dieselben acht Gassenspiele.
+  - Die Abenteuerinseln wirkten auf Jonas und Sabine teils wie Arbeit.
+- 175 Rust-Tests sind bestanden, drei sind ausgeklammert. Formatprüfung und
+  Clippy sind sauber. `NILILANE_UI_AUDIT` meldete in den geprüften Abläufen
+  bei 1280 × 800, 1024 × 640 und in der Handy-Vorschau nichts.
+- Alles lief auf einem Software-Renderer unter Linux. Auf einem echten Gerät
+  ist dieser Stand nicht geprüft, auch nicht die Bildrate.
+
 ## Neue Modelle, Auftraggeber und Medaillen (Quellcode nach 3.8.1)
 
 - Neu geformt sind Nili, Kleidung, Tiere, Bewohner, Pflanzen, Felsen, Hügel

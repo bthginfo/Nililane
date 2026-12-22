@@ -20,7 +20,7 @@ pub const SLOTS: usize = 3;
 /// How long the result stays on the screen.
 pub const CURTAIN: f32 = 3.2;
 /// Nili joins in from this close.
-pub const JOIN: f32 = 1.05;
+pub const JOIN: f32 = 1.4;
 /// Half the depth of the lane that everything in a game keeps to.
 const DEPTH: f32 = 1.25;
 /// The day passes slowly while Nili plays.
@@ -124,7 +124,7 @@ impl Play {
             Self::Gulls => 24.0,
             Self::Hide => 45.0,
             Self::Dig => 45.0,
-            Self::Race => 40.0,
+            Self::Race => 46.0,
             Self::Dance => 16.0,
             Self::Orchard => 25.0,
             Self::Hens => 40.0,
@@ -152,10 +152,7 @@ pub struct Offer {
 fn order(chapter: usize) -> [Play; KINDS] {
     let mut order = std::array::from_fn(|n| Play::ALL[n * 3 % KINDS]);
     if chapter > 0 {
-        for last in (1..KINDS).rev() {
-            let at = unit(chapter as u32 * 977 + last as u32 * 131) * (last + 1) as f32;
-            order.swap(last, (at as usize).min(last));
-        }
+        crate::tips::shuffle(&mut order, chapter as u32 * 977);
     }
     order
 }
@@ -629,6 +626,10 @@ impl Round {
             Play::Hens => self.herd(nili, dt, &mut say),
         };
         if ended || self.left() <= 0.0 {
+            // Most of the flags are worth a star, even if time ran out.
+            if self.play == Play::Race && self.score == 0 && self.count >= 5 {
+                self.score = 1;
+            }
             self.over = Some(0.0);
         }
         cheers

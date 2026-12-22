@@ -234,7 +234,9 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
 - **Zwischenfälle mit Folgen.** Bei Brand, Scherben oder losem Sonnensegel
   verkauft der Laden nichts, bis Nili hilft. Schnelle Hilfe bringt mehr ein.
 - **Nilis Wette.** Morgens kannst du auf ein schwereres Tagesziel wetten und
-  den Einsatz verdoppeln. Gewinn und Verlust wachsen mit der Reise.
+  es dann noch einmal kühner versuchen. Der Einsatz wächst mit deiner Kasse.
+- **Klare Fenster.** Läden und Abendbericht zeigen das Wichtigste. „?“ blendet
+  alle Zahlen ein.
 - **Album.** Funde aus Gassen und Inseln sammelt Nili in einem Album.
 
 ![Nili angelt auf dem Steg von Tusculum](docs/bilder/angeln.jpg)
@@ -252,6 +254,7 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
   ist ein nützliches Fundstück, der letzte kommt ins Album.
 - **Gipfel und Flaschenpost.** Jede Insel hat einen Aussichtspunkt und am
   Strand eine Flaschenpost mit Schatzkarte.
+- **Startmaterial.** Neue Inseln beginnen mit etwas Holz und Stein.
 - **Mitbauen im Takt.** Auf der Baustelle zählt der Rhythmus der Schläge.
 
 ![Blick vom Gipfel über die ganze Insel Salzgärten](docs/bilder/gipfel.jpg)

@@ -94,7 +94,7 @@ impl Job {
             Self::Freight => "Kiste aufnehmen",
             Self::Water => "Krüge füllen",
             Self::Welcome => "Gäste begrüßen",
-            Self::Shade => "Zweige sammeln",
+            Self::Shade => "Material holen",
             Self::Quay => "Treibgut greifen",
         }
     }
@@ -104,7 +104,7 @@ impl Job {
             Self::Freight => "Kiste abgeben",
             Self::Water => "Wasser abgeben",
             Self::Welcome => "Gäste verabschieden",
-            Self::Shade => "Zweige verteilen",
+            Self::Shade => "Schatten aufspannen",
             Self::Quay => "Treibgut ablegen",
         }
     }
@@ -380,14 +380,14 @@ impl RouteStage {
             (Self::Collect, Job::Freight) => "Hebt die Kiste",
             (Self::Collect, Job::Water) => "Füllt die Krüge",
             (Self::Collect, Job::Welcome) => "Winkt den Gästen",
-            (Self::Collect, Job::Shade) => "Sammelt Zweige",
+            (Self::Collect, Job::Shade) => "Holt Material für das Dach",
             (Self::Collect, Job::Quay) => "Hebt Treibgut auf",
             (Self::Carry, Job::Welcome) => "Zeigt den Weg",
             (Self::Carry, _) => "Unterwegs",
             (Self::Deliver, Job::Freight) => "Setzt die Kiste ab",
             (Self::Deliver, Job::Water) => "Gießt Wasser ein",
             (Self::Deliver, Job::Welcome) => "Verabschiedet sich",
-            (Self::Deliver, Job::Shade) => "Verteilt die Zweige",
+            (Self::Deliver, Job::Shade) => "Spannt den Schatten auf",
             (Self::Deliver, Job::Quay) => "Räumt den Kai frei",
         }
     }

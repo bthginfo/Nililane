@@ -101,20 +101,27 @@ impl Charm {
     /// The three charms of the morning. They stay the same when the day is reloaded.
     pub fn offer(town: &Town) -> [Self; 3] {
         let chapter = &CHAPTERS[town.chapter];
-        let seed = town.chapter as u32 * 977 + town.day * 131;
-        let mut choices: Vec<_> = Self::ALL
+        // Going round an order of its own, no charm comes back before the others had a turn.
+        let mut all = Self::ALL;
+        shuffle(&mut all, town.chapter as u32 * 977 + 13);
+        let choices: Vec<_> = all
             .into_iter()
             .filter(|charm| charm.useful(town, chapter))
             .collect();
-        std::array::from_fn(|n| {
-            let pick = (unit(seed + n as u32 * 37) * choices.len() as f32) as usize;
-            choices.remove(pick.min(choices.len() - 1))
-        })
+        std::array::from_fn(|n| choices[(town.day as usize * 3 + n) % choices.len()])
     }
 
     /// The very first day stays simple; from the second on Nili picks a charm.
     pub fn waiting(town: &Town) -> bool {
         town.planning() && town.charm.is_none() && (town.chapter > 0 || town.day > 1)
+    }
+}
+
+/// Puts things into an order that stays the same for the same seed.
+pub(crate) fn shuffle<T>(items: &mut [T], seed: u32) {
+    for last in (1..items.len()).rev() {
+        let at = unit(seed + last as u32 * 131) * (last + 1) as f32;
+        items.swap(last, (at as usize).min(last));
     }
 }
 

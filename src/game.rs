@@ -1785,6 +1785,14 @@ fn delivery_notice(game: &mut Game, save: &Campaign, route: Route) {
             ("Bitte vom Kai erfüllt", false)
         };
         let currency = Region::of(town.chapter).currency();
+        let late = matches!(&town.phase, Phase::Open(day) if day.favor.incident())
+            && town
+                .quests(&CHAPTERS[town.chapter])
+                .iter()
+                .any(|(goal, state)| {
+                    matches!(goal, crate::campaign::Goal::Rush(_))
+                        && *state == model::QuestState::Active
+                });
         game.message(
             if rushed {
                 format!(
@@ -1792,6 +1800,8 @@ fn delivery_notice(game: &mut Game, save: &Campaign, route: Route) {
                     6 + model::RUSH_COINS,
                     2 + model::RUSH_RENOWN
                 )
+            } else if late {
+                format!("{title} · +6 {currency} · Für den Auftrag war es zu spät")
             } else {
                 format!("{title} · +6 {currency} · +2 Ansehen")
             },
