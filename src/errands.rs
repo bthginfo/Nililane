@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    campaign::{Chapter, REGION_SIZE, harbor_stage},
+    campaign::{Chapter, Goal, REGION_SIZE, harbor_stage},
     layout::distance,
-    model::{Kind, Phase, Town, Weather},
+    model::{Kind, Phase, QuestState, Town, Weather},
 };
 
 pub const JOB_TYPES: usize = 5;
@@ -195,7 +195,11 @@ impl Job {
         if day.route.is_some() {
             return Err(Blocked::Busy);
         }
-        if day.tally.routes[self as usize] >= self.daily_max(town.chapter) {
+        // An open quest for this tour may be worked on all day.
+        let wanted = town.quests(chapter).iter().any(|&(goal, state)| {
+            state == QuestState::Active && matches!(goal, Goal::Route(job, _) if job == self)
+        });
+        if !wanted && day.tally.routes[self as usize] >= self.daily_max(town.chapter) {
             return Err(Blocked::Done);
         }
         if day.tally.routes_today() >= u32::from(Self::limit(town.chapter)) {

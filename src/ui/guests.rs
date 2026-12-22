@@ -284,7 +284,7 @@ pub fn refresh(
             SummaryText::Score => (
                 responses
                     .percent()
-                    .map_or_else(|| "—".into(), |n| format!("{n} %")),
+                    .map_or_else(|| "—".into(), |n| format!("{n}\u{a0}%")),
                 responses.color(),
             ),
             SummaryText::Counts => (
@@ -563,7 +563,7 @@ fn metric(p: &mut ChildSpawnerCommands, hud: &Hud, heading: &str, symbol: &str, 
                 hud,
                 value
                     .percent()
-                    .map_or_else(|| "—".into(), |n| format!("{n} %")),
+                    .map_or_else(|| "—".into(), |n| format!("{n}\u{a0}%")),
                 25.0,
                 Face::Bold,
                 value.color(),

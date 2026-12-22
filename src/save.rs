@@ -382,11 +382,13 @@ impl Campaign {
             .iter()
             .map(|record| u16::from(record.stars.min(3)))
             .sum::<u16>();
+        let welcome = u16::from(self.feats.welcomed) * medals::WELCOME;
         (earned
             + 2 * self.adventures.len() as u16
             + medals::stars(self)
             + self.album.pay()
-            + self.feats.wagers)
+            + self.feats.wagers
+            + welcome)
             .saturating_sub(self.wardrobe.spent())
     }
 

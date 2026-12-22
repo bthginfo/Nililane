@@ -322,7 +322,7 @@ fn gratitude(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Cha
                 page,
                 hud,
                 patron.portrait,
-                patrons::thanks(town.chapter, goal),
+                &patrons::thanks(town.chapter, goal),
                 "Dein Andenken wirkt, solange du in diesem Hafen arbeitest.",
             );
             choices(
@@ -2699,6 +2699,58 @@ fn objective_list(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter:
     });
 }
 
+/// The evening shows how the open quests stand; the locked ones are only counted.
+fn evening_quests(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter) {
+    let quests = town.quests(chapter);
+    let count = |wanted| quests.iter().filter(|&&(_, state)| state == wanted).count();
+    p.spawn(Node {
+        align_items: AlignItems::Start,
+        flex_direction: if hud.phone {
+            FlexDirection::Column
+        } else {
+            FlexDirection::Row
+        },
+        row_gap: Val::Px(8.0),
+        ..row(23.0)
+    })
+    .with_children(|open| {
+        for &(task, _) in quests
+            .iter()
+            .filter(|(_, state)| *state == crate::model::QuestState::Active)
+        {
+            open.spawn(Node {
+                flex_basis: if hud.phone { Val::Auto } else { Val::Px(0.0) },
+                flex_grow: 1.0,
+                min_width: Val::Px(0.0),
+                width: if hud.phone {
+                    Val::Percent(100.0)
+                } else {
+                    Val::Auto
+                },
+                ..column(0.0)
+            })
+            .with_children(|slot| campaign_goal(slot, hud, town, chapter, task));
+        }
+    });
+    let (done, later) = (
+        count(crate::model::QuestState::Done),
+        count(crate::model::QuestState::Waiting),
+    );
+    if done + later > 0 {
+        metric(
+            p,
+            hud,
+            "check",
+            match later {
+                0 => format!("{done} Aufträge erledigt · das sind die letzten!"),
+                _ if done == 0 => format!("Danach warten noch {later} Aufträge"),
+                1 => format!("{done} erledigt · danach noch ein Auftrag"),
+                _ => format!("{done} erledigt · danach noch {later} Aufträge"),
+            },
+        );
+    }
+}
+
 /// One objective of the Aufträge list, with a „So geht’s“ line while it is still open.
 fn campaign_goal(
     p: &mut ChildSpawnerCommands,
@@ -3526,7 +3578,7 @@ fn evening(
                     hud,
                     guests::total_symbol(&report.tally),
                     reveal,
-                    report.tally.satisfaction().map(|n| (n, "", " %")),
+                    report.tally.satisfaction().map(|n| (n, "", "\u{a0}%")),
                     "Zufriedenheit",
                 );
                 count(
@@ -3760,7 +3812,7 @@ fn evening(
                     SAND,
                 );
             } else {
-                objective_list(page, hud, town, chapter);
+                evening_quests(page, hud, town, chapter);
                 if !tutorial && let Some(next) = onward {
                     let bonus = crate::save::travel_bonus(
                         next,
@@ -3776,6 +3828,21 @@ fn evening(
                         ),
                     );
                 }
+            }
+            if !clear {
+                // Something to look forward to.
+                let mut tomorrow = town.clone();
+                tomorrow.day += 1;
+                page.spawn(Node {
+                    align_items: AlignItems::Center,
+                    ..row(14.0)
+                })
+                .with_children(|games| {
+                    label(games, hud, "Morgen in der Gasse:", 17.0, Face::Bold, GOLD);
+                    for play in crate::play::plan(&tomorrow, chapter) {
+                        metric(games, hud, play.icon(), play.name());
+                    }
+                });
             }
             if town.last_visits.is_empty() {
                 let (advice, image) = guests::evening_hint(town, &report.tally);

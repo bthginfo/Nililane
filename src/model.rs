@@ -4327,8 +4327,13 @@ mod tests {
             assert!(day.route.is_none());
             assert_eq!(day.tally.routes[Job::Water as usize], 1);
             assert_eq!(day.nili_at, Stop::Parcel(7));
+            // The open quest asks for a second tour, so it may start on the same day.
+            assert!(Job::Water.plan(market, chapter, 7).is_ok());
+            // Without such a quest one tour a day stays the limit.
+            let mut served = market.clone();
+            served.totals.routes[Job::Water as usize] = 2;
             assert!(matches!(
-                market.dispatch(chapter, Job::Water, 7),
+                served.dispatch(chapter, Job::Water, 7),
                 Err(Blocked::Done)
             ));
             assert!(market.tick(chapter, chapter.day_seconds()));

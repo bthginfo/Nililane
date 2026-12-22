@@ -127,8 +127,24 @@ pub fn request(chapter: usize, goal: Goal) -> &'static str {
     lines[pick(chapter, goal)]
 }
 
+/// A cheer in the manner of the region, in front of the patron's thanks.
+fn cheer(chapter: usize, goal: Goal) -> &'static str {
+    let cheers: [&str; 3] = match Region::of(chapter) {
+        Region::Greece => ["Opa!", "Beim Poseidon!", "Kalá!"],
+        Region::Rome => ["Bravissimo!", "Beim Jupiter!", "Bene, bene!"],
+        Region::Japan => ["Sugoi!", "Arigato, Nili-san!", "Wie schön!"],
+        Region::Nordic => ["Beim Thor!", "Skål!", "Potz Möwendreck!"],
+        Region::Oasis => ["Yalla!", "Mabruk!", "Bei allen Sternen!"],
+    };
+    cheers[(pick(chapter, goal) + chapter / 3) % 3]
+}
+
 /// What the patron says when the work is done.
-pub fn thanks(chapter: usize, goal: Goal) -> &'static str {
+pub fn thanks(chapter: usize, goal: Goal) -> String {
+    format!("{} {}", cheer(chapter, goal), gratitude(chapter, goal))
+}
+
+fn gratitude(chapter: usize, goal: Goal) -> &'static str {
     let lines: [&str; 3] = match theme(goal) {
         Theme::Build => [
             "Steht wie eine Eins! Such dir etwas aus, das hast du dir verdient.",
@@ -317,7 +333,7 @@ mod tests {
                 let patron = of(index, goal);
                 assert!(patron.portrait.starts_with("patron_"));
                 assert!(request(index, goal).chars().count() < 90);
-                assert!(thanks(index, goal).chars().count() < 90);
+                assert!(thanks(index, goal).chars().count() < 100);
             }
         }
     }

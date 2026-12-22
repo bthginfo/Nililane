@@ -843,7 +843,11 @@ impl Adventure {
         if island.cargo.is_some() {
             return Some((
                 "storehouse",
-                "Bring die Fracht zum Rathaus und lade sie dort ab.",
+                if matches!(self.waypoint, Some(Target::Deposit(_))) {
+                    "Sammle weiter, bis Nili voll beladen ist. Dann geht es zum Rathaus."
+                } else {
+                    "Bring die Fracht zum Rathaus und lade sie dort ab."
+                },
                 Target::Hall,
             ));
         }

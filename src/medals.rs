@@ -22,7 +22,13 @@ pub struct Feats {
     /// Wagers won; each one is a star for the wardrobe.
     #[serde(default)]
     pub wagers: u16,
+    /// The welcome gift after the very first day.
+    #[serde(default)]
+    pub welcomed: bool,
 }
+
+/// Stars of the welcome gift, enough for a first piece of clothing.
+pub const WELCOME: u16 = 3;
 
 impl Feats {
     /// Adds a finished day.

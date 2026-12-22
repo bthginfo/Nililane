@@ -1721,6 +1721,13 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
         game.cue = Some(if stars > 0 { Cue::Earned } else { Cue::Day });
     }
     medal_news(game, save, medals);
+    if !save.feats.welcomed {
+        save.feats.welcomed = true;
+        game.message(
+            format!("Willkommensgeschenk · {} Kleidersterne", medals::WELCOME),
+            Cue::Star,
+        );
+    }
     game.show(Panel::Report);
     game.save(save);
 }
