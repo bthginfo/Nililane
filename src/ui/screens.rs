@@ -640,7 +640,26 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
             chip.align_self = AlignSelf::FlexStart;
             card(stack, chip, INK).with_children(|today| {
                 let art = if have >= need { "check" } else { "star" };
-                panels::metric(today, hud, art, format!("Nilis Wette · {have}/{need}"));
+                // The best run counts; the running one shows that the guests still help.
+                let text = if matches!(bet, crate::model::DailyContract::Streak(_)) && have < need {
+                    format!("Nilis Wette · {have}/{need} · Serie jetzt {}", day.streak)
+                } else {
+                    format!("Nilis Wette · {have}/{need}")
+                };
+                panels::metric(today, hud, art, text);
+            });
+        }
+        // The wager of the day is known while there is still time to plan for it.
+        if town.planning()
+            && crate::tips::Charm::waiting(town)
+            && let Some(bet) = town.wager_offer(&CHAPTERS[town.chapter])
+        {
+            let mut chip = frame_node(Val::Auto, 5.0, 8.0);
+            chip.align_self = AlignSelf::FlexStart;
+            card(stack, chip, INK).with_children(|today| {
+                let (text, art) = bet.label();
+                let need = bet.progress(&Default::default()).1;
+                panels::metric(today, hud, art, format!("Wette heute · {text}: {need}"));
             });
         }
         if let Some(voyage) = town.voyage {

@@ -1969,6 +1969,9 @@ pub struct Town {
     /// The wager runs on the bold terms: a higher target, more to win and to lose.
     #[serde(default)]
     pub bold: bool,
+    /// What Nili has put on the table for the running wager.
+    #[serde(default)]
+    pub staked: u32,
 }
 
 /// How many quests of the chain are open at the same time.
@@ -2121,9 +2124,9 @@ impl Town {
     }
 
     fn wager_terms(&self, chapter: &Chapter, bold: bool) -> Option<DailyContract> {
-        // A bold wager asks for half as much again on top.
+        // A bold wager doubles what is asked for on top.
         let more = |goal: u32, percent: u32| {
-            let percent = if bold { percent * 3 / 2 - 50 } else { percent };
+            let percent = if bold { percent * 2 - 100 } else { percent };
             (goal * percent)
                 .div_ceil(100)
                 .max(goal + 1 + u32::from(bold))
@@ -2166,12 +2169,14 @@ impl Town {
         if self.betting() {
             // A second press dares more, a third one calls everything off.
             if self.can_dare(chapter) {
+                self.staked = self.stake(true);
                 self.bold = true;
             } else {
                 self.wager = 0;
                 self.bold = false;
             }
         } else if self.coins >= self.wager_stake() {
+            self.staked = self.stake(false);
             self.wager = self.day;
             self.bold = false;
         } else {
@@ -2188,14 +2193,20 @@ impl Town {
             && self.wager_terms(chapter, true).is_some()
     }
 
-    /// Later harbors play for more, because the purse is fuller there.
+    /// Later harbors play for more, and so does a full purse: a bold wager is always
+    /// about at least a quarter of it.
     fn stake(&self, bold: bool) -> u32 {
-        (8 + self.chapter as u32 / 3) * if bold { 3 } else { 1 }
+        (8 + self.chapter as u32 / 3).max(self.coins / 12) * if bold { 3 } else { 1 }
     }
 
     /// What a lost wager costs.
     pub fn wager_stake(&self) -> u32 {
-        self.stake(self.bold && self.wager == self.day)
+        // The evening pays by what was agreed in the morning.
+        if self.betting() && self.staked > 0 {
+            self.staked
+        } else {
+            self.stake(self.bold && self.betting())
+        }
     }
 
     /// What a won wager pays, besides stars for the wardrobe.
@@ -2352,6 +2363,7 @@ impl Town {
             gifts: Vec::new(),
             wager: 0,
             bold: false,
+            staked: 0,
         }
     }
 
@@ -6240,6 +6252,9 @@ mod tests {
         assert!(bold.progress(&none).1 > goal.progress(&none).1);
         assert!(lost.wager_stake() > stake && lost.wager_stars() == 2);
         assert!(lost.toggle_wager(chapter) && !lost.betting());
+        // A full purse plays for more.
+        lost.coins = 1_200;
+        assert_eq!(lost.wager_stake(), 100);
         lost.coins = town.coins;
         assert!(lost.toggle_wager(chapter) && lost.betting());
         for (town, wager) in [(&mut town, None), (&mut lost, Some(false))] {

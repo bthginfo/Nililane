@@ -89,7 +89,7 @@ pub(super) fn short_verdict(verdict: Verdict) -> &'static str {
         Verdict::Missed(Miss::NoShop) => "Fehlt",
         Verdict::Missed(Miss::Walk) => "Zu weit",
         Verdict::Missed(Miss::Price) => "Zu teuer",
-        Verdict::Missed(Miss::Empty) => "Ausverkauft",
+        Verdict::Missed(Miss::Empty) => "Nichts mehr da",
     }
 }
 
@@ -724,7 +724,7 @@ fn guest_card(
                 if has_places(visit.wants) {
                     "Es war kein Platz mehr frei."
                 } else {
-                    "Das war schon ausverkauft."
+                    "Da gab es gerade nichts mehr."
                 }
             }
         };
