@@ -216,6 +216,16 @@ pub(super) fn draw(root: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, a: &
                     Style::Quiet,
                     false,
                 );
+                button(
+                    p,
+                    hud,
+                    Action::Album,
+                    "Album",
+                    "album",
+                    "",
+                    Style::Quiet,
+                    false,
+                );
                 action(
                     p,
                     hud,
@@ -939,6 +949,12 @@ fn walk(
                     card(r, frame_node(Val::Auto, 0.0, 8.0), INK).with_children(|why| {
                         badge_label(why, hud, reason, 16.0, WARN);
                     });
+                    if island.cargo.is_some()
+                        && island.building_load.is_none()
+                        && matches!(target, Target::Deposit(_))
+                    {
+                        action(r, hud, Command::PutDown, "Ablegen", "storehouse", "", Style::Quiet, false);
+                    }
                 }
                 action(
                     r,
@@ -3945,7 +3961,11 @@ fn guidance_card(
                             label(
                                 c,
                                 hud,
-                                "Bewegen mit Stick oder Steuerkreuz",
+                                if hud.device == Device::Keys {
+                                    "Laufen mit WASD oder Pfeiltasten"
+                                } else {
+                                    "Laufen mit dem Stick oder durch Ziehen"
+                                },
                                 15.0,
                                 Face::Body,
                                 MUTED,

@@ -1136,6 +1136,8 @@ pub(crate) fn animate(
             4.9
         } else if adventure.screen == Screen::Map {
             44.0
+        } else if adventure.vista > 0.0 {
+            terrain.level.diameter() * 0.62
         } else {
             (18.6 - adventure.map_zoom * 12.0) * (1.52 / aspect.max(1.1)).sqrt()
         };

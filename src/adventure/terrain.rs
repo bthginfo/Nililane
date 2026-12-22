@@ -52,6 +52,10 @@ pub struct Terrain {
     pub chests: Vec<Vec2>,
     /// Treasures under the ground; only Nili's nose finds them.
     pub buried: Vec<Vec2>,
+    /// A summit with a wide view.
+    pub lookout: Vec2,
+    /// Where a bottle with a treasure map was washed ashore.
+    pub bottle: Vec2,
     pub shore_intake: Vec2,
     pub trade_pier: Vec2,
     pub radius: f32,
@@ -121,6 +125,8 @@ impl Terrain {
             finds: [Vec2::ZERO; SLOTS],
             chests: Vec::new(),
             buried: Vec::new(),
+            lookout: Vec2::ZERO,
+            bottle: Vec2::ZERO,
             shore_intake: Vec2::ZERO,
             trade_pier: Vec2::ZERO,
             radius,
@@ -191,6 +197,7 @@ impl Terrain {
         map.place_encounters();
         map.hide_chests();
         map.bury();
+        map.place_secrets();
         map
     }
 
@@ -296,7 +303,39 @@ impl Terrain {
         }
     }
 
-    /// Hides the treasure chests far apart and away from the settlement.
+    /// Rewards for walking up a hill and along an empty beach.
+    fn place_secrets(&mut self) {
+        // The first hill holds the old relic, so the view is on the second one.
+        self.lookout = self.hills[1].0;
+        let busy: Vec<Vec2> = [
+            self.shore_intake,
+            self.trade_pier,
+            self.outpost,
+            self.shrine,
+        ]
+        .into_iter()
+        .chain(self.chests.iter().copied())
+        .chain(self.buried.iter().copied())
+        .chain(self.deposits.iter().map(|deposit| deposit.at))
+        .collect();
+        let start = unit(self.level.index as u32 * 911 + 77) * std::f32::consts::TAU;
+        self.bottle = (0..90)
+            .map(|attempt| {
+                let direction = start + attempt as f32 * 0.37;
+                Vec2::from_angle(direction) * (self.radius_at(direction) - 2.2)
+            })
+            .filter(|&at| self.accessible(at))
+            .max_by(|&a, &b| {
+                let room = |at: Vec2| {
+                    busy.iter()
+                        .map(|other| other.distance(at))
+                        .fold(9.0, f32::min)
+                };
+                room(a).total_cmp(&room(b))
+            })
+            .unwrap_or(self.shore_intake);
+    }
+
     /// Buries the treasures on open ground, away from everything that can be seen.
     fn bury(&mut self) {
         let seed = self.level.index as u32 * 3_671 + 401;
@@ -336,6 +375,7 @@ impl Terrain {
         }
     }
 
+    /// Hides the treasure chests far apart and away from the settlement.
     fn hide_chests(&mut self) {
         let seed = self.level.index as u32 * 5_147 + 77;
         let wanted = CHESTS + self.level.stage / 5;
@@ -641,6 +681,11 @@ impl Terrain {
 
     const FOOTPRINT: Vec2 = Vec2::new(1.70, 1.51);
 
+    /// The town hall in the middle of the island, with its steps in front.
+    fn inside_hall(at: Vec2) -> bool {
+        at.x.abs() < 2.15 && (-1.9..2.05).contains(&at.y)
+    }
+
     pub fn inside_building(offset: Vec2) -> bool {
         offset.abs().cmple(Self::FOOTPRINT).all()
     }
@@ -675,7 +720,7 @@ impl Terrain {
 
     pub fn walkable(&self, at: Vec2, lots: &[Option<Property>]) -> bool {
         self.accessible(at)
-            && at.length_squared() > 1.55 * 1.55
+            && !Self::inside_hall(at)
             && self
                 .plots
                 .iter()

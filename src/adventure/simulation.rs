@@ -596,6 +596,15 @@ pub struct Island {
     /// The buried treasures Nili has dug up, one bit each.
     #[serde(default)]
     pub dug: u8,
+    /// Tools and shoes out of the ground; they help like the gifts of the citizens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heirlooms: Vec<Boon>,
+    /// Nili has enjoyed the view from the summit.
+    #[serde(default)]
+    pub lookout: bool,
+    /// Nili has found the bottle on the beach.
+    #[serde(default)]
+    pub bottle: bool,
     #[serde(default)]
     pub base_crafted: u16,
     #[serde(default)]
@@ -647,6 +656,9 @@ impl Island {
             fish_left: Vec::new(),
             chests: 0,
             dug: 0,
+            heirlooms: Vec::new(),
+            lookout: false,
+            bottle: false,
             base_crafted: 0,
             masterwork_lots: Vec::new(),
             tally: Tally::default(),

@@ -2155,13 +2155,11 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
         Action::Wardrobe => game.show(Panel::Wardrobe),
         Action::Medals => game.show(Panel::Medals),
         Action::Album => {
-            game.album_page = Region::ALL
-                .iter()
-                .position(|&region| {
-                    let here = save.active_town().map_or(game.chart, |town| town.chapter);
-                    region == Region::of(here)
-                })
-                .unwrap_or(0);
+            // The islands turn to their own page when something is dug up.
+            if game.view != View::Adventure {
+                let here = save.active_town().map_or(game.chart, |town| town.chapter);
+                game.album_page = Region::of(here) as usize;
+            }
             game.show(Panel::Album);
         }
         Action::AlbumPage(page) => {

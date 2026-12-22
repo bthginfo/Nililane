@@ -76,6 +76,8 @@ pub enum Command {
     CameraView,
     /// The well-timed blow while Nili gathers.
     Strike,
+    /// Nili puts the load on the ground to have her arms free.
+    PutDown,
     Use(Target),
     Deliveries,
     PackOrder,
@@ -167,6 +169,8 @@ pub struct Adventure {
     pub rhythm: u32,
     /// Where the hammer is in its beat while Nili builds, in seconds.
     pub hammer: f32,
+    /// Seconds left of the wide view from the summit.
+    pub vista: f32,
     pub building: Option<usize>,
     pub walkthrough: bool,
     hand_clock: f32,
@@ -353,6 +357,7 @@ impl Default for Adventure {
             work_swing: 0.0,
             harvesting: None,
             hammer: 0.0,
+            vista: 0.0,
             rhythm: 0,
             building: None,
             walkthrough: true,
@@ -685,10 +690,17 @@ impl Adventure {
         {
             return Some(preferred);
         }
-        // With full arms the hall comes before the plot next to it.
-        if island.cargo.is_some()
+        // With full arms the hall comes before an empty plot next to it, but never before
+        // a building site that waits for exactly this load.
+        if let Some(load) = island.cargo
             && island.building_load.is_none()
             && self.close_enough(Target::Hall)
+            && !(0..island.lots.len()).any(|lot| {
+                self.close_enough(Target::Plot(lot))
+                    && island
+                        .site(lot)
+                        .is_some_and(|site| site.missing(load.kind) > 0)
+            })
         {
             return Some(Target::Hall);
         }
@@ -1172,6 +1184,23 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                 }
             }
         }
+        Command::PutDown => {
+            if let Some(island) = adventure.active_mut()
+                && island.building_load.is_none()
+                && let Some(cargo) = island.cargo.take()
+            {
+                let position = island.position;
+                island.drop_load(DroppedLoad { cargo, position });
+                let name = cargo.kind.name(Level::at(island.index).region);
+                // What stopped Nili comes first now, not the pile at her feet.
+                adventure.waypoint = adventure
+                    .target
+                    .filter(|target| matches!(target, Target::Deposit(_)));
+                game.adventure_notice(format!("{} {name} abgelegt", cargo.units), true);
+                game.dirty = true;
+                adventure.save(game);
+            }
+        }
         Command::Labor => close(game, adventure, Screen::Labor),
         Command::SetRoute(target) => {
             if adventure.target_position(target).is_some() {
@@ -1473,6 +1502,7 @@ fn act(command: Command, adventure: &mut Adventure, game: &mut Game, save: &mut 
                     .active_mut()
                     .is_some_and(|island| island.plan_build(level, lot, kind))
             {
+                adventure.waypoint = None;
                 close(game, adventure, Screen::Lot(lot));
                 game.adventure_notice("Baustelle eingerichtet", true);
                 adventure.save(game);
@@ -2168,6 +2198,7 @@ pub fn step(
     if adventure.resting > 0.9
         && adventure.building.is_none()
         && adventure.finale.is_none()
+        && adventure.vista == 0.0
         && adventure.boon_waiting()
         && adventure.greeted != adventure.active().map(|island| island.boons.len())
     {
@@ -2179,7 +2210,10 @@ pub fn step(
     }
     let carrying = adventure.active().is_some_and(Island::has_cargo);
     let quick = 0.12 * adventure.active().map_or(0, |i| i.boons(Boon::Sandals)) as f32;
-    let speed = if carrying { 4.75 } else { 5.4 } * game.stride.pace(axis, dt, quick);
+    let speed = if carrying { 4.75 } else { 5.4 } * {
+        // The islands are wide, so a run goes further than in the narrow lanes.
+        game.stride.pace(axis, dt, quick) + 0.3 * game.stride.swing()
+    };
     let delta = Vec2::new(axis.x + axis.y * 0.115, axis.y - axis.x * 0.115) * speed * dt;
     adventure.moved = false;
     if axis.length_squared() > 0.02
@@ -2198,6 +2232,7 @@ pub fn step(
         }
     }
     open_chests(adventure, game);
+    find_secrets(adventure, game);
     let target = adventure.candidate();
     if adventure.target != target {
         adventure.target = target;
@@ -2304,8 +2339,11 @@ fn dig(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign, id: usiz
     };
     island.dug |= 1 << id;
     let found = island.dug.count_ones() as usize;
+    // The first treasure is something to use, the last one goes into the album.
+    let heirloom = (found == 1).then(|| island.unearth()).flatten();
     let gains: Vec<_> = treasure(level, id + 2)
         .into_iter()
+        .filter(|_| heirloom.is_none())
         .map(|(good, units)| {
             let units = island.add(good, units);
             format!("+{units} {}", good.name(level.region))
@@ -2317,14 +2355,24 @@ fn dig(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign, id: usiz
     let message = if let Some((_, play)) = find {
         game.save(save);
         format!(
-            "Alle Schätze gehoben! Neu im Album · {}",
+            "Alle Schätze gehoben! {} klebt jetzt im Album (Pause)",
             crate::album::name(level.region, play)
+        )
+    } else if let Some(boon) = heirloom {
+        format!(
+            "Schatz {found} von {total}: {}! {}",
+            boon.name(),
+            boon.effect(level)
         )
     } else {
         format!("Schatz {found} von {total} · {}", gains.join(" · "))
     };
     adventure.target = None;
+    if adventure.waypoint == Some(Target::Dig(id)) {
+        adventure.waypoint = None;
+    }
     adventure.work_swing = 0.46;
+    game.album_page = level.region as usize;
     game.pops.push(at, "Vergrabener Schatz!", true);
     game.adventure_toast(message, true);
     game.play_later(crate::game::Cue::Star, 0.1, None);
@@ -2375,6 +2423,66 @@ fn treasure(level: Level, index: usize) -> [(Good, u16); 2] {
     }
 }
 
+/// The view from the summit and the bottle on the beach.
+fn find_secrets(adventure: &mut Adventure, game: &mut Game) {
+    if adventure.practice() {
+        return;
+    }
+    let Some((terrain, island)) = adventure.terrain.as_ref().zip(adventure.active()) else {
+        return;
+    };
+    let here = Vec2::from_array(island.position);
+    let level = terrain.level;
+    if !island.lookout && terrain.lookout.distance(here) < 1.5 {
+        let at = crate::world::adventure_position(terrain, terrain.lookout) + Vec3::Y * 1.9;
+        let closed = terrain.chests.len() as u32 - island.chests.count_ones();
+        let island = adventure.active_mut().unwrap();
+        island.lookout = true;
+        let units = island.add(Good::Craft, 4 + level.stage as u16 / 2);
+        adventure.vista = VISTA;
+        game.pops.push(at, "Gipfel erreicht!", true);
+        game.adventure_toast(
+            if closed == 0 {
+                format!(
+                    "Was für eine Aussicht! +{units} {}",
+                    Good::Craft.name(level.region)
+                )
+            } else {
+                format!("Was für eine Aussicht! Siehst du die Truhen funkeln? Noch {closed}")
+            },
+            true,
+        );
+    } else if !island.bottle && terrain.bottle.distance(here) < 1.3 {
+        let at = crate::world::adventure_position(terrain, terrain.bottle) + Vec3::Y * 1.2;
+        let treasure = buried(terrain, island)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(id, _)| id);
+        let island = adventure.active_mut().unwrap();
+        island.bottle = true;
+        let message = if let Some(id) = treasure {
+            adventure.waypoint = Some(Target::Dig(id));
+            "Eine Schatzkarte! Folge dem Pfeil bis zum Kreuz.".to_owned()
+        } else {
+            let units = island.add(Good::Craft, 5 + level.stage as u16 / 2);
+            format!(
+                "Ein Gruß aus der Ferne · +{units} {}",
+                Good::Craft.name(level.region)
+            )
+        };
+        game.pops.push(at, "Flaschenpost!", true);
+        game.adventure_toast(message, true);
+    } else {
+        return;
+    }
+    game.play_later(crate::game::Cue::Star, 0.0, None);
+    game.play_later(crate::game::Cue::Goal, 0.2, None);
+    game.dirty = true;
+    adventure.save(game);
+}
+
+/// How long the camera shows the view from the summit.
+const VISTA: f32 = 5.0;
+
 /// Opens a treasure chest as soon as Nili stands beside it.
 fn open_chests(adventure: &mut Adventure, game: &mut Game) {
     let Some(terrain) = adventure.terrain.as_ref() else {
@@ -2385,7 +2493,7 @@ fn open_chests(adventure: &mut Adventure, game: &mut Game) {
     };
     let here = Vec2::from_array(island.position);
     let Some(index) = (0..terrain.chests.len()).find(|&index| {
-        island.chests & 1 << index == 0 && terrain.chests[index].distance(here) < 1.35
+        island.chests & 1 << index == 0 && terrain.chests[index].distance(here) < 1.7
     }) else {
         return;
     };
@@ -2450,6 +2558,7 @@ fn process_work(adventure: &mut Adventure, game: &mut Game, save: &mut Campaign,
     adventure.hand_clock = (adventure.hand_clock - dt).max(0.0);
     adventure.work_swing = (adventure.work_swing - dt).max(0.0);
     adventure.save_clock += dt;
+    adventure.vista = (adventure.vista - dt).max(0.0);
     adventure.hammer = if building.is_some() {
         (adventure.hammer + dt) % BEAT
     } else {

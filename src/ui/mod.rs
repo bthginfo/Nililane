@@ -377,22 +377,25 @@ pub fn draw(
                         }
                     }
                 }
-                // On an island the messages stay clear of the stock and the guidance card.
-                let (top, left) = match (game.view == View::Adventure, game.phone) {
-                    (true, true) => (84.0, 300.0),
-                    (true, false) => (160.0, 0.0),
-                    (false, true) => (12.0, 0.0),
-                    (false, false) => (28.0, 0.0),
+                // On an island the messages stay clear of the stock, the guidance card and,
+                // while Nili walks, the list of goals.
+                let island = game.view == View::Adventure;
+                let walking = expedition.screen == crate::adventure::Screen::Walk;
+                let (top, left, right) = match (island, game.phone) {
+                    (true, true) => (84.0, 300.0, 0.0),
+                    (true, false) => (226.0, 0.0, if walking { 316.0 } else { 0.0 }),
+                    (false, true) => (12.0, 0.0, 0.0),
+                    (false, false) => (28.0, 0.0, 0.0),
                 };
                 // Over an open panel they move to its lower edge, off the heading.
-                let low = game.panel != Panel::None && game.view != View::Adventure;
+                let low = game.panel != Panel::None || island && !walking;
                 let top = if low { hud.height - 58.0 } else { top };
                 base.spawn((
                     ToastSlot(top),
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(left),
-                        right: Val::Px(0.0),
+                        right: Val::Px(right),
                         top: Val::Px(top),
                         justify_content: JustifyContent::Center,
                         ..default()

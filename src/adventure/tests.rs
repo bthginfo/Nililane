@@ -1418,7 +1418,7 @@ fn building_from_the_hand_uses_no_storage_and_requires_time() {
     for (good, _) in home.cost(1) {
         let need = run.island.site(2).unwrap().missing(good);
         if need > 0 {
-            run.island.cargo = Some(logistics::Cargo {
+            run.island.cargo = Some(super::logistics::Cargo {
                 kind: good,
                 units: need,
             });
@@ -1596,7 +1596,7 @@ fn a_finished_building_pushes_walkers_out_and_the_courier_still_delivers() {
     assert!(run.island.plan_build(level, lot, home));
     assert!(run.island.with_crew(lot, -1));
     for (good, count) in home.cost(1) {
-        run.island.cargo = Some(logistics::Cargo {
+        run.island.cargo = Some(super::logistics::Cargo {
             kind: good,
             units: count,
         });
@@ -1615,7 +1615,7 @@ fn a_finished_building_pushes_walkers_out_and_the_courier_still_delivers() {
     run.island.hauls[0].position = inside;
     run.island.position = inside;
     run.island.drop_load(logistics::DroppedLoad {
-        cargo: logistics::Cargo {
+        cargo: super::logistics::Cargo {
             kind: Good::Stone,
             units: 3,
         },
@@ -1912,7 +1912,7 @@ fn advice_names_one_next_step_from_the_first_open_goal() {
         kind: home,
         tier: 1,
     });
-    island.cargo = Some(logistics::Cargo {
+    island.cargo = Some(super::logistics::Cargo {
         kind: Good::Wood,
         units: 4,
     });
@@ -2973,4 +2973,60 @@ fn golden_hammer_blows_save_building_time_but_never_finish_a_house() {
         island.hammer(lot, 2.0);
     }
     assert!(island.site(lot).unwrap().progress() < 1.0);
+}
+
+#[test]
+fn summit_and_bottle_can_be_reached_and_pay_once() {
+    for index in 0..LEVELS {
+        let level = Level::at(index);
+        let map = Terrain::new(level);
+        let lots = vec![None; map.plots.len()];
+        for at in [map.lookout, map.bottle] {
+            assert!(
+                map.free_spot(at, &lots).distance(at) < 1.2,
+                "island {index}: {at}"
+            );
+        }
+        assert!(map.walkable(terrain::HALL_DOOR, &lots));
+    }
+    let (mut a, mut game) = (Adventure::default(), Game::default());
+    let level = Level::at(3);
+    let map = Terrain::new(level);
+    a.book.islands[3] = Some(Island::new(level));
+    a.book.last = Some(3);
+    a.terrain = Some(map.clone());
+    a.active_mut().unwrap().position = map.bottle.to_array();
+    find_secrets(&mut a, &mut game);
+    assert!(a.active().unwrap().bottle);
+    assert!(matches!(a.waypoint, Some(Target::Dig(_))));
+    a.active_mut().unwrap().position = map.lookout.to_array();
+    find_secrets(&mut a, &mut game);
+    let stores = a.active().unwrap().stores;
+    assert!(a.active().unwrap().lookout && a.vista > 0.0);
+    find_secrets(&mut a, &mut game);
+    assert_eq!(stores, a.active().unwrap().stores);
+}
+
+#[test]
+fn a_load_can_be_put_down_and_taken_up_again() {
+    let level = Level::at(0);
+    let (mut a, mut game, mut save) = (Adventure::default(), Game::default(), Campaign::default());
+    a.book.islands[0] = Some(Island::new(level));
+    a.book.last = Some(0);
+    a.terrain = Some(Terrain::new(level));
+    a.active_mut().unwrap().cargo = Some(super::logistics::Cargo {
+        kind: Good::Wood,
+        units: 3,
+    });
+    act(Command::PutDown, &mut a, &mut game, &mut save);
+    let island = a.active().unwrap();
+    assert!(island.cargo.is_none());
+    assert_eq!(island.dropped_load(0).unwrap().cargo.units, 3);
+    act(
+        Command::Use(Target::Dropped(0)),
+        &mut a,
+        &mut game,
+        &mut save,
+    );
+    assert_eq!(a.active().unwrap().cargo.unwrap().units, 3);
 }

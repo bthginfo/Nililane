@@ -48,6 +48,8 @@ pub(crate) struct ChestGlow(usize);
 pub(crate) enum Buried {
     Mound(usize),
     Hoard(usize),
+    /// The bottle on the beach, until Nili picks it up.
+    Bottle,
 }
 
 pub(crate) fn setup(
@@ -252,6 +254,23 @@ pub(super) fn hide_chests(
             ));
         }
     }
+    let place = |at| super::adventure::position(terrain, at) - super::adventure::ORIGIN;
+    root.spawn((
+        Mesh3d(meshes.add(cairn())),
+        MeshMaterial3d(material.clone()),
+        Transform::from_translation(place(terrain.lookout)),
+        Visibility::Inherited,
+    ));
+    root.spawn((
+        Buried::Bottle,
+        Mesh3d(meshes.add(bottle())),
+        MeshMaterial3d(material.clone()),
+        Transform::from_translation(place(terrain.bottle)).with_scale(Vec3::splat(1.7)),
+        Visibility::Hidden,
+    ))
+    .with_children(|bottle| {
+        bottle.spawn(glow::halo(glow, v(0.0, 0.35, 0.0), 1.7, 0.8));
+    });
     let body = meshes.add(chest());
     let cover = meshes.add(lid());
     for (index, &at) in terrain.chests.iter().enumerate() {
@@ -279,6 +298,75 @@ pub(super) fn hide_chests(
                 .insert(ChestGlow(index));
         });
     }
+}
+
+/// Stacked stones and a pennant on the summit.
+fn cairn() -> Mesh {
+    let mut b = Batch::default();
+    for (i, (width, tint)) in [
+        (0.42, [156, 150, 146]),
+        (0.33, [178, 170, 160]),
+        (0.25, [142, 138, 140]),
+        (0.17, [190, 182, 170]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let y = 0.10 + i as f32 * 0.17;
+        b.gem(
+            v(0.0, y, 0.0),
+            width,
+            0.13,
+            width * 0.86,
+            i as f32 * 1.1,
+            tint,
+        );
+    }
+    b.beam(v(0.0, 0.6, 0.0), v(0.03, 1.95, 0.0), 0.045, [128, 86, 58]);
+    b.gem(v(0.03, 1.98, 0.0), 0.06, 0.06, 0.06, 0.0, [250, 206, 92]);
+    for (from, to, tint) in [
+        (0.0_f32, 0.28_f32, [226, 92, 72]),
+        (0.28, 0.54, [250, 238, 212]),
+        (0.54, 0.80, [226, 92, 72]),
+    ] {
+        let half = |x: f32| 0.20 * (1.0 - x / 0.86);
+        let wave = |x: f32| (x * 7.0).sin() * 0.05;
+        let quad = [
+            v(0.05 + from, 1.70 - half(from), wave(from)),
+            v(0.05 + to, 1.70 - half(to), wave(to)),
+            v(0.05 + to, 1.70 + half(to), wave(to)),
+            v(0.05 + from, 1.70 + half(from), wave(from)),
+        ];
+        b.face(&quad, tint);
+        let back: Vec<Vec3> = quad.iter().rev().copied().collect();
+        b.face(&back, tint);
+    }
+    b.mesh()
+}
+
+/// A green bottle with a rolled letter, half sunk into the sand.
+fn bottle() -> Mesh {
+    let mut b = Batch::default();
+    let lean = Quat::from_rotation_z(-1.05) * Quat::from_rotation_y(0.4);
+    let at = |along: f32| v(-0.10, 0.10, 0.0) + lean * v(0.0, along, 0.0);
+    let glass = [92, 178, 150];
+    b.beam(at(-0.12), at(0.30), 0.21, glass);
+    b.beam(at(0.30), at(0.40), 0.15, [112, 196, 168]);
+    b.beam(at(0.38), at(0.56), 0.085, glass);
+    b.beam(at(0.55), at(0.64), 0.07, [196, 150, 98]);
+    b.beam(
+        at(0.0) + Vec3::Y * 0.085,
+        at(0.26) + Vec3::Y * 0.085,
+        0.09,
+        [252, 238, 204],
+    );
+    b.beam(
+        at(0.12) + Vec3::Y * 0.09,
+        at(0.16) + Vec3::Y * 0.09,
+        0.098,
+        [214, 76, 66],
+    );
+    b.mesh()
 }
 
 /// Where a coin is drawn and how large.
@@ -401,13 +489,21 @@ pub(crate) fn animate_buried(
     mut parts: Query<(&Buried, &mut Transform, &mut Visibility)>,
 ) {
     for (part, mut transform, mut shown) in &mut parts {
-        let (Buried::Mound(id) | Buried::Hoard(id)) = *part;
+        let (Buried::Mound(id) | Buried::Hoard(id)) = *part else {
+            let waits = adventure.active().is_some_and(|island| !island.bottle);
+            shown.set_if_neq(if waits {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            });
+            continue;
+        };
         let Some((open, gap)) = adventure.digging(id) else {
             continue;
         };
         let visible = match part {
             Buried::Mound(_) => !open && gap < 4.2,
-            Buried::Hoard(_) => open,
+            _ => open,
         };
         let full = if matches!(part, Buried::Mound(_)) {
             1.5
@@ -482,7 +578,8 @@ pub(crate) fn animate_treasure(
         halo.strength = if found(glow.0) {
             0.0
         } else {
-            (0.28 + 0.72 * near) * twinkle
+            // From the summit every chest shines brightly.
+            (0.28 + 0.72 * near.max(f32::from(adventure.vista > 0.0))) * twinkle
         };
     }
 }

@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::{
+    adventure::Adventure,
     tips::{POP_LIFE, POPS},
     world::StreetCamera,
 };
@@ -44,6 +45,7 @@ pub(super) fn spawn(commands: &mut Commands, hud: &Hud) {
 #[allow(clippy::type_complexity)]
 pub(crate) fn animate_pops(
     game: Res<Game>,
+    adventure: Res<Adventure>,
     ui_scale: Res<UiScale>,
     camera: Query<(&Camera, &GlobalTransform), With<StreetCamera>>,
     mut pills: Query<(
@@ -60,7 +62,12 @@ pub(crate) fn animate_pops(
     let Ok((camera, view)) = camera.single() else {
         return;
     };
-    let playing = matches!(game.view, View::Street | View::Adventure) && game.panel == Panel::None;
+    let playing = game.panel == Panel::None
+        && match game.view {
+            View::Street => true,
+            View::Adventure => adventure.screen == crate::adventure::Screen::Walk,
+            _ => false,
+        };
     for (slot, children, mut pill, mut node, computed, mut shown, mut layer) in &mut pills {
         let place = game
             .pops

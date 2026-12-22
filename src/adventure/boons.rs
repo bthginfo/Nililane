@@ -71,7 +71,11 @@ impl Boon {
 
 impl Island {
     pub fn boons(&self, kind: Boon) -> u16 {
-        self.boons.iter().filter(|&&boon| boon == kind).count() as u16
+        self.boons
+            .iter()
+            .chain(&self.heirlooms)
+            .filter(|&&boon| boon == kind)
+            .count() as u16
     }
 
     /// How much of the usual time work takes with so many helpful gifts.
@@ -97,6 +101,16 @@ impl Island {
             let at = (unit(seed + n as u32 * 41) * choices.len() as f32) as usize;
             choices.remove(at.min(choices.len() - 1))
         })
+    }
+
+    /// Something useful that lay in the ground, different from island to island.
+    pub(super) fn unearth(&mut self) -> Option<Boon> {
+        let start = self.index;
+        let found = (0..Boon::ALL.len())
+            .map(|n| Boon::ALL[(start + n) % Boon::ALL.len()])
+            .find(|&boon| boon != Boon::Bundle && usize::from(self.boons(boon)) < Boon::MOST)?;
+        self.heirlooms.push(found);
+        Some(found)
     }
 
     pub fn accept_boon(&mut self, level: Level, boon: Boon) -> bool {
