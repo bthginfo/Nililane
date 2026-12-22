@@ -1130,7 +1130,8 @@ impl Miss {
             Self::NoShop => "Angebot fehlt",
             Self::Walk => "Weg zu weit",
             Self::Price => "Zu teuer",
-            Self::Empty => "Ausverkauft",
+            // Sold out, or shut because of an incident.
+            Self::Empty => "Nichts zu haben",
         }
     }
 
@@ -1139,7 +1140,7 @@ impl Miss {
             Self::NoShop => "Baue einen Laden mit diesem Angebot.",
             Self::Walk => "Baue näher bei den Wohnhöfen oder am Kai.",
             Self::Price => "Senk morgen den Preis.",
-            Self::Empty => "Schick Nili mit Nachschub oder baue morgen aus.",
+            Self::Empty => "Hilf schnell bei Zwischenfällen, bring Nachschub oder baue aus.",
         }
     }
 }
@@ -1193,11 +1194,11 @@ pub enum GuestTip {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Tally {
-    #[serde(deserialize_with = "read_service_counts")]
+    #[serde(deserialize_with = "read_counts")]
     pub served: [u32; SERVICES],
-    #[serde(deserialize_with = "read_service_counts")]
+    #[serde(deserialize_with = "read_counts")]
     pub missed: [u32; SERVICES],
-    #[serde(default, deserialize_with = "read_service_counts")]
+    #[serde(default, deserialize_with = "read_counts")]
     pub produced: [u32; SERVICES],
     #[serde(default)]
     pub dogs: u32,
@@ -1275,7 +1276,7 @@ pub struct Tally {
     #[serde(default)]
     pub calls: [u32; 3],
     /// Street games won, by [`crate::play::Play`].
-    #[serde(default)]
+    #[serde(default, deserialize_with = "read_counts")]
     pub plays: [u32; crate::play::KINDS],
 }
 
@@ -1388,11 +1389,12 @@ pub fn satisfaction_percent(served: u32, total: u32) -> Option<u32> {
     (total > 0).then(|| ((u64::from(served) * 100 + total / 2) / total) as u32)
 }
 
-fn read_service_counts<'de, D: serde::Deserializer<'de>>(
+/// Reads counts from saves in which there were fewer kinds of a thing.
+fn read_counts<'de, D: serde::Deserializer<'de>, const N: usize>(
     deserializer: D,
-) -> Result<[u32; SERVICES], D::Error> {
+) -> Result<[u32; N], D::Error> {
     let values = Vec::<u32>::deserialize(deserializer)?;
-    let mut result = [0; SERVICES];
+    let mut result = [0; N];
     for (target, value) in result.iter_mut().zip(values) {
         *target = value;
     }
@@ -1531,6 +1533,9 @@ pub struct Report {
     /// How the wager of the day ended, if there was one.
     #[serde(default)]
     pub wager: Option<bool>,
+    /// Lease paid tonight on rough sea.
+    #[serde(default)]
+    pub lease: u32,
     /// Day records broken today, one bit per [`DayRecord`].
     #[serde(default)]
     pub records: u8,
@@ -1972,6 +1977,12 @@ pub struct Town {
     /// What Nili has put on the table for the running wager.
     #[serde(default)]
     pub staked: u32,
+    /// This harbor is played on rough sea, see [`crate::storm`].
+    #[serde(default)]
+    pub rough: bool,
+    /// Lease that could not be paid yet.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub owed: u32,
 }
 
 /// How many quests of the chain are open at the same time.
@@ -2212,6 +2223,15 @@ impl Town {
             && self.wager_terms(chapter, true).is_some()
     }
 
+    /// What daring twice as much would mean: the target, the prize and the stake.
+    pub fn dare(&self, chapter: &Chapter) -> Option<(u32, u32, u32)> {
+        let terms = self
+            .wager_terms(chapter, true)
+            .filter(|_| self.can_dare(chapter))?;
+        let stake = self.stake(true);
+        Some((terms.progress(&Default::default()).1, stake * 2, stake))
+    }
+
     /// Later harbors play for more, and so does a full purse: a bold wager is always
     /// about at least a quarter of it.
     fn stake(&self, bold: bool) -> u32 {
@@ -2383,6 +2403,8 @@ impl Town {
             wager: 0,
             bold: false,
             staked: 0,
+            rough: false,
+            owed: 0,
         }
     }
 
@@ -2627,6 +2649,7 @@ impl Town {
         if !self.planning()
             || !is_open(chapter, lot)
             || self.lots[lot].is_some()
+            || self.owed > 0
             || self.coins < self.build_cost(kind)
             || !chapter.allowed().contains(&kind)
         {
@@ -2645,7 +2668,7 @@ impl Town {
             return false;
         };
         let cost = self.upgrade_cost(building);
-        if building.level >= MAX_LEVEL || self.coins < cost {
+        if building.level >= MAX_LEVEL || self.owed > 0 || self.coins < cost {
             return false;
         }
         self.coins -= cost;
@@ -3085,6 +3108,7 @@ impl Town {
         for (i, visit) in visitors.iter_mut().enumerate() {
             visit.at = 6.0 + (i as f32 / total) * (chapter.day_seconds() - 8.4);
         }
+        self.fill_purses(&mut visitors);
         visitors
     }
 
@@ -3521,6 +3545,7 @@ impl Town {
             0
         };
         self.totals.add(&tally);
+        let lease = self.lease();
         self.last_day = Some(tally.clone());
         let contract_bonus = contract.map_or(0, |goal| {
             let (have, need) = goal.progress(&tally);
@@ -3530,9 +3555,12 @@ impl Town {
                 0
             }
         });
-        let grant = 6
-            + u32::from(tally.served_total() == 0) * 3
-            + 5 * self.keepsakes(Keepsake::Savings)
+        // On rough sea nobody helps out.
+        let grant = if self.rough {
+            0
+        } else {
+            6 + u32::from(tally.served_total() == 0) * 3
+        } + 5 * self.keepsakes(Keepsake::Savings)
             + contract_bonus;
         let wager = wager.map(|goal| {
             let (have, need) = goal.progress(&tally);
@@ -3544,7 +3572,9 @@ impl Town {
             Some(false) => self.coins = self.coins.saturating_sub(self.wager_stake()),
             None => {}
         }
+        let lease = self.pay_lease(lease);
         self.phase = Phase::Report(Box::new(Report {
+            lease,
             tally,
             grant,
             stars: 0,
@@ -3555,6 +3585,8 @@ impl Town {
         if chapter
             .objectives(self.chapter)
             .all(|goal| self.goal(goal).0 >= goal.target())
+            // Nobody sails off with an unpaid lease.
+            && self.owed == 0
             && let Phase::Report(report) = &mut self.phase
         {
             report.stars = 1
@@ -3825,7 +3857,7 @@ impl Town {
             };
             value >= need
         });
-        if !complete {
+        if !complete || !self.covers_lease() {
             return 0;
         }
         let favors = self.totals.favors
@@ -5419,6 +5451,110 @@ mod tests {
             "Unfinished routes: {}",
             failures.join("\n")
         );
+    }
+
+    /// Plays a harbor on rough sea and returns the last day, the stars, the evenings with
+    /// open lease and the fullest purse. The careful player sets the lease aside and looks
+    /// at the purses; the careless one spends everything and always asks for the most.
+    fn storm_run(i: usize, careful: bool, days: u32) -> (u32, u8, u32, u32) {
+        let chapter = &CHAPTERS[i];
+        let mut town = Town::rough(i, chapter);
+        let layout = reference_layout(i, chapter);
+        let (mut debts, mut peak) = (0, 0);
+        for _ in 0..days {
+            let reserve = if careful { town.due() * 7 / 10 } else { 0 };
+            let kept = reserve.min(town.coins);
+            town.coins -= kept;
+            if town.owed == 0 {
+                prepare_market(&mut town, chapter, &layout);
+                improve_objectives(&mut town, chapter);
+                // With money to spare everything grows, like in the calm run.
+                // Late on, a second shop of the same kind makes room for one that is missing.
+                for &(lot, kind) in &layout {
+                    if town.day > chapter.par
+                        && town.count(kind) == 0
+                        && let Some(old) = town.lots[lot].filter(|old| town.count(old.kind) > 1)
+                        && town.coins + old.refund() >= town.build_cost(kind)
+                    {
+                        town.remove(lot);
+                        town.build(chapter, lot, kind);
+                    }
+                }
+                let placed = town.day > chapter.par
+                    || layout.iter().all(|&(lot, _)| town.lots[lot].is_some());
+                for lot in 0..LOTS {
+                    if placed && town.day >= 3 && town.coins > 60 {
+                        town.upgrade(lot);
+                    }
+                }
+            }
+            town.coins += kept;
+            peak = peak.max(town.coins);
+            let mut best: Option<(f64, Town)> = None;
+            let policies = if chapter.harbor_plans() {
+                &HarborPlan::ALL[..]
+            } else {
+                &[HarborPlan::Regular]
+            };
+            for (&policy, tariff) in policies
+                .iter()
+                .flat_map(|policy| Price::ALL.map(|tariff| (policy, tariff)))
+                // The careless always ask for the most.
+                .filter(|(_, tariff)| careful || *tariff == Price::Fine)
+            {
+                let next = play_market(town.clone(), chapter, policy, tariff);
+                let progress: f64 = chapter
+                    .objectives(i)
+                    .map(|g| {
+                        let ((old, need), (new, _)) = (town.goal(g), next.goal(g));
+                        f64::from(new.min(need).saturating_sub(old.min(need))) / f64::from(need)
+                    })
+                    .sum();
+                let score = progress * 2400.0 + f64::from(next.coins) - 3.0 * f64::from(next.owed);
+                if best.as_ref().is_none_or(|(prior, _)| score > *prior) {
+                    best = Some((score, next));
+                }
+            }
+            town = best.unwrap().1;
+            debts += u32::from(town.owed > 0);
+            let Phase::Report(report) = &town.phase else {
+                unreachable!()
+            };
+            if report.stars > 0 {
+                return (town.day, report.stars, debts, peak);
+            }
+            town.advance();
+        }
+        (days, 0, debts, peak)
+    }
+
+    #[test]
+    fn rough_sea_can_be_won_by_careful_players_and_squeezes_careless_ones() {
+        let mut lost = Vec::new();
+        let (mut debts, mut failures) = (0, 0);
+        for (i, chapter) in CHAPTERS.iter().enumerate().skip(1) {
+            let days = chapter.par + 12;
+            let (_, stars, slips, peak) = storm_run(i, true, days);
+            assert_eq!(
+                slips, 0,
+                "{}: saving keeps you out of debt",
+                chapter.district
+            );
+            assert!(
+                peak < 400,
+                "{}: {peak} coins are not scarce",
+                chapter.district
+            );
+            if stars == 0 {
+                lost.push(chapter.district);
+            }
+            let (_, stars, slips, _) = storm_run(i, false, days);
+            debts += u32::from(slips > 0);
+            failures += u32::from(stars == 0);
+        }
+        assert!(lost.is_empty(), "cannot be won: {lost:?}");
+        assert!(debts > 30, "only {debts} careless harbors fell into debt");
+        assert!(failures > 30, "only {failures} careless harbors failed");
     }
 
     #[test]

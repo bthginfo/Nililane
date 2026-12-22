@@ -100,10 +100,12 @@ pub enum Cosmetic {
     StarTurban,
     CaravanVeil,
     RoseFlask,
+    /// Only for those who finished a harbor on rough sea.
+    Souwester,
 }
 
 impl Cosmetic {
-    pub const ALL: [Self; 68] = [
+    pub const ALL: [Self; 69] = [
         Self::Sea,
         Self::Saffron,
         Self::Toga,
@@ -172,6 +174,7 @@ impl Cosmetic {
         Self::StarTurban,
         Self::CaravanVeil,
         Self::RoseFlask,
+        Self::Souwester,
     ];
 
     pub fn name(self) -> &'static str {
@@ -326,6 +329,9 @@ impl Cosmetic {
     }
 
     pub fn requires_chapter(self) -> Option<usize> {
+        if self == Self::Souwester {
+            return None;
+        }
         if let Some(item) = self.collection() {
             return Some(item.region.start() + item.stage);
         }
@@ -359,6 +365,9 @@ impl Cosmetic {
     }
 
     pub fn requires_adventure(self) -> Option<usize> {
+        if self == Self::Souwester {
+            return None;
+        }
         let item = self.collection()?;
         Some(item.region as usize * CORE_HARBORS + item.stage / 2)
     }
@@ -377,7 +386,7 @@ struct Collection {
     cost: u16,
 }
 
-const COLLECTION: [Collection; 25] = [
+const COLLECTION: [Collection; 26] = [
     Collection {
         name: "Meeres-Chiton",
         icon: "wear_aegean_chiton",
@@ -577,6 +586,14 @@ const COLLECTION: [Collection; 25] = [
         category: Category::Accessory,
         stage: 16,
         cost: 9,
+    },
+    Collection {
+        name: "Südwester",
+        icon: "wear_souwester",
+        region: Region::Greece,
+        category: Category::Head,
+        stage: 0,
+        cost: 4,
     },
 ];
 

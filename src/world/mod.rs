@@ -948,6 +948,11 @@ pub fn animate(
         reveal: walker
             .filter(|_| !wardrobe)
             .map(|nili| (motion::controlled_position(nili) * 16.0).round() / 16.0),
+        stage: game
+            .round
+            .as_ref()
+            .and_then(|round| round.stage())
+            .map(|(middle, half)| Vec3::new(middle.x, half, middle.y)),
     };
     let exposure = 0.49 + bright * 0.51;
     ambient.color = if night {

@@ -65,6 +65,9 @@ pub struct Record {
     pub best_day: u32,
     #[serde(default)]
     pub best_income: u32,
+    /// Most stars earned on rough sea.
+    #[serde(default)]
+    pub storm: u8,
 }
 
 #[derive(Resource, Deserialize, Serialize)]
@@ -84,6 +87,9 @@ pub struct Campaign {
     music: bool,
     sounds: bool,
     pub large_ui: bool,
+    /// The next harbor starts on rough sea.
+    #[serde(default)]
+    rough_sea: bool,
     #[serde(default, skip_serializing_if = "Wardrobe::is_empty")]
     pub wardrobe: Wardrobe,
     /// What Nili has done over the whole journey, for the medals.
@@ -112,6 +118,7 @@ impl Default for Campaign {
             music: true,
             sounds: true,
             large_ui: false,
+            rough_sea: false,
             wardrobe: Wardrobe::default(),
             feats: Feats::default(),
             album: Album::default(),
@@ -346,6 +353,40 @@ impl Campaign {
         }
     }
 
+    /// Books the stars of a harbor that was finished on rough sea.
+    pub fn record_storm(&mut self, chapter: usize, stars: u8) {
+        if !self.in_tutorial() {
+            let record = &mut self.records[chapter];
+            record.storm = record.storm.max(stars);
+        }
+    }
+
+    /// Harbors finished on rough sea.
+    pub fn storms(&self) -> usize {
+        self.records.iter().filter(|r| r.storm > 0).count()
+    }
+
+    /// Rough sea is for those who have brought one harbor to an end.
+    pub fn may_be_rough(&self) -> bool {
+        self.records.iter().any(|record| record.stars > 0)
+    }
+
+    pub fn rough_sea(&self) -> bool {
+        self.rough_sea && self.may_be_rough()
+    }
+
+    pub fn toggle_rough_sea(&mut self) {
+        self.rough_sea = !self.rough_sea && self.may_be_rough();
+    }
+
+    /// Whether the unfinished harbor of this chapter is on rough sea.
+    pub fn rough_town(&self, chapter: usize) -> bool {
+        self.town
+            .iter()
+            .chain(&self.moored)
+            .any(|town| town.chapter == chapter && town.rough)
+    }
+
     pub fn record_income(&mut self, chapter: usize, income: u32) {
         if !self.in_tutorial() {
             let record = &mut self.records[chapter];
@@ -380,7 +421,7 @@ impl Campaign {
         let earned = self
             .records
             .iter()
-            .map(|record| u16::from(record.stars.min(3)))
+            .map(|record| u16::from(record.stars.min(3)) + u16::from(record.storm.min(3)))
             .sum::<u16>();
         let welcome = u16::from(self.feats.welcomed) * medals::WELCOME;
         (earned
@@ -408,6 +449,9 @@ impl Campaign {
     }
 
     pub fn cosmetic_available(&self, item: Cosmetic) -> bool {
+        if item == Cosmetic::Souwester {
+            return self.wardrobe.owns(item) || self.storms() > 0;
+        }
         self.wardrobe.owns(item)
             || item
                 .requires_adventure()

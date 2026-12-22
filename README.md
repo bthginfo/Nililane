@@ -212,12 +212,12 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
   du in diesem Hafen arbeitest.
 - **Tagesextras.** Neu sind Trinkgeld sammeln, gute Laune halten und Touren
   erledigen.
-- **Medaillen.** Zwölf Medaillen in Bronze, Silber und Gold zählen über die
+- **Medaillen.** 15 Medaillen in Bronze, Silber und Gold zählen über die
   ganze Reise. Jede Stufe bringt Sterne für die Garderobe.
 
 ![Titus bedankt sich und bietet drei Andenken zur Wahl an](docs/bilder/andenken.jpg)
 
-![Nilis zwölf Medaillen mit Fortschritt und Sternen](docs/bilder/medaillen.jpg)
+![Nilis Medaillen mit Fortschritt und Sternen](docs/bilder/medaillen.jpg)
 
 **Mehr zu tun in der Gasse**
 
@@ -231,15 +231,47 @@ Diese Änderungen stecken im Quellcode und noch in keinem Android-Paket.
 - **Gassenspiele.** Mehrmals am Tag lädt ein Schild zum Mitspielen ein. Es
   gibt acht Spiele, darunter Angeln, Verstecken, Tanzen und Obstregen. An
   jedem Tag kommen andere, das erste schon am ersten Morgen.
+- **Ein eigenes Spiel je Region.** Dazu kommt eins, das es nur dort gibt:
+  - Griechenland: **Volle Krüge** tragen, ohne dass es schwappt.
+  - Rom: ein **Mosaik** in der gezeigten Reihenfolge abschreiten.
+  - Japan: als **Laternenwacht** alle Lichter am Leuchten halten.
+  - Norden: eine **Schneeballschlacht** gegen fahrende Schneemänner.
+  - Oasen: den Geist in der richtigen **Wunderlampe** finden.
 - **Zwischenfälle mit Folgen.** Bei Brand, Scherben oder losem Sonnensegel
   verkauft der Laden nichts, bis Nili hilft. Schnelle Hilfe bringt mehr ein.
 - **Nilis Wette.** Morgens kannst du auf ein schwereres Tagesziel wetten und
   es dann noch einmal kühner versuchen. Der Einsatz wächst mit deiner Kasse.
 - **Klare Fenster.** Läden und Abendbericht zeigen das Wichtigste. „?“ blendet
   alle Zahlen ein.
-- **Album.** Funde aus Gassen und Inseln sammelt Nili in einem Album.
+- **Album.** 45 Funde aus Gassen und Inseln sammelt Nili in einem Album. Der
+  Fund aus dem eigenen Spiel jeder Region bringt extra Sterne.
+
+![Nili schaut in Rom zu, welche der sechs bunten Mosaiksteine aufleuchten](docs/bilder/mosaik.jpg)
 
 ![Nili angelt auf dem Steg von Tusculum](docs/bilder/angeln.jpg)
+
+**Raue See, der schwere Modus**
+
+Nach dem ersten fertigen Hafen lässt sich auf der Kampagnenkarte neben
+„Ablegen“ die **Raue See** einschalten. Sie gilt für den nächsten Hafen, den du
+beginnst.
+
+- Du startest mit drei Vierteln des Geldes, ohne Reisebonus und ohne
+  abendliches Hafengeld.
+- Ab dem zweiten Abend ist **Pacht** fällig: ein Zehntel vom Wert der Gebäude
+  und ein Teil der Einnahmen vom Vortag, soweit sie über 50 liegen. Der Anteil
+  beginnt bei 40 %, ist in späteren Häfen höher und steigt vom vierten bis
+  siebten Tag. Morgens steht da, wie sich die Pacht zusammensetzt.
+- Reicht das Geld nicht, bleibt der Rest offen. Bis er bezahlt ist, kannst du
+  nicht bauen und den Hafen nicht abschließen.
+- Jeden Tag spart eine andere Altersgruppe, und eine zahlt gern mehr. Der
+  Laden sagt nicht mehr voraus, was ein Preis einbringt.
+- Dafür gibt es noch einmal bis zu drei Sterne je Hafen, die Medaille
+  „Sturmfest“ und einen Südwester für Nili.
+- Wird es zu viel, führt „Raue See verlassen“ im Menü zurück in ruhiges
+  Wasser. Abenteuerinseln haben keinen schweren Modus.
+
+![Kampagnenkarte mit eingeschalteter Rauer See](docs/bilder/raue-see.jpg)
 
 **Mehr zu tun auf den Inseln**
 

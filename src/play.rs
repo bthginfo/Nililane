@@ -1,6 +1,7 @@
 //! Street games: short, playful breaks between the errands of a day. Each one asks for
-//! something different, from a steady hand while fishing to herding runaway hens. They
-//! only ever pay; ignoring them costs nothing.
+//! something different, from a steady hand while fishing to herding runaway hens, and
+//! every region has one that is played nowhere else. They only ever pay; ignoring them
+//! costs nothing.
 
 use std::f32::consts::TAU;
 
@@ -8,13 +9,17 @@ use bevy::prelude::*;
 
 use crate::{
     adventure::unit,
-    campaign::{Chapter, Goal},
+    campaign::{CHAPTERS, Chapter, Goal, Region},
     layout::{LOT_SPACING, Layout},
     model::{Phase, QuestState, Town},
     patrons::Keepsake,
 };
 
-pub const KINDS: usize = 8;
+pub const KINDS: usize = 13;
+/// The games that are played in every region.
+pub const COMMON: usize = 8;
+/// What a region plays: the common games and one of its own.
+pub const LOCAL: usize = COMMON + 1;
 /// Games that come up on one day.
 pub const SLOTS: usize = 3;
 /// How long the result stays on the screen.
@@ -38,6 +43,16 @@ pub enum Play {
     Dance,
     Orchard,
     Hens,
+    /// Greece: carrying water without spilling it.
+    Pitcher,
+    /// Rome: remembering an order of tiles.
+    Mosaic,
+    /// Japan: keeping lanterns alight.
+    Lanterns,
+    /// The north: snowballs at sliding snowmen.
+    Snow,
+    /// The oases: watching the lamp with the genie.
+    Lamps,
 }
 
 impl Play {
@@ -50,7 +65,33 @@ impl Play {
         Self::Dance,
         Self::Orchard,
         Self::Hens,
+        Self::Pitcher,
+        Self::Mosaic,
+        Self::Lanterns,
+        Self::Snow,
+        Self::Lamps,
     ];
+
+    /// The game that only this region plays.
+    pub fn of(region: Region) -> Self {
+        Self::ALL[COMMON + region as usize]
+    }
+
+    /// All games of a region, its own one last.
+    pub fn local(region: Region) -> [Self; LOCAL] {
+        std::array::from_fn(|n| {
+            if n < COMMON {
+                Self::ALL[n]
+            } else {
+                Self::of(region)
+            }
+        })
+    }
+
+    /// Its place among the games of a region.
+    pub fn seat(self) -> usize {
+        (self as usize).min(COMMON)
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -62,6 +103,11 @@ impl Play {
             Self::Dance => "Tanz im Takt",
             Self::Orchard => "Obstregen",
             Self::Hens => "Ausgebüxt",
+            Self::Pitcher => "Volle Krüge",
+            Self::Mosaic => "Mosaik",
+            Self::Lanterns => "Laternenwacht",
+            Self::Snow => "Schneeballschlacht",
+            Self::Lamps => "Wunderlampe",
         }
     }
 
@@ -76,6 +122,13 @@ impl Play {
             Self::Dance => "Klatsch, wenn die Note im Kreis ist!",
             Self::Orchard => "Fang das Obst auf, aber nicht das faule!",
             Self::Hens => "Treib die Hühner in den Kreis!",
+            Self::Pitcher => {
+                "Hol Wasser am Brunnen und trag es zum Pfeil. Langsam, sonst schwappt es!"
+            }
+            Self::Mosaic => "Merk dir die Steine und tritt sie in dieser Reihenfolge!",
+            Self::Lanterns => "Lauf zu Laternen, die flackern! Auch dunkle gehen wieder an.",
+            Self::Snow => "Wirf, kurz bevor ein Schneemann vor dir ist!",
+            Self::Lamps => "Schau genau hin: In welcher Lampe steckt der Geist?",
         }
     }
 
@@ -86,6 +139,9 @@ impl Play {
             Self::Hide => Some("Nachsehen"),
             Self::Dig => Some("Graben"),
             Self::Dance => Some("Klatschen"),
+            Self::Mosaic => Some("Auftreten"),
+            Self::Snow => Some("Werfen"),
+            Self::Lamps => Some("Reiben"),
             _ => None,
         }
     }
@@ -101,6 +157,11 @@ impl Play {
             Self::Dance => "play_dance",
             Self::Orchard => "play_orchard",
             Self::Hens => "play_hens",
+            Self::Pitcher => "play_pitcher",
+            Self::Mosaic => "play_mosaic",
+            Self::Lanterns => "play_lanterns",
+            Self::Snow => "play_snow",
+            Self::Lamps => "play_lamps",
         }
     }
 
@@ -115,6 +176,11 @@ impl Play {
             Self::Dance => "Im Takt tanzen",
             Self::Orchard => "Obst auffangen",
             Self::Hens => "Hühner einfangen",
+            Self::Pitcher => "Volle Krüge tragen",
+            Self::Mosaic => "Ein Mosaik nachlaufen",
+            Self::Lanterns => "Laternen hüten",
+            Self::Snow => "Schneemänner treffen",
+            Self::Lamps => "Den Lampengeist finden",
         }
     }
 
@@ -128,6 +194,11 @@ impl Play {
             Self::Dance => 16.0,
             Self::Orchard => 25.0,
             Self::Hens => 40.0,
+            Self::Pitcher => 34.0,
+            Self::Mosaic => 52.0,
+            Self::Lanterns => 26.0,
+            Self::Snow => 32.0,
+            Self::Lamps => 50.0,
         }
     }
 
@@ -148,20 +219,45 @@ pub struct Offer {
     pub at: Vec2,
 }
 
-/// Every harbor has its own order; all eight games come up before one returns.
-fn order(chapter: usize) -> [Play; KINDS] {
-    let mut order = std::array::from_fn(|n| Play::ALL[n * 3 % KINDS]);
-    if chapter > 0 {
-        crate::tips::shuffle(&mut order, chapter as u32 * 977);
+/// Every harbor has its own order; all nine games come up before one returns. Later
+/// rounds are mixed anew, and the game of the region never waits longer than a day.
+fn order(chapter: usize, round: usize) -> [Play; LOCAL] {
+    let local = Play::local(CHAPTERS[chapter].region);
+    let mut order: [Play; LOCAL] = std::array::from_fn(|n| {
+        if n < COMMON {
+            local[n * 3 % COMMON]
+        } else {
+            local[n]
+        }
+    });
+    for turn in 0..=round {
+        let last: [Play; SLOTS] = std::array::from_fn(|n| order[LOCAL - SLOTS + n]);
+        if chapter + turn > 0 {
+            crate::tips::shuffle(&mut order[..COMMON], (chapter * 977 + turn * 53) as u32);
+        }
+        if turn > 0 {
+            // What was just played comes last.
+            order.sort_by_key(|play| last.contains(play));
+        }
+        let own = order.iter().position(|play| play.seat() == COMMON);
+        // The very first morning in Greece stays with what everybody knows.
+        let first = if chapter + turn == 0 {
+            SLOTS
+        } else {
+            chapter % SLOTS
+        };
+        if let Some(own) = own {
+            order.swap(own, first);
+        }
     }
     order
 }
 
 /// The games of one day. They change daily, and a quest gets its game every day.
 pub fn plan(town: &Town, chapter: &Chapter) -> [Play; SLOTS] {
-    let start = town.day as usize * 3;
-    let order = order(town.chapter);
-    let mut plays = std::array::from_fn(|slot| order[(start + slot) % KINDS]);
+    let start = (town.day as usize - 1) * SLOTS;
+    let order = order(town.chapter, start / LOCAL);
+    let mut plays = std::array::from_fn(|slot| order[start % LOCAL + slot]);
     let wanted = town
         .quests(chapter)
         .into_iter()
@@ -248,6 +344,19 @@ pub enum Thing {
     Float,
     Fish,
     Drum,
+    Spring,
+    Vat,
+    Jug,
+    Puddle,
+    Tile(u8),
+    Lantern,
+    DarkLantern,
+    Snowman,
+    GoldSnowman,
+    Snowball,
+    SnowPile,
+    Lamp,
+    Genie,
 }
 
 /// Something that lies, stands or flies about in the lane for a game.
@@ -308,6 +417,8 @@ pub enum Gauge {
     },
     /// 0 is freezing, 1 is burning hot.
     Warm(f32),
+    /// How high the water swings in the jug; above [`BRIM`] it spills.
+    Slosh(f32),
     /// Notes on their way to the ring at 0; everything up to 1 is visible.
     Notes(Vec<f32>),
 }
@@ -320,6 +431,15 @@ enum Line {
     Bite(f32),
     /// The catch is shown.
     Show(f32),
+}
+
+/// Games in which first something is shown and then Nili has to answer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Turn {
+    /// Shown for this long; negative while still waiting.
+    Show(f32),
+    Answer,
+    Rest(f32),
 }
 
 pub struct Round {
@@ -344,6 +464,15 @@ pub struct Round {
     /// Whether the button does something where Nili stands.
     pub near: bool,
     limit: f32,
+    turn: Turn,
+    /// The tiles in their order, or the place of every lamp.
+    row: Vec<usize>,
+    /// Two lamps changing places, and how far they are.
+    swap: Option<(usize, usize, f32)>,
+    /// Water in the jug, 0 to 1.
+    fill: f32,
+    wave: f32,
+    last: Vec2,
 }
 
 const DIG_COLUMNS: usize = 5;
@@ -358,6 +487,22 @@ const FRUITS: u32 = 18;
 const PEN: f32 = 1.15;
 /// Nili can look into a basket from this close.
 const LOOK: f32 = 1.25;
+const JUGS: u32 = 5;
+/// Water that swings higher than this spills.
+pub const BRIM: f32 = 0.62;
+pub const TILES: usize = 6;
+/// Every tile lights up for this long.
+const BEAT: f32 = 0.66;
+const LANTERNS: usize = 6;
+/// With less oil than this a lantern flickers.
+pub const FLICKER: f32 = 0.42;
+const SNOWMEN: u32 = 14;
+/// Time a snowball is in the air, however far Nili stands away.
+const FLIGHT: f32 = 0.42;
+/// Snowmen slide along the far side of the lane.
+const SLIDE: f32 = -1.15;
+const LAMPS: usize = 4;
+const LAMP_GAP: f32 = 1.9;
 
 impl Round {
     pub fn new(offer: Offer, layout: Layout, seed: u32) -> Self {
@@ -380,6 +525,12 @@ impl Round {
             busy: 0.0,
             near: true,
             limit: play.seconds(),
+            turn: Turn::Show(-0.7),
+            row: Vec::new(),
+            swap: None,
+            fill: 0.0,
+            wave: 0.0,
+            last: offer.at,
         };
         // Games that need room move away from the ends of the lane.
         let room = |half: f32| (round.reach - half).max(0.0);
@@ -470,6 +621,60 @@ impl Round {
                     round.bits.push(hen);
                 }
             }
+            Play::Pitcher => {
+                let half = 4.3_f32.min(round.reach);
+                round.centre.x = x.clamp(-room(half), room(half));
+                let side = if x > 0.0 { 1.0 } else { -1.0 };
+                let from = round.centre.x + side * half;
+                round
+                    .bits
+                    .push(Bit::new(Thing::Spring, Vec2::new(from, -0.55)));
+                for (n, far) in [0.42, 0.70, 0.98].into_iter().enumerate() {
+                    let z = if n % 2 == 0 { 0.35 } else { -1.10 };
+                    let at = Vec2::new(from - side * far * 2.0 * half, z);
+                    round.bits.push(Bit::new(Thing::Vat, at));
+                }
+                round.secret = 1;
+            }
+            Play::Mosaic => {
+                round.centre.x = x.clamp(-room(2.4), room(2.4));
+                for n in 0..TILES {
+                    let at = Vec2::new(
+                        round.centre.x + ((n % 3) as f32 - 1.0) * 1.8,
+                        // The houses in front would hide a row further down.
+                        (n / 3) as f32 * 1.4 - 1.15,
+                    );
+                    round.bits.push(Bit::new(Thing::Tile(n as u8), at));
+                }
+                round.lay_order();
+            }
+            Play::Lanterns => {
+                let half = 4.6_f32.min(round.reach);
+                round.centre.x = x.clamp(-room(half), room(half));
+                for n in 0..LANTERNS {
+                    let t = n as f32 / (LANTERNS - 1) as f32 * 2.0 - 1.0;
+                    let z = if n % 2 == 0 { -1.10 } else { 0.50 };
+                    let at = Vec2::new(round.centre.x + t * half, z);
+                    let mut lantern = Bit::new(Thing::Lantern, at);
+                    // They burn down one after the other, not all at once.
+                    lantern.size = 0.62 + 0.38 * round.roll(n as u32 + 5);
+                    round.bits.push(lantern);
+                }
+            }
+            Play::Snow => {
+                round.centre.x = x.clamp(-room(4.6), room(4.6));
+            }
+            Play::Lamps => {
+                let half = LAMP_GAP * 1.5 + 0.4;
+                round.centre.x = x.clamp(-room(half), room(half));
+                round.row = (0..LAMPS).collect();
+                for n in 0..LAMPS {
+                    let at = round.lamp_place(n);
+                    round.bits.push(Bit::new(Thing::Lamp, at));
+                }
+                round.bits.push(Bit::new(Thing::Genie, round.centre));
+                round.hide_genie();
+            }
         }
         round
     }
@@ -502,6 +707,11 @@ impl Round {
             Play::Dance => [10, 18, 25],
             Play::Orchard => [5, 9, 13],
             Play::Hens => [1, 2, 3],
+            Play::Pitcher => [18, 33, 43],
+            Play::Mosaic => [1, 2, 3],
+            Play::Lanterns => [2, 4, 6],
+            Play::Snow => [3, 6, 9],
+            Play::Lamps => [1, 2, 3],
         }
     }
 
@@ -523,9 +733,25 @@ impl Round {
                 left => format!("Noch {left} Versuche"),
             },
             Play::Race => format!("Fähnchen {} von {FLAGS}", self.count),
+            Play::Dance | Play::Snow if self.score == 1 => "1 Punkt".into(),
             Play::Dance => format!("{} Punkte", self.score),
             Play::Orchard => format!("{} im Korb", self.score),
             Play::Hens => format!("{} von {HENS} im Kreis", self.score),
+            Play::Pitcher => format!(
+                "Krug {} von {JUGS} · {} Liter",
+                (self.count + 1).min(JUGS),
+                self.score
+            ),
+            Play::Mosaic => match self.turn {
+                Turn::Answer => format!("Stein {} von {}", self.count + 1, self.row.len()),
+                _ => format!("Schau zu: {} Steine", self.row.len()),
+            },
+            Play::Lanterns => format!("{} von {LANTERNS} leuchten", self.alight()),
+            Play::Snow => format!("{} Punkte", self.score),
+            Play::Lamps => match self.turn {
+                Turn::Answer => "Welche Lampe ist es?".into(),
+                _ => format!("Runde {} von 3", (self.count + 1).min(3)),
+            },
         }
     }
 
@@ -546,6 +772,7 @@ impl Round {
                 let near = self.bits[self.secret].at.distance(nili);
                 Gauge::Warm((1.0 - (near - 0.7) / 6.0).clamp(0.0, 1.0))
             }
+            (Play::Pitcher, _) => Gauge::Slosh(if self.fill > 0.0 { self.wave } else { 0.0 }),
             (Play::Dance, _) => Gauge::Notes(
                 self.notes
                     .iter()
@@ -584,7 +811,89 @@ impl Round {
     }
 
     fn in_reach(&self, nili: Vec2) -> bool {
-        self.play != Play::Hide || self.closest(Thing::Basket, nili, LOOK).is_some()
+        match self.play {
+            Play::Hide => self.closest(Thing::Basket, nili, LOOK).is_some(),
+            Play::Mosaic => self.tile(nili).is_some(),
+            Play::Lamps => self.closest(Thing::Lamp, nili, LOOK).is_some(),
+            _ => true,
+        }
+    }
+
+    /// The strip of street that the houses in front must not hide: x and z of its middle
+    /// and half its width.
+    pub fn stage(&self) -> Option<(Vec2, f32)> {
+        (self.play == Play::Mosaic).then(|| (Vec2::new(self.centre.x, 0.35), 1.9))
+    }
+
+    /// Where Nili waits while something is shown, so that she hides nothing.
+    pub fn watching(&self) -> Option<Vec2> {
+        if self.over.is_some() || !matches!(self.turn, Turn::Show(_)) {
+            return None;
+        }
+        match self.play {
+            Play::Mosaic => {
+                let left = self.centre.x - 3.1;
+                let x = if left < -self.reach {
+                    self.centre.x + 3.1
+                } else {
+                    left
+                };
+                Some(Vec2::new(x, -0.5))
+            }
+            Play::Lamps => Some(Vec2::new(self.centre.x, -1.40)),
+            _ => None,
+        }
+    }
+
+    /// An arrow in the air over the thing that needs Nili now, with its height.
+    pub fn arrow(&self) -> Option<(Vec2, f32)> {
+        if self.over.is_some() {
+            return None;
+        }
+        match self.play {
+            Play::Pitcher => self
+                .beacon()
+                .map(|at| (at, if self.fill > 0.0 { 1.20 } else { 0.90 })),
+            Play::Lanterns => self
+                .bits
+                .iter()
+                .filter(|bit| !bit.done && bit.size < FLICKER)
+                .min_by(|a, b| a.size.total_cmp(&b.size))
+                .map(|bit| (bit.at, 1.08)),
+            _ => None,
+        }
+    }
+
+    /// The place that shines out to Nili: where to run next.
+    pub fn beacon(&self) -> Option<Vec2> {
+        match self.play {
+            Play::Pitcher if self.over.is_none() => {
+                Some(self.bits[if self.fill > 0.0 { self.secret } else { 0 }].at)
+            }
+            _ => self
+                .bits
+                .iter()
+                .find(|bit| matches!(bit.thing, Thing::NextFlag | Thing::Treasure))
+                .map(|bit| bit.at),
+        }
+    }
+
+    /// How brightly something shines, 0 to 1.
+    pub fn shine(&self, bit: &Bit) -> f32 {
+        match bit.thing {
+            Thing::Lantern if bit.size < FLICKER && (self.age * 5.0).fract() < 0.45 => 0.15,
+            Thing::Lantern => 0.30 + 0.70 * bit.size,
+            Thing::Tile(_) if bit.done => 1.0,
+            Thing::Genie if !bit.done => 0.8,
+            _ => 0.0,
+        }
+    }
+
+    fn alight(&self) -> u32 {
+        self.bits
+            .iter()
+            .filter(|bit| bit.thing == Thing::Lantern)
+            .count() as u32
     }
 
     /// Whether Nili is digging, looking into a basket or pulling at the rod.
@@ -624,11 +933,20 @@ impl Round {
             Play::Dance => self.dance(nili, act, &mut say),
             Play::Orchard => self.pluck(nili, dt, &mut say),
             Play::Hens => self.herd(nili, dt, &mut say),
+            Play::Pitcher => self.pour(nili, dt, &mut say),
+            Play::Mosaic => self.tread(nili, act, dt, &mut say),
+            Play::Lanterns => self.kindle(nili, dt, &mut say),
+            Play::Snow => self.throw(nili, act, dt, &mut say),
+            Play::Lamps => self.rub(nili, act, dt, &mut say),
         };
+        self.last = nili;
         if ended || self.left() <= 0.0 {
             // Most of the flags are worth a star, even if time ran out.
             if self.play == Play::Race && self.score == 0 && self.count >= 5 {
                 self.score = 1;
+            }
+            if self.play == Play::Lanterns {
+                self.score = self.alight();
             }
             self.over = Some(0.0);
         }
@@ -1001,6 +1319,396 @@ impl Round {
         }
         self.score >= HENS
     }
+
+    /// Nili fills the jug at the spring and empties it into the amphora that shines.
+    fn pour(&mut self, nili: Vec2, dt: f32, say: &mut impl FnMut(Vec2, f32, String, Tone)) -> bool {
+        let speed = (nili.distance(self.last) / dt.max(1e-4)).min(7.0);
+        let swing = speed / 4.55;
+        // The water needs a moment to rise and calms down a little faster.
+        let rate = if swing > self.wave { 2.4 } else { 4.2 };
+        self.wave += (swing - self.wave) * (dt * rate).min(1.0);
+        if self.fill <= 0.0 {
+            if self.bits[0].at.distance(nili) < 1.15 {
+                self.fill = 1.0;
+                self.wave = 0.0;
+                self.bits.push(Bit::new(Thing::Jug, nili));
+                say(nili, 1.9, "Voll!".into(), Tone::Tap);
+            }
+            return false;
+        }
+        if self.wave > BRIM {
+            self.fill = (self.fill - (self.wave - BRIM) * dt * 1.7).max(0.05);
+            self.busy_drops(nili, dt);
+        }
+        if let Some(jug) = self.bits.iter_mut().find(|bit| bit.thing == Thing::Jug) {
+            jug.at = nili;
+            jug.height = 1.50;
+            jug.size = self.wave;
+        }
+        if self.bits[self.secret].at.distance(nili) < 1.0 {
+            let litres = (self.fill * 10.0).round() as u32;
+            self.score += litres;
+            self.count += 1;
+            self.fill = 0.0;
+            self.bits[self.secret].age = 0.0;
+            say(
+                self.bits[self.secret].at,
+                1.3,
+                format!("+{litres}"),
+                if litres >= 9 { Tone::Great } else { Tone::Good },
+            );
+            self.bits.retain(|bit| bit.thing != Thing::Jug);
+            // Near, middle, far and back again.
+            self.secret = [1, 2, 3, 2, 1][self.count as usize % 5];
+        }
+        // The wrong amphora: say where to go instead of nothing at all.
+        let wrong = self.fill > 0.0
+            && self
+                .bits
+                .iter()
+                .any(|bit| bit.thing == Thing::Vat && bit.at.distance(nili) < 0.95);
+        let told = self.notes.last().is_some_and(|(at, _)| self.age - at < 3.0);
+        if wrong && !told && self.wave < 0.35 {
+            self.notes.push((self.age, true));
+            say(nili, 1.9, "Weiter zum Pfeil!".into(), Tone::Tap);
+        }
+        self.count >= JUGS
+    }
+
+    /// Leaves puddles where the water went over the rim.
+    fn busy_drops(&mut self, nili: Vec2, dt: f32) {
+        let last = self
+            .bits
+            .iter()
+            .filter(|bit| bit.thing == Thing::Puddle)
+            .map(|bit| bit.age)
+            .fold(f32::MAX, f32::min);
+        if last > 0.22 + dt {
+            self.bits.push(Bit::new(Thing::Puddle, nili));
+        }
+        self.bits
+            .retain(|bit| bit.thing != Thing::Puddle || bit.age < 2.2);
+    }
+
+    /// A new order of tiles, one longer for every order Nili got right.
+    fn lay_order(&mut self) {
+        self.secret += 1;
+        let long = 3 + self.score as usize;
+        let mut at = self.pick(TILES, self.secret as u32 * 17);
+        self.row = vec![at];
+        for n in 1..long {
+            at = (at + 1 + self.pick(TILES - 1, (self.secret * 17 + n) as u32)) % TILES;
+            self.row.push(at);
+        }
+        self.count = 0;
+        self.turn = Turn::Show(-0.7);
+    }
+
+    fn tile(&self, nili: Vec2) -> Option<usize> {
+        (0..self.bits.len())
+            .map(|n| (n, self.bits[n].at.distance(nili)))
+            .filter(|&(_, far)| far <= 1.0)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(n, _)| n)
+    }
+
+    fn tread(
+        &mut self,
+        nili: Vec2,
+        act: bool,
+        dt: f32,
+        say: &mut impl FnMut(Vec2, f32, String, Tone),
+    ) -> bool {
+        for tile in &mut self.bits {
+            tile.done = false;
+        }
+        match self.turn {
+            Turn::Show(time) => {
+                let beat = time / BEAT;
+                if beat >= 0.0 && beat.fract() < 0.74 {
+                    self.bits[self.row[beat as usize]].done = true;
+                }
+                let next = time + dt;
+                self.turn = if next >= BEAT * self.row.len() as f32 {
+                    say(self.centre, 1.6, "Jetzt du!".into(), Tone::Tap);
+                    Turn::Answer
+                } else {
+                    Turn::Show(next)
+                };
+            }
+            Turn::Answer => {
+                for tile in &mut self.bits {
+                    tile.done = tile.size > 1.0 && tile.age < 0.35;
+                }
+                if act
+                    && self.busy <= 0.0
+                    && let Some(at) = self.tile(nili)
+                {
+                    self.busy = 0.22;
+                    let place = self.bits[at].at;
+                    if at == self.row[self.count as usize] {
+                        self.count += 1;
+                        self.bits[at].age = 0.0;
+                        self.bits[at].size = 1.01;
+                        if self.count as usize == self.row.len() {
+                            self.score += 1;
+                            say(place, 1.3, "Richtig!".into(), Tone::Great);
+                            self.turn = Turn::Rest(0.6);
+                        } else {
+                            say(place, 1.0, self.count.to_string(), Tone::Good);
+                        }
+                    } else {
+                        say(place, 1.2, "Falscher Stein".into(), Tone::Miss);
+                        self.notes.push((self.age, false));
+                        self.turn = Turn::Rest(0.6);
+                    }
+                }
+            }
+            Turn::Rest(left) if left > dt => self.turn = Turn::Rest(left - dt),
+            // Three mistakes end the game.
+            Turn::Rest(_) if self.score >= 3 || self.notes.len() >= 3 => return true,
+            Turn::Rest(_) => self.lay_order(),
+        }
+        false
+    }
+
+    /// Lanterns burn down faster and faster; Nili trims them by coming close.
+    fn kindle(
+        &mut self,
+        nili: Vec2,
+        dt: f32,
+        say: &mut impl FnMut(Vec2, f32, String, Tone),
+    ) -> bool {
+        let life = 8.2 - 3.4 * (self.age / self.limit);
+        for n in 0..self.bits.len() {
+            let whim = 0.82 + 0.36 * self.roll(n as u32 + 31);
+            let lantern = &mut self.bits[n];
+            if lantern.done {
+                // A spark lights it again, but only half full.
+                if lantern.age > 0.8 && lantern.at.distance(nili) < 1.0 {
+                    lantern.done = false;
+                    lantern.thing = Thing::Lantern;
+                    lantern.size = 0.60;
+                    lantern.age = 0.0;
+                    say(lantern.at, 1.4, "Wieder an!".into(), Tone::Good);
+                }
+                continue;
+            }
+            lantern.size -= dt * whim / life;
+            if lantern.size <= 0.0 {
+                lantern.done = true;
+                lantern.thing = Thing::DarkLantern;
+                lantern.age = 0.0;
+                say(lantern.at, 1.4, "Erloschen".into(), Tone::Miss);
+            } else if lantern.size < 0.86 && lantern.at.distance(nili) < 1.0 {
+                if lantern.size < FLICKER {
+                    say(lantern.at, 1.5, "Gerettet!".into(), Tone::Great);
+                } else if lantern.size < 0.65 {
+                    say(lantern.at, 1.4, "Hell!".into(), Tone::Good);
+                }
+                lantern.size = 1.0;
+                lantern.age = 0.0;
+            }
+        }
+        self.alight() == 0
+    }
+
+    /// How fast the `n`th snowman slides, to the right if positive.
+    fn slide(&self, n: u32) -> f32 {
+        let way = if self.roll(n * 5 + 1) < 0.5 {
+            -1.0
+        } else {
+            1.0
+        };
+        way * (1.2 + 0.9 * self.roll(n * 5 + 2) + if n % 5 == 4 { 0.6 } else { 0.0 })
+    }
+
+    fn throw(
+        &mut self,
+        nili: Vec2,
+        act: bool,
+        dt: f32,
+        say: &mut impl FnMut(Vec2, f32, String, Tone),
+    ) -> bool {
+        self.fill = (self.fill - dt).max(0.0);
+        if self.count < SNOWMEN && self.age > 0.3 + self.count as f32 * 1.9 {
+            let golden = self.count % 5 == 4;
+            let slide = self.slide(self.count);
+            let from = self.centre.x - slide.signum() * 4.6;
+            let mut man = Bit::new(
+                if golden {
+                    Thing::GoldSnowman
+                } else {
+                    Thing::Snowman
+                },
+                Vec2::new(from, SLIDE),
+            );
+            man.drive = Vec2::new(slide, 0.0);
+            self.bits.push(man);
+            self.count += 1;
+        }
+        if act && self.fill <= 0.0 {
+            self.fill = 0.38;
+            let mut ball = Bit::new(Thing::Snowball, nili);
+            ball.height = 0.9;
+            ball.drive = Vec2::new(0.0, (SLIDE - nili.y) / FLIGHT);
+            self.bits.push(ball);
+        }
+        let mut landed = Vec::new();
+        for bit in &mut self.bits {
+            match bit.thing {
+                Thing::Snowball if !bit.done => {
+                    bit.at += bit.drive * dt;
+                    let t = (bit.age / FLIGHT).min(1.0);
+                    bit.height = 0.9 - 0.4 * t + (t * std::f32::consts::PI).sin() * 0.45;
+                    if t >= 1.0 {
+                        bit.done = true;
+                        bit.thing = Thing::SnowPile;
+                        bit.age = 0.0;
+                        bit.height = 0.0;
+                        landed.push(bit.at);
+                    }
+                }
+                Thing::Snowman | Thing::GoldSnowman => bit.at += bit.drive * dt,
+                _ => {}
+            }
+        }
+        for at in landed {
+            let hit = self
+                .bits
+                .iter_mut()
+                .filter(|bit| matches!(bit.thing, Thing::Snowman | Thing::GoldSnowman))
+                .filter(|man| (man.at.x - at.x).abs() < 0.70)
+                .min_by(|a, b| (a.at.x - at.x).abs().total_cmp(&(b.at.x - at.x).abs()));
+            if let Some(man) = hit {
+                let golden = man.thing == Thing::GoldSnowman;
+                self.score += 1 + u32::from(golden);
+                man.thing = Thing::SnowPile;
+                man.done = true;
+                man.size = 1.7;
+                man.age = 0.0;
+                if golden {
+                    say(at, 1.4, "Volltreffer! +2".into(), Tone::Great);
+                } else {
+                    say(at, 1.3, "Treffer!".into(), Tone::Good);
+                }
+            } else {
+                say(at, 0.9, "Daneben".into(), Tone::Miss);
+            }
+        }
+        let edge = self.centre.x;
+        self.bits.retain(|bit| match bit.thing {
+            Thing::SnowPile => bit.age < 0.9,
+            Thing::Snowball => true,
+            _ => (bit.at.x - edge).abs() < 4.75,
+        });
+        self.count >= SNOWMEN && self.bits.is_empty()
+    }
+
+    fn lamp_place(&self, seat: usize) -> Vec2 {
+        Vec2::new(
+            self.centre.x + (seat as f32 - (LAMPS as f32 - 1.0) * 0.5) * LAMP_GAP,
+            -0.30,
+        )
+    }
+
+    fn hide_genie(&mut self) {
+        self.secret = self.pick(LAMPS, self.count * 7 + 3);
+        self.turn = Turn::Show(-0.4);
+        self.swap = None;
+        self.notes.clear();
+        self.show_genie();
+    }
+
+    fn show_genie(&mut self) {
+        let at = self.bits[self.secret].at;
+        let genie = &mut self.bits[LAMPS];
+        genie.at = at + Vec2::new(0.0, 0.02);
+        genie.age = 0.0;
+        genie.done = false;
+        genie.size = 1.0;
+        genie.height = 0.55;
+    }
+
+    fn rub(
+        &mut self,
+        nili: Vec2,
+        act: bool,
+        dt: f32,
+        say: &mut impl FnMut(Vec2, f32, String, Tone),
+    ) -> bool {
+        // The genie waves, then sinks into the lamp.
+        const HELLO: f32 = 1.5;
+        match self.turn {
+            Turn::Show(time) => {
+                self.turn = Turn::Show(time + dt);
+                let sink = ((time - HELLO + 0.5) / 0.5).clamp(0.0, 1.0);
+                self.bits[LAMPS].size = 1.0 - sink;
+                self.bits[LAMPS].height = 0.55 - 0.35 * sink;
+                if time < HELLO {
+                    return false;
+                }
+                self.bits[LAMPS].done = true;
+                let pace = [0.74, 0.60, 0.48][self.count.min(2) as usize];
+                let swaps = 3 + 2 * self.count;
+                let (a, b, t) = match self.swap {
+                    Some(swap) => swap,
+                    None if self.notes.len() as u32 >= swaps => {
+                        say(self.centre, 1.6, "Welche ist es?".into(), Tone::Tap);
+                        self.turn = Turn::Answer;
+                        return false;
+                    }
+                    None => {
+                        let n = self.count * 40 + self.notes.len() as u32 * 2;
+                        // Mostly the lamp that matters moves.
+                        let a = if self.roll(n + 11) < 0.7 {
+                            self.secret
+                        } else {
+                            self.pick(LAMPS, n + 12)
+                        };
+                        let b = (a + 1 + self.pick(LAMPS - 1, n + 13)) % LAMPS;
+                        (a, b, 0.0)
+                    }
+                };
+                let t = (t + dt / pace).min(1.0);
+                let ease = t * t * (3.0 - 2.0 * t);
+                let (from, to) = (self.lamp_place(self.row[a]), self.lamp_place(self.row[b]));
+                let bow = (ease * std::f32::consts::PI).sin() * 0.72;
+                self.bits[a].at = from.lerp(to, ease) + Vec2::Y * bow;
+                self.bits[b].at = to.lerp(from, ease) - Vec2::Y * bow;
+                self.swap = if t >= 1.0 {
+                    self.row.swap(a, b);
+                    self.notes.push((0.0, false));
+                    None
+                } else {
+                    Some((a, b, t))
+                };
+            }
+            Turn::Answer => {
+                if act
+                    && self.busy <= 0.0
+                    && let Some(at) = self.closest(Thing::Lamp, nili, LOOK)
+                {
+                    self.busy = 0.4;
+                    let place = self.bits[at].at;
+                    self.bits[at].age = 0.0;
+                    if at == self.secret {
+                        self.score += 1;
+                        say(place, 1.9, "Gefunden!".into(), Tone::Great);
+                    } else {
+                        say(place, 1.0, "Leer …".into(), Tone::Miss);
+                    }
+                    self.show_genie();
+                    self.count += 1;
+                    self.turn = Turn::Rest(1.3);
+                }
+            }
+            Turn::Rest(left) if left > dt => self.turn = Turn::Rest(left - dt),
+            Turn::Rest(_) if self.count >= 3 => return true,
+            Turn::Rest(_) => self.hide_genie(),
+        }
+        false
+    }
 }
 
 /// Turns an angle towards another the short way.
@@ -1033,7 +1741,6 @@ pub fn finish(town: &mut Town, slot: usize, play: Play, stars: u8) -> (u32, u32)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::campaign::CHAPTERS;
 
     const DT: f32 = 1.0 / 60.0;
 
@@ -1135,7 +1842,55 @@ mod tests {
                             }
                         })
                 }
+                Play::Pitcher => {
+                    let goal = if round.fill > 0.0 { round.secret } else { 0 };
+                    // Runs until the water nearly spills, then waits a moment.
+                    if round.fill > 0.0 && round.wave > BRIM - 0.04 {
+                        nili
+                    } else {
+                        round.bits[goal].at
+                    }
+                }
+                Play::Mosaic => {
+                    if round.turn == Turn::Answer {
+                        let next = round.bits[round.row[round.count as usize]].at;
+                        act = next.distance(nili) < 0.5 && !round.busy();
+                        next
+                    } else {
+                        round.watching().unwrap_or(nili)
+                    }
+                }
+                Play::Lanterns => round
+                    .bits
+                    .iter()
+                    .filter(|bit| !bit.done)
+                    .min_by(|a, b| a.size.total_cmp(&b.size))
+                    .map_or(nili, |bit| bit.at),
+                Play::Snow => round
+                    .bits
+                    .iter()
+                    .filter(|bit| matches!(bit.thing, Thing::Snowman | Thing::GoldSnowman))
+                    .map(|bit| bit.at.x + bit.drive.x * (FLIGHT + round.fill))
+                    .filter(|x| (x - round.centre.x).abs() < 4.6)
+                    .min_by(|a, b| (a - nili.x).abs().total_cmp(&(b - nili.x).abs()))
+                    .map_or(nili, |x| Vec2::new(x, 0.6)),
+                Play::Lamps => {
+                    if round.turn == Turn::Answer {
+                        let lamp = round.bits[round.secret].at;
+                        act = lamp.distance(nili) < 0.8 && !round.busy();
+                        lamp
+                    } else {
+                        round.watching().unwrap_or(nili)
+                    }
+                }
             };
+            if round.play == Play::Snow {
+                act = round.fill <= 0.0
+                    && round.bits.iter().any(|bit| {
+                        matches!(bit.thing, Thing::Snowman | Thing::GoldSnowman)
+                            && (bit.at.x + bit.drive.x * FLIGHT - nili.x).abs() < 0.25
+                    });
+            }
             if act && rest > 0.0 {
                 act = false;
             }
@@ -1205,7 +1960,9 @@ mod tests {
                     }
                 }
             }
-            assert!(week.len() >= 7, "{}: {week:?}", chapter.district);
+            // A quest may take the place of one game.
+            assert!(week.len() + 1 >= LOCAL, "{}: {week:?}", chapter.district);
+            assert!(week.contains(&Play::of(chapter.region)));
         }
     }
 

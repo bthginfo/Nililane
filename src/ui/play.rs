@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     album::{self, News},
     campaign::Region,
-    play::{Gauge, Play, Round},
+    play::{BRIM, Gauge, Play, Round},
 };
 
 const BAR: f32 = 420.0;
@@ -191,14 +191,14 @@ fn gauge(p: &mut ChildSpawnerCommands, hud: &Hud, play: Play) {
                     });
                 });
         }
-        Play::Hide => {
+        Play::Hide | Play::Pitcher => {
             p.spawn(row(12.0)).with_children(|line| {
                 bar(line, 16.0, |track| {
                     track.spawn((Live::Warm, floating(GOLD, 16.0)));
                 });
                 line.spawn((
                     Live::WarmWord,
-                    Text::new("Kalt"),
+                    Text::new(if play == Play::Hide { "Kalt" } else { "Ruhig" }),
                     TextFont {
                         font: hud.fonts[Face::Bold as usize].clone(),
                         font_size: 18.0,
@@ -207,7 +207,7 @@ fn gauge(p: &mut ChildSpawnerCommands, hud: &Hud, play: Play) {
                     TextColor(SAND),
                     TextLayout::new_with_no_wrap(),
                     Node {
-                        width: Val::Px(84.0),
+                        width: Val::Px(118.0),
                         ..default()
                     },
                     FocusPolicy::Pass,
@@ -312,6 +312,8 @@ fn curtain(p: &mut ChildSpawnerCommands, hud: &Hud, round: &Round, prize: crate:
                         match news {
                             News::Found => "Neu im Album",
                             News::Golden => "Jetzt mit Goldrahmen",
+                            News::Special => "Besonderer Fund · +2 Kleidersterne",
+                            News::GoldenSpecial => "Besonderer Fund in Gold · +2 Kleidersterne",
                             News::Page => "Albumseite voll · +4 Kleidersterne",
                             News::GoldenPage => "Goldene Seite · +4 Kleidersterne",
                         },
@@ -414,6 +416,28 @@ pub(crate) fn animate_play(
                         Color::srgb(0.38, 0.66, 0.86).mix(&Color::srgb(0.96, 0.40, 0.26), *warm);
                 }
             }
+            (Live::Warm, Gauge::Slosh(wave)) => {
+                set(node, 0.0, wave.clamp(0.02, 1.0));
+                if let Some(mut color) = color {
+                    color.0 = if *wave > BRIM {
+                        Color::srgb(0.96, 0.40, 0.26)
+                    } else {
+                        Color::srgb(0.42, 0.72, 0.90)
+                    };
+                }
+            }
+            (Live::WarmWord, Gauge::Slosh(wave)) => {
+                if let Some(mut text) = text {
+                    let word = match wave {
+                        w if *w > BRIM => "Es läuft!",
+                        w if *w > BRIM * 0.6 => "Es schwappt",
+                        _ => "Ruhig",
+                    };
+                    if text.0 != word {
+                        word.clone_into(&mut text.0);
+                    }
+                }
+            }
             (Live::WarmWord, Gauge::Warm(warm)) => {
                 if let Some(mut text) = text {
                     let word = match warm {
@@ -451,13 +475,13 @@ pub(crate) fn animate_play(
 }
 
 fn picture_of(region: Region, play: Play) -> String {
-    format!("find_{}_{}", region as usize, play as usize)
+    format!("find_{}_{}", region as usize, play.seat())
 }
 
-/// The album: one page per region with eight finds.
+/// The album: one page per region with nine finds.
 pub(super) fn album(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, page: usize) {
     let region = Region::ALL[page.min(Region::ALL.len() - 1)];
-    let title = format!("{} von {} gefunden", save.album.finds(), 40);
+    let title = format!("{} von {} gefunden", save.album.finds(), album::FINDS);
     panels::modal(p, hud, 900.0, &title, "Nilis Album", "album", |body| {
         body.spawn(Node {
             flex_wrap: FlexWrap::Wrap,
@@ -471,7 +495,7 @@ pub(super) fn album(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, pa
                     tabs,
                     hud,
                     Action::AlbumPage(n),
-                    &format!("{} {count}/8", other.name()),
+                    &format!("{} {count}/{}", other.name(), crate::play::LOCAL),
                     "",
                     "",
                     if n == page {
@@ -483,7 +507,7 @@ pub(super) fn album(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, pa
                 );
             }
         });
-        for plays in Play::ALL.chunks(4) {
+        for plays in Play::local(region).chunks(5) {
             body.spawn(Node {
                 align_items: AlignItems::Stretch,
                 ..row(9.0)
@@ -497,7 +521,7 @@ pub(super) fn album(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, pa
         label(
             body,
             hud,
-            "Zwei Sterne in einem Gassenspiel bringen den Fund, drei den Goldrahmen. Eine volle Seite schenkt dir 4 Kleidersterne, eine goldene noch einmal 4.",
+            "Zwei Sterne in einem Gassenspiel bringen den Fund, drei den Goldrahmen. Eine volle Seite schenkt dir 4 Kleidersterne, der besondere Fund 2. In Gold gibt es beides noch einmal.",
             16.0,
             Face::Body,
             MUTED,
@@ -518,9 +542,11 @@ pub(super) fn album(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, pa
 fn find_card(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, region: Region, play: Play) {
     let has = save.album.has(region, play);
     let golden = save.album.golden(region, play);
+    // The special find takes two places, so both rows line up.
+    let special = play.seat() == crate::play::COMMON;
     let node = Node {
-        flex_grow: 1.0,
-        flex_basis: Val::Px(0.0),
+        flex_grow: if special { 2.0 } else { 1.0 },
+        flex_basis: Val::Px(if special { 9.0 } else { 0.0 }),
         min_width: Val::Px(0.0),
         align_items: AlignItems::Center,
         border: UiRect::all(Val::Px(if golden { 3.0 } else { 1.0 })),
@@ -560,6 +586,11 @@ fn find_card(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, region: R
                 Face::Bold,
                 if has { SAND } else { MUTED },
             );
-            label(tile, hud, play.name(), 14.0, Face::Body, MUTED);
+            if special {
+                let text = format!("{} · nur {}", play.name(), region.place());
+                label(tile, hud, text, 14.0, Face::Bold, GOLD);
+            } else {
+                label(tile, hud, play.name(), 14.0, Face::Body, MUTED);
+            }
         });
 }

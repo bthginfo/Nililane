@@ -45,7 +45,8 @@ mod uniform {
         pub(crate) rim: Vec4,
         /// Painted grain, and the point where Nili stands.
         pub(crate) detail: Vec4,
-        /// Dusk, 0 to 1, while the windows light up one after the other.
+        /// Dusk, 0 to 1, while the windows light up one after the other. Then the strip
+        /// of street that stays in view: x of its middle, half its width, z.
         pub(crate) hour: Vec4,
     }
 }
@@ -60,6 +61,8 @@ pub(crate) struct Mood {
     pub(crate) wind: f32,
     /// Where Nili walks: what stands between her and the camera turns see-through.
     pub(crate) reveal: Option<Vec3>,
+    /// A strip of street that nothing may hide: its middle, and half its width as y.
+    pub(crate) stage: Option<Vec3>,
 }
 
 impl Default for Mood {
@@ -70,6 +73,7 @@ impl Default for Mood {
             bright: 1.0,
             wind: 0.4,
             reveal: None,
+            stage: None,
         }
     }
 }
@@ -103,7 +107,11 @@ impl Mood {
                 let at = self.reveal.unwrap_or(NOWHERE);
                 Vec4::new(grain, at.x, at.y, at.z)
             },
-            hour: Vec4::new(((self.sunset - 0.25) / 0.75).max(0.0), 0.0, 0.0, 0.0),
+            hour: {
+                let stage = self.stage.unwrap_or(NOWHERE);
+                let dusk = ((self.sunset - 0.25) / 0.75).max(0.0);
+                Vec4::new(dusk, stage.x, stage.y, stage.z)
+            },
         }
     }
 }
@@ -170,6 +178,7 @@ pub(crate) fn shade(
                 && near(last.bright, mood.bright)
                 && near(last.wind, mood.wind)
                 && last.reveal == mood.reveal
+                && last.stage == mood.stage
         })
     {
         return;

@@ -259,7 +259,7 @@ pub fn setup(mut commands: Commands, mut hud: ResMut<Hud>, assets: Res<AssetServ
             .chain(crate::cosmetics::Cosmetic::ALL.map(|item| item.icon().to_owned()))
             .chain(crate::play::Play::ALL.map(|play| play.icon().to_owned()))
             .chain((0..crate::campaign::Region::ALL.len()).flat_map(|region| {
-                (0..crate::play::KINDS).map(move |n| format!("find_{region}_{n}"))
+                (0..crate::play::LOCAL).map(move |n| format!("find_{region}_{n}"))
             }))
     {
         hud.pictures

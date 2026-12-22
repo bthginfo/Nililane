@@ -25,7 +25,8 @@ struct SurfaceSettings {
     rim: vec4<f32>,
     // x: painted grain, yzw: where Nili stands
     detail: vec4<f32>,
-    // x: dusk, 0 to 1, while the windows light up one after the other
+    // x: dusk, 0 to 1, while the windows light up one after the other,
+    // yzw: a strip of street that stays in view: x of its middle, half its width, z
     hour: vec4<f32>,
 };
 
@@ -176,18 +177,35 @@ fn ground(base: vec3<f32>, p: vec3<f32>, up: f32, blur: f32) -> vec3<f32> {
 }
 
 // How much of a wall is left where it stands between the camera and Nili.
-fn cover_left(p: vec3<f32>) -> f32 {
-    let nili = surface.detail.yzw + vec3<f32>(0.0, 0.45, 0.0);
-    let sight = nili - view.world_position.xyz;
+fn cover_before(p: vec3<f32>, spot: vec3<f32>, base: f32) -> f32 {
+    let sight = spot - view.world_position.xyz;
     let far = length(sight);
     let way = sight / far;
     let to = p - view.world_position.xyz;
     let along = dot(to, way);
-    if p.y < surface.detail.z + 0.5 || along > far - 0.55 {
+    if p.y < base + 0.5 || along > far - 0.55 {
         return 1.0;
     }
     // A short edge reads as a clean opening instead of a fine screen of dots.
     return smoothstep(0.80, 1.0, length(to - way * along));
+}
+
+fn cover_left(p: vec3<f32>) -> f32 {
+    let nili = surface.detail.yzw;
+    let left = cover_before(p, nili + vec3<f32>(0.0, 0.45, 0.0), nili.y);
+    let width = surface.hour.z;
+    if width <= 0.0 {
+        return left;
+    }
+    // The spot of the strip that this very pixel hides.
+    let to = p - view.world_position.xyz;
+    let x = view.world_position.x + to.x * (surface.hour.w - view.world_position.z) / to.z;
+    let spot = vec3<f32>(
+        clamp(x, surface.hour.y - width, surface.hour.y + width),
+        0.1,
+        surface.hour.w,
+    );
+    return min(left, cover_before(p, spot, 0.0));
 }
 
 @fragment

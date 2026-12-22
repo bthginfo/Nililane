@@ -1360,6 +1360,7 @@ pub(crate) fn animate(
         bright: 1.0,
         wind: 0.42,
         reveal: Some((at * 16.0).round() / 16.0),
+        stage: None,
     };
     if let Ok((mut sun, mut light)) = sun.single_mut() {
         sun.rotation = Quat::from_euler(

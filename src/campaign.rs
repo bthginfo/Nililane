@@ -137,6 +137,17 @@ impl Region {
         }
     }
 
+    /// „Das gibt es nur im Norden.“
+    pub fn place(self) -> &'static str {
+        match self {
+            Self::Greece => "in Griechenland",
+            Self::Rome => "in Rom",
+            Self::Japan => "in Japan",
+            Self::Nordic => "im Norden",
+            Self::Oasis => "in den Oasen",
+        }
+    }
+
     pub fn icon(self) -> &'static str {
         match self {
             Self::Greece => "ferry",

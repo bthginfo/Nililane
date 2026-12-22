@@ -2,10 +2,10 @@
 //! errands, guests and trade take turns, and each harbor starts somewhere else.
 
 use crate::{
-    campaign::{Chapter, Goal, harbor_stage, tutorial},
+    campaign::{CHAPTERS, Chapter, Goal, harbor_stage, tutorial},
     campaign_orders::extra_goals,
     errands::Job,
-    play::Play,
+    play::{COMMON, Play},
 };
 
 /// What a quest is about. The chain never brings two of the same theme in a row when it
@@ -93,7 +93,12 @@ fn bring_games(index: usize, goals: &mut [Goal]) {
     let mut next = index * 3;
     let mut game = || {
         next += 5;
-        Play::ALL[next % Play::ALL.len()]
+        // Every third harbor asks for the game that only its region plays.
+        if index % 3 == 1 && next == index * 3 + 5 {
+            Play::of(CHAPTERS[index].region)
+        } else {
+            Play::ALL[next % COMMON]
+        }
     };
     if let Some(sweep) = goals.iter_mut().find(|goal| matches!(goal, Goal::Clean(_))) {
         *sweep = Goal::Play(game(), 1);

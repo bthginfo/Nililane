@@ -61,13 +61,14 @@ pub enum Medal {
     Star,
     Player,
     Collector,
+    Storm,
 }
 
 /// Stars for the wardrobe that bronze, silver and gold pay.
 pub const PAY: [u16; 3] = [1, 2, 3];
 
 impl Medal {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Host,
         Self::Delight,
         Self::Streak,
@@ -82,6 +83,7 @@ impl Medal {
         Self::Star,
         Self::Player,
         Self::Collector,
+        Self::Storm,
     ];
 
     pub fn name(self) -> &'static str {
@@ -100,6 +102,7 @@ impl Medal {
             Self::Star => "Sternensammler",
             Self::Player => "Spielkind",
             Self::Collector => "Fundstücke",
+            Self::Storm => "Sturmfest",
         }
     }
 
@@ -120,6 +123,7 @@ impl Medal {
             Self::Star => "Hafensterne gesammelt",
             Self::Player => "Gassenspiele gewonnen",
             Self::Collector => "Funde im Album",
+            Self::Storm => "Häfen auf rauer See geschafft",
         }
     }
 
@@ -139,6 +143,7 @@ impl Medal {
             Self::Star => "star",
             Self::Player => "play_race",
             Self::Collector => "album",
+            Self::Storm => "storm",
         }
     }
 
@@ -158,6 +163,7 @@ impl Medal {
             Self::Star => [10, 90, 360],
             Self::Player => [5, 50, 250],
             Self::Collector => [4, 20, 40],
+            Self::Storm => [1, 10, 40],
         }
     }
 
@@ -177,6 +183,7 @@ impl Medal {
             Self::Explorer => save.adventures_done() as u32,
             Self::Player => feats.games,
             Self::Collector => save.album.finds(),
+            Self::Storm => save.storms() as u32,
             Self::Star => save
                 .records
                 .iter()

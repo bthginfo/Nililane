@@ -135,6 +135,9 @@ pub(super) fn draw(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, gam
                                     ("star", item.cost().to_string())
                                 };
                                 panels::metric(tile, hud, art, cost);
+                                if locked && item == Cosmetic::Souwester {
+                                    label(tile, hud, "Raue See bestehen", 14.0, Face::Bold, MUTED);
+                                }
                                 if let Some(island) = item.requires_chapter().filter(|_| locked) {
                                     tile.spawn(super::row(3.0)).with_children(|r| {
                                         icon(r, hud, "lock", 15.0);
@@ -161,6 +164,16 @@ pub(super) fn draw(p: &mut ChildSpawnerCommands, hud: &Hud, save: &Campaign, gam
                                         );
                                     }
                                 }
+                            });
+                        }
+                        // A short last row keeps the width of the others.
+                        for _ in items.len()..4 {
+                            row.spawn(Node {
+                                flex_grow: 1.0,
+                                flex_basis: Val::Px(0.0),
+                                padding: UiRect::all(Val::Px(8.0)),
+                                border: UiRect::all(Val::Px(1.0)),
+                                ..default()
                             });
                         }
                     });

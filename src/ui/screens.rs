@@ -356,6 +356,9 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                                             Face::Bold,
                                             GOLD,
                                         );
+                                        if save.records[n].storm > 0 {
+                                            icon(marks, hud, "storm", 20.0);
+                                        }
                                     });
                                 }
                             });
@@ -423,7 +426,18 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                         });
                     }
                 });
-                let message = if save.unlocked(game.chart) {
+                let continuing = save.in_progress(game.chart);
+                let rough = if continuing {
+                    save.rough_town(game.chart)
+                } else {
+                    save.rough_sea()
+                };
+                let message = if rough && save.unlocked(game.chart) {
+                    format!(
+                        "{} Dafür gibt es hier noch einmal eigene Sterne für die Garderobe.",
+                        crate::storm::RULES
+                    )
+                } else if save.unlocked(game.chart) {
                     format!(
                         "{} · {} von {}",
                         ch.greeting,
@@ -473,6 +487,27 @@ pub fn chart(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, save: &Campai
                     false,
                 );
                 let continuing = save.in_progress(game.chart);
+                if save.may_be_rough() && save.unlocked(game.chart) {
+                    let rough = if continuing {
+                        save.rough_town(game.chart)
+                    } else {
+                        save.rough_sea()
+                    };
+                    button(
+                        actions,
+                        hud,
+                        Action::RoughSea,
+                        if rough {
+                            "Raue See · An"
+                        } else {
+                            "Raue See · Aus"
+                        },
+                        "storm",
+                        "",
+                        if rough { Style::TabOn } else { Style::Quiet },
+                        continuing,
+                    );
+                }
                 button(
                     actions,
                     hud,
@@ -660,6 +695,14 @@ pub fn street(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town,
                 let (text, art) = bet.label();
                 let need = bet.progress(&Default::default()).1;
                 panels::metric(today, hud, art, format!("Wette heute · {text}: {need}"));
+            });
+        }
+        // On rough sea: whose purse is tight today, and what is due tonight.
+        if town.rough && !matches!(town.phase, Phase::Report(_)) {
+            let mut chip = frame_node(Val::Auto, 5.0, 8.0);
+            chip.align_self = AlignSelf::FlexStart;
+            card(stack, chip, INK).with_children(|sea| {
+                rough_sea(sea, hud, town);
             });
         }
         if let Some(voyage) = town.voyage {
@@ -1220,5 +1263,37 @@ fn parcel_labels(town: &Town, lot: usize) -> (&'static str, &'static str, String
                 lot_col(lot) + 1
             ),
         )
+    }
+}
+
+/// What the rough sea asks for today: the lease and whose purse is tight.
+pub(super) fn rough_sea(sea: &mut ChildSpawnerCommands, hud: &Hud, town: &Town) {
+    let due = town.due();
+    let text = if due == 0 {
+        "Heute noch keine Pacht".to_owned()
+    } else {
+        format!("Pacht heute Abend: {due}")
+    };
+    panels::metric(sea, hud, "storm", text);
+    if let Some((ground, share)) = town.lease_parts().filter(|(_, share)| *share > 0) {
+        label(
+            sea,
+            hud,
+            format!("Gebäude {ground} · Anteil vom Vortag {share}"),
+            15.0,
+            Face::Body,
+            MUTED,
+        );
+    }
+    if town.owed > 0 {
+        panels::metric(
+            sea,
+            hud,
+            "lock",
+            format!("Davon offen: {} · Bauen erst danach", town.owed),
+        );
+    }
+    if let Some(mood) = town.mood() {
+        panels::metric(sea, hud, "budget", mood.label());
     }
 }

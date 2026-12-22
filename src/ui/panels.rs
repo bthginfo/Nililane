@@ -34,7 +34,7 @@ pub fn street_panel(
         Panel::Forecast => forecast(p, hud, game, town, chapter),
         Panel::Nili if hud.phone => phone::tours(p, hud, game, town, chapter),
         Panel::Nili => nili(p, hud, town, chapter),
-        Panel::Pause => pause(p, hud, tutorial),
+        Panel::Pause => pause(p, hud, tutorial, town.rough.then_some(game.calm_asked)),
         Panel::Demolish => demolish(p, hud, game, town),
         Panel::Report => {
             if let Phase::Report(report) = &town.phase {
@@ -296,6 +296,16 @@ fn wager_card(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Ch
                 Face::Body,
                 MUTED,
             );
+            if let Some((goal, prize, stake)) = town.dare(chapter) {
+                label(
+                    words,
+                    hud,
+                    format!("Doppelt: {goal} schaffen, {prize} gewinnen oder {stake} verlieren."),
+                    15.0,
+                    Face::Body,
+                    SAND,
+                );
+            }
         });
         button(
             bet,
@@ -513,6 +523,24 @@ fn brief(p: &mut ChildSpawnerCommands, hud: &Hud, town: &Town, chapter: &Chapter
                             format!("{} Bauplätze", chapter.layout.count()),
                         );
                     });
+                });
+            }
+            if town.rough {
+                card(page, frame_node(Val::Percent(100.0), 4.0, 11.0), JADE).with_children(|sea| {
+                    metric(sea, hud, "storm", "Raue See");
+                    label(sea, hud, crate::storm::RULES, 16.0, Face::Body, SAND);
+                    label(
+                        sea,
+                        hud,
+                        format!(
+                            "Die Pacht: ein Zehntel vom Wert der Gebäude. Hat der Vortag mehr als {} gebracht, kommen {} % vom Rest dazu, vom vierten bis siebten Tag täglich etwas mehr.",
+                            crate::storm::FREE,
+                            town.share()
+                        ),
+                        16.0,
+                        Face::Body,
+                        MUTED,
+                    );
                 });
             }
             new_in_harbor(page, hud, town.chapter, chapter);
@@ -866,7 +894,7 @@ fn build(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, chap
                 })
                 .with_children(|choices| {
                     for &kind in group {
-                        let afford = town.coins >= town.build_cost(kind);
+                        let afford = town.owed == 0 && town.coins >= town.build_cost(kind);
                         let suggested = guide == Some(Step::Build(game.selected, kind));
                         let building = Building::new(kind);
                         preview.lots[game.selected] = Some(building);
@@ -992,17 +1020,24 @@ fn build(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, chap
                                 label(
                                     item,
                                     hud,
-                                    format!(
-                                        "Noch {} {} nötig",
-                                        town.build_cost(kind) - town.coins,
-                                        Region::of(town.chapter).currency()
-                                    ),
+                                    if town.owed > 0 {
+                                        "Erst die Pacht zahlen".to_owned()
+                                    } else {
+                                        format!(
+                                            "Noch {} {} nötig",
+                                            town.build_cost(kind) - town.coins,
+                                            Region::of(town.chapter).currency()
+                                        )
+                                    },
                                     15.0,
                                     Face::Body,
                                     MUTED,
                                 );
                             } else if suggested {
                                 metric(item, hud, "check", "Nili empfiehlt");
+                            } else if town.rough {
+                                let rent = Town::ground_rent(building);
+                                metric(item, hud, "storm", format!("+{rent} Pacht am Tag"));
                             } else if let Some((art, subtitle)) = building_link(kind) {
                                 metric(item, hud, art, subtitle);
                             }
@@ -1367,6 +1402,14 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
                             format!("{from} → {to} {unit}{when}")
                         };
                         metric(next, hud, art, change);
+                        if town.rough {
+                            let higher = Building {
+                                level: b.level + 1,
+                                ..b
+                            };
+                            let more = Town::ground_rent(higher) - Town::ground_rent(b);
+                            metric(next, hud, "storm", format!("+{more} Pacht am Tag"));
+                        }
                         if every {
                             metric(next, hud, "hammer", appearance);
                         }
@@ -1397,10 +1440,19 @@ fn details(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town: &Town, ch
                                 "hammer",
                                 "",
                                 Style::Quiet,
-                                town.coins < cost,
+                                town.owed > 0 || town.coins < cost,
                             );
                             // A greyed-out button always says what is missing.
-                            if town.coins < cost {
+                            if town.owed > 0 {
+                                label(
+                                    upgrade,
+                                    hud,
+                                    "Erst die Pacht zahlen",
+                                    15.0,
+                                    Face::Bold,
+                                    GOLD,
+                                );
+                            } else if town.coins < cost {
                                 label(
                                     upgrade,
                                     hud,
@@ -1605,14 +1657,17 @@ fn offer_cards(
                             Face::Body,
                             MUTED,
                         );
-                        label(
-                            tile,
-                            hud,
-                            format!("+{coins} {currency} extra"),
-                            15.0,
-                            Face::Bold,
-                            GOLD,
-                        );
+                        // On rough sea nobody foretells the takings.
+                        if !town.rough {
+                            label(
+                                tile,
+                                hud,
+                                format!("+{coins} {currency} extra"),
+                                15.0,
+                                Face::Bold,
+                                GOLD,
+                            );
+                        }
                     } else {
                         label(
                             tile,
@@ -1918,6 +1973,25 @@ fn caravan_routes(
     }
 }
 
+/// A price on rough sea: who can pay it, but not how many will.
+fn unsure_price(
+    card: &mut ChildSpawnerCommands,
+    hud: &Hud,
+    town: &Town,
+    price: Price,
+    text: String,
+) {
+    let words = match (price, town.mood()) {
+        (Price::Fair, _) => "Kann sich jeder leisten".to_owned(),
+        (Price::Regular, Some(mood)) => format!("Zu teuer für {}", mood.thrifty.group()),
+        (Price::Regular, None) => "Zu teuer für Sparsame".to_owned(),
+        (Price::Fine, Some(mood)) => format!("Gern gezahlt: {}", mood.generous.group()),
+        (Price::Fine, None) => "Zahlen nur wenige".to_owned(),
+    };
+    metric(card, hud, "coin", text);
+    label(card, hud, words, 15.0, Face::Body, MUTED);
+}
+
 /// One price in the plain view: a face for the guests, the price and the takings.
 fn plain_price(
     card: &mut ChildSpawnerCommands,
@@ -2017,6 +2091,11 @@ fn price_cards(
                 // Plain words and a sum that adds up: price per sale, who buys, who
                 // leaves, and the takings with the extra from the chosen offer.
                 let each = price.coins(service);
+                if town.rough {
+                    // Nobody foretells the takings here; Nili has to judge the purses.
+                    unsure_price(choice, hud, town, price, format!("{each} {currency}"));
+                    return;
+                }
                 let base = u32::from(sales) * each;
                 let extra = coins.saturating_sub(base);
                 if !every {
@@ -3788,6 +3867,24 @@ fn evening(
                     ),
                 );
             }
+            if report.lease > 0 || town.owed > 0 {
+                metric(
+                    page,
+                    hud,
+                    "storm",
+                    if town.owed > 0 {
+                        format!(
+                            "Pacht −{} · Noch {} {currency} offen. Erst danach kannst du bauen und den Hafen abschließen.",
+                            report.lease, town.owed
+                        )
+                    } else {
+                        format!(
+                            "Pacht −{} {currency} · In der Kasse bleiben {}",
+                            report.lease, town.coins
+                        )
+                    },
+                );
+            }
             if let Some(won) = report.wager {
                 metric(
                     page,
@@ -4069,7 +4166,7 @@ fn evening(
     );
 }
 
-fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool) {
+fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool, rough: Option<bool>) {
     let heading = if tutorial { "TUTORIAL" } else { "" };
     modal(p, hud, 535.0, heading, "Ruhe am Hafen", "nili", |page| {
         button(
@@ -4131,6 +4228,22 @@ fn pause(p: &mut ChildSpawnerCommands, hud: &Hud, tutorial: bool) {
                 "album",
                 "",
                 Style::Quiet,
+                false,
+            );
+        }
+        if let Some(asked) = rough {
+            button(
+                page,
+                hud,
+                Action::Calm,
+                if asked {
+                    "Wirklich? Die Sturmsterne entfallen"
+                } else {
+                    "Raue See verlassen"
+                },
+                "storm",
+                "",
+                if asked { Style::Selected } else { Style::Quiet },
                 false,
             );
         }

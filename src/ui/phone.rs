@@ -123,6 +123,11 @@ pub(super) fn harbor(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town:
             }
             icon(r, hud, "coin", 26.0);
             screens::purse(r, hud, town, 22.0);
+            if town.rough {
+                icon(r, hud, "storm", 26.0);
+                let color = if town.owed > 0 { GOLD } else { SAND };
+                label(r, hud, format!("−{}", town.due()), 22.0, Face::Bold, color);
+            }
         });
         if let Some(step) = coach_step {
             let (title, icon) = prompts::step_words(step);
@@ -144,6 +149,9 @@ pub(super) fn harbor(p: &mut ChildSpawnerCommands, hud: &Hud, game: &Game, town:
     }
     pocket(p, hud, game, true, |menu| {
         guests::summary(menu, hud, town);
+        if town.rough {
+            super::screens::rough_sea(menu, hud, town);
+        }
         pair(
             menu,
             hud,

@@ -1,29 +1,40 @@
-//! Nili's album: a find for every street game in every region. Two stars bring the
+//! Nili's album: a find for every street game in every region, and a special one for
+//! the game that only this region plays. Two stars bring the
 //! find, three stars its golden frame.
 
 use serde::{Deserialize, Serialize};
 
 use crate::{
     campaign::Region,
-    play::{KINDS, Play},
+    play::{COMMON, LOCAL, Play},
 };
 
 pub const PAGES: usize = Region::ALL.len();
 /// Stars for the wardrobe that a full page pays, and again once it is all golden.
 pub const PAGE_PAY: u16 = 4;
+/// Stars for the special find of a region, and again for its golden frame.
+pub const SPECIAL_PAY: u16 = 2;
+/// All finds there are.
+pub const FINDS: usize = PAGES * LOCAL;
+/// The common games of a page. They fill it, as they did before every region had a game
+/// of its own.
+const FULL: u16 = (1 << COMMON) - 1;
 
 /// One bit per game, for each region.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Album {
-    found: [u8; PAGES],
-    golden: [u8; PAGES],
+    found: [u16; PAGES],
+    golden: [u16; PAGES],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum News {
     Found,
     Golden,
+    /// The special find of the region.
+    Special,
+    GoldenSpecial,
     /// The page is complete now.
     Page,
     GoldenPage,
@@ -35,16 +46,18 @@ impl Album {
     }
 
     pub fn has(&self, region: Region, play: Play) -> bool {
-        self.found[region as usize] & 1 << play as usize != 0
+        self.found[region as usize] & 1 << play.seat() != 0
     }
 
     pub fn golden(&self, region: Region, play: Play) -> bool {
-        self.golden[region as usize] & 1 << play as usize != 0
+        self.golden[region as usize] & 1 << play.seat() != 0
     }
 
     /// Sticks a find in, if it is new or now deserves its golden frame.
     pub fn collect(&mut self, region: Region, play: Play, stars: u8) -> Option<News> {
-        let (page, bit) = (region as usize, 1 << play as usize);
+        let (page, bit) = (region as usize, 1 << play.seat());
+        let common = play.seat() < COMMON;
+        let full = |page: u16| page & FULL == FULL;
         if stars < 2 {
             return None;
         }
@@ -54,9 +67,13 @@ impl Album {
         if shiny {
             self.golden[page] |= bit;
         }
-        if shiny && self.golden[page] == u8::MAX {
+        if shiny && common && full(self.golden[page]) {
             Some(News::GoldenPage)
-        } else if fresh && self.found[page] == u8::MAX {
+        } else if fresh && !common {
+            Some(News::Special)
+        } else if shiny && !common {
+            Some(News::GoldenSpecial)
+        } else if fresh && full(self.found[page]) {
             Some(News::Page)
         } else if fresh {
             Some(News::Found)
@@ -69,7 +86,7 @@ impl Album {
     /// region, or a golden frame once the page is full.
     pub fn unearth(&mut self, region: Region) -> Option<(News, Play)> {
         let missing = |golden: bool| {
-            Play::ALL.into_iter().find(|&play| {
+            Play::local(region).into_iter().find(|&play| {
                 !if golden {
                     self.golden(region, play)
                 } else {
@@ -95,15 +112,16 @@ impl Album {
         self.found
             .iter()
             .chain(&self.golden)
-            .filter(|&&page| page == u8::MAX)
-            .count() as u16
-            * PAGE_PAY
+            .map(|page| {
+                PAGE_PAY * u16::from(page & FULL == FULL) + SPECIAL_PAY * (page >> COMMON & 1)
+            })
+            .sum()
     }
 }
 
 /// The name of a find.
 pub fn name(region: Region, play: Play) -> &'static str {
-    const NAMES: [[&str; KINDS]; PAGES] = [
+    const NAMES: [[&str; LOCAL]; PAGES] = [
         [
             "Goldbrasse",
             "Möwenfeder",
@@ -113,6 +131,7 @@ pub fn name(region: Region, play: Play) -> &'static str {
             "Meerglas",
             "Mohnblüte",
             "Herzmuschel",
+            "Olivenkrone",
         ],
         [
             "Rotbarbe",
@@ -123,6 +142,7 @@ pub fn name(region: Region, play: Play) -> &'static str {
             "Mosaikstein",
             "Rosenblüte",
             "Jakobsmuschel",
+            "Löwenmosaik",
         ],
         [
             "Koi",
@@ -133,6 +153,7 @@ pub fn name(region: Region, play: Play) -> &'static str {
             "Jade",
             "Kirschblüte",
             "Meeresschnecke",
+            "Glückskatze",
         ],
         [
             "Hering",
@@ -143,6 +164,7 @@ pub fn name(region: Region, play: Play) -> &'static str {
             "Bernstein",
             "Heidekraut",
             "Miesmuschel",
+            "Glückstroll",
         ],
         [
             "Buntbarsch",
@@ -153,9 +175,10 @@ pub fn name(region: Region, play: Play) -> &'static str {
             "Wüstenrose",
             "Jasminblüte",
             "Ammonit",
+            "Fliegender Teppich",
         ],
     ];
-    NAMES[region as usize][play as usize]
+    NAMES[region as usize][play.seat()]
 }
 
 #[cfg(test)]
@@ -170,26 +193,36 @@ mod tests {
         assert_eq!(album.collect(region, Play::Dig, 2), Some(News::Found));
         assert_eq!(album.collect(region, Play::Dig, 2), None);
         assert_eq!(album.collect(region, Play::Dig, 3), Some(News::Golden));
-        let last = Play::ALL
-            .into_iter()
-            .map(|play| album.collect(region, play, 2))
+        let last = Play::ALL[..COMMON]
+            .iter()
+            .map(|&play| album.collect(region, play, 2))
             .collect::<Vec<_>>()[7];
         assert_eq!(last, Some(News::Page));
         assert_eq!((album.pay(), album.finds()), (PAGE_PAY, 8));
-        let last = Play::ALL
-            .into_iter()
-            .map(|play| album.collect(region, play, 3))
+        let special = Play::of(region);
+        assert_eq!(album.collect(region, special, 2), Some(News::Special));
+        assert_eq!(
+            (album.pay(), album.count(region)),
+            (PAGE_PAY + SPECIAL_PAY, 9)
+        );
+        let last = Play::ALL[..COMMON]
+            .iter()
+            .map(|&play| album.collect(region, play, 3))
             .collect::<Vec<_>>()[7];
         assert_eq!(last, Some(News::GoldenPage));
-        assert_eq!(album.pay(), 2 * PAGE_PAY);
+        assert_eq!(album.pay(), 2 * PAGE_PAY + SPECIAL_PAY);
+        // Albums from before the special finds keep every page they had.
+        let old: Album =
+            serde_json::from_str(r#"{"found":[255,3,0,0,0],"golden":[255,0,0,0,0]}"#).unwrap();
+        assert_eq!((old.pay(), old.finds()), (2 * PAGE_PAY, 10));
     }
 
     #[test]
     fn every_find_has_its_own_name() {
         let names: std::collections::HashSet<_> = Region::ALL
             .into_iter()
-            .flat_map(|region| Play::ALL.map(|play| name(region, play)))
+            .flat_map(|region| Play::local(region).map(|play| name(region, play)))
             .collect();
-        assert_eq!(names.len(), PAGES * KINDS);
+        assert_eq!(names.len(), FINDS);
     }
 }

@@ -78,6 +78,10 @@ pub enum Action {
     Region(Region),
     ChartPage(bool),
     Sail,
+    /// Turns rough sea on or off for the next harbor.
+    RoughSea,
+    /// Leaves the rough sea in the running harbor; the first tap only asks.
+    Calm,
     NextChapter,
     BonusHarbor,
     Back,
@@ -303,6 +307,8 @@ pub struct Game {
     pub bell_action: Option<(usize, f32)>,
     pub loading_cargo: Option<(usize, f32)>,
     pub saw_prices: bool,
+    /// Nili was asked whether she really wants calm water.
+    pub calm_asked: bool,
     pub lesson: Option<Lesson>,
     delivered: Option<Delivery>,
     pub focus: Option<Action>,
@@ -481,6 +487,7 @@ impl Default for Game {
             bell_action: None,
             loading_cargo: None,
             saw_prices: false,
+            calm_asked: false,
             lesson: None,
             delivered: None,
             focus: None,
@@ -627,6 +634,7 @@ impl Game {
         }
         self.panel = panel;
         self.trying = None;
+        self.calm_asked = false;
         self.quick_menu = false;
         self.scroll_y = 0.0;
         self.lesson = None;
@@ -750,6 +758,10 @@ impl Game {
     }
 
     pub(crate) fn save(&mut self, save: &Campaign) {
+        // Tests never touch the save of whoever runs them.
+        if cfg!(test) {
+            return;
+        }
         if let Err(error) = save.save() {
             warn!("Nililane: {error}");
             self.message(
@@ -1573,6 +1585,17 @@ fn drive_play(game: &mut Game, save: &mut Campaign, axis: Vec2, act: bool, dt: f
         return;
     };
     if !round.play.standing() && !round.busy() && round.over.is_none() {
+        let axis = match round.watching() {
+            Some(spot) => {
+                let way = spot - Vec2::from_array(nili.position);
+                if way.length() > 0.12 {
+                    way.normalize() * (way.length() * 2.5).min(1.0)
+                } else {
+                    Vec2::ZERO
+                }
+            }
+            None => axis,
+        };
         steer(game, nili, axis, dt, chapter.layout, quick);
     }
     let at = Vec2::from_array(nili.position);
@@ -1736,6 +1759,7 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
             town.totals.income + town.totals.caravan_income,
         );
         let tally = report.tally.clone();
+        let rough = town.rough;
         let won = if report.wager == Some(true) {
             town.wager_stars()
         } else {
@@ -1744,6 +1768,9 @@ fn finish_day(game: &mut Game, save: &mut Campaign) {
         if stars > 0 {
             save.record(chapter, day, stars);
             save.record_income(chapter, income);
+            if rough {
+                save.record_storm(chapter, stars);
+            }
         }
         if !save.in_tutorial() {
             save.feats.book(&tally);
@@ -1963,8 +1990,16 @@ fn start(chapter: usize, tutorial: bool, game: &mut Game, save: &mut Campaign) {
     let rule = &CHAPTERS[chapter];
     let moored = (!tutorial).then(|| save.take_moored(chapter)).flatten();
     let resuming = moored.is_some();
-    let mut town = moored.unwrap_or_else(|| Town::new(chapter, rule));
-    let bonus = if tutorial || resuming {
+    let rough = !tutorial && save.rough_sea();
+    let mut town = moored.unwrap_or_else(|| {
+        if rough {
+            Town::rough(chapter, rule)
+        } else {
+            Town::new(chapter, rule)
+        }
+    });
+    // Nobody brings savings along on rough sea.
+    let bonus = if tutorial || resuming || town.rough {
         0
     } else {
         save.travel_bonus(chapter)
@@ -2114,6 +2149,28 @@ pub(crate) fn apply(action: Action, game: &mut Game, save: &mut Campaign) {
                 apply(Action::Resume, game, save);
             } else {
                 start(game.chart, false, game, save);
+            }
+        }
+        Action::RoughSea => {
+            if !save.in_progress(game.chart) {
+                save.toggle_rough_sea();
+                game.cue = Some(Cue::Confirm);
+                game.dirty = true;
+                game.save(save);
+            }
+        }
+        Action::Calm => {
+            if !game.calm_asked {
+                game.calm_asked = true;
+                game.dirty = true;
+            } else if save.active_town_mut().is_some_and(|town| town.calm()) {
+                game.calm_asked = false;
+                game.show(Panel::None);
+                game.message(
+                    "Die See ist wieder ruhig. Pacht gibt es keine mehr.",
+                    Cue::Day,
+                );
+                game.save(save);
             }
         }
         Action::NextChapter => {
@@ -3177,6 +3234,39 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rough_sea_is_chosen_on_the_chart_and_left_only_on_purpose() {
+        let mut game = Game::default();
+        let mut save = Campaign::default();
+        assert!(!save.may_be_rough());
+        save.toggle_rough_sea();
+        assert!(!save.rough_sea(), "the first harbor comes first");
+        save.record(0, 4, 3);
+        let stars = save.available_stars();
+        save.toggle_rough_sea();
+        assert!(save.rough_sea());
+
+        start(1, false, &mut game, &mut save);
+        assert!(save.active_town().unwrap().rough);
+        assert!(save.rough_town(1));
+        // The switch belongs to the next harbor, not to the running one.
+        game.chart = 1;
+        apply(Action::RoughSea, &mut game, &mut save);
+        assert!(save.rough_sea());
+
+        assert!(!save.cosmetic_available(crate::cosmetics::Cosmetic::Souwester));
+        save.record_storm(1, 2);
+        save.record_storm(1, 1);
+        // Two for the harbor and one for the first medal.
+        assert_eq!((save.storms(), save.available_stars()), (1, stars + 3));
+        assert!(save.cosmetic_available(crate::cosmetics::Cosmetic::Souwester));
+
+        apply(Action::Calm, &mut game, &mut save);
+        assert!(save.active_town().unwrap().rough, "the first tap only asks");
+        apply(Action::Calm, &mut game, &mut save);
+        assert!(!save.active_town().unwrap().rough);
+    }
 
     #[test]
     fn shoulder_buttons_cycle_tabs_and_wrap() {

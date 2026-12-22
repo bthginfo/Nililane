@@ -246,6 +246,7 @@ pub(super) fn model(item: Cosmetic) -> Mesh {
             }
         }
         Cosmetic::Straw => hat(&mut fabric, [203, 155, 85], [55, 119, 121], true),
+        Cosmetic::Souwester => souwester(&mut fabric),
         Cosmetic::Petasos => hat(&mut fabric, [164, 72, 64], [232, 188, 127], false),
         Cosmetic::Sunbonnet => hat(&mut fabric, [229, 194, 124], [203, 105, 123], true),
         Cosmetic::Indigo => {
@@ -907,6 +908,73 @@ fn wreath(
 /// A round hat from its outline: height above `at` and radius, from the brim up.
 fn round_hat(b: &mut Batch, at: Vec3, outline: &[(f32, f32)], colour: impl Fn(f32) -> Tint) {
     b.lathe(at, outline, 28, colour);
+}
+
+/// A yellow oilskin hat whose brim reaches far down the neck.
+fn souwester(m: &mut Batch) {
+    let oil: Tint = [250, 200, 52];
+    let at = v(0.0, 1.565, -0.020);
+    m.with(Finish::Gloss, |m| {
+        // The brim is short in front and long behind.
+        let (steps, rings) = (36, 4);
+        let rim = |n: usize, ring: usize| {
+            let a = n as f32 / steps as f32 * TAU;
+            let back = (0.5 - 0.5 * a.sin()).powi(2);
+            let out = ring as f32 / rings as f32;
+            let radius = 0.300 + out * (0.115 + 0.125 * back);
+            let drop = out * out * (0.045 + 0.135 * back);
+            at + v(a.cos() * radius, 0.045 - drop, a.sin() * radius)
+        };
+        for n in 0..steps {
+            for ring in 0..rings {
+                let quad = [
+                    rim(n, ring),
+                    rim(n + 1, ring),
+                    rim(n + 1, ring + 1),
+                    rim(n, ring + 1),
+                ];
+                let under: Vec<Vec3> = quad.iter().rev().copied().collect();
+                m.face(&quad, shift(oil, -34));
+                m.face(&under, shift(oil, if ring + 1 == rings { 12 } else { 0 }));
+            }
+        }
+        round_hat(
+            m,
+            at,
+            &[
+                (0.035, 0.310),
+                (0.110, 0.305),
+                (0.195, 0.265),
+                (0.262, 0.180),
+                (0.292, 0.080),
+                (0.298, 0.0),
+            ],
+            |_| oil,
+        );
+        // Seams from the crown down to the brim.
+        for n in 0..6 {
+            let a = n as f32 / 6.0 * TAU + 0.26;
+            let seam: Vec<Vec3> = [
+                (0.050, 0.311),
+                (0.115, 0.305),
+                (0.198, 0.264),
+                (0.264, 0.178),
+                (0.294, 0.078),
+            ]
+            .into_iter()
+            .map(|(y, r)| at + v(a.cos() * r, y + 0.003, a.sin() * r))
+            .collect();
+            m.cord(&seam, 0.0065, shift(oil, -44));
+        }
+        m.gem(
+            at + v(0.0, 0.300, 0.0),
+            0.030,
+            0.016,
+            0.030,
+            0.0,
+            shift(oil, -30),
+        );
+    });
 }
 
 fn hat(m: &mut Batch, color: Tint, band: Tint, straw: bool) {

@@ -123,8 +123,8 @@ pub(super) fn shots(set: &str) -> Vec<Shot> {
                 })
                 .collect();
             for region in Region::ALL {
-                for play in Play::ALL {
-                    let name = format!("find_{}_{}", region as usize, play as usize);
+                for play in Play::local(region) {
+                    let name = format!("find_{}_{}", region as usize, play.seat());
                     shots.push(
                         Shot::new(name, still(super::finds::find(region, play))).from(0.28, 0.16),
                     );

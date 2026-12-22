@@ -42,6 +42,8 @@ pub(super) fn find(region: Region, play: Play) -> Mesh {
         Play::Dance => stone(&mut b, region),
         Play::Orchard => bloom(&mut b, region),
         Play::Hens => shell(&mut b, region),
+        // The special find of the region.
+        _ => treasure(&mut b, region),
     }
     bake_shade(b.mesh(), 0.35, false)
 }
@@ -68,6 +70,324 @@ fn feather(b: &mut Batch, (vane, tip): (Tint, Tint)) {
             let tint = shift(tint, if n % 2 == 0 { 0 } else { -9 });
             b.face(&quad, tint);
             b.face(&back, tint);
+        }
+    }
+}
+
+/// What only this region's own game brings.
+fn treasure(b: &mut Batch, region: Region) {
+    let gold: Tint = [250, 200, 88];
+    let dark: Tint = [52, 42, 50];
+    match region {
+        Region::Greece => {
+            // A crown of golden olive leaves, open at the top.
+            for side in [-1.0, 1.0] {
+                let spine = |t: f32| {
+                    let a = -FRAC_PI_2 + side * t * 2.62;
+                    v(a.cos() * 0.27, a.sin() * 0.27, 0.0)
+                };
+                let twig: Vec<Vec3> = (0..=16).map(|n| spine(n as f32 / 16.0)).collect();
+                b.with(Finish::Gloss, |b| b.cord(&twig, 0.013, shift(gold, -34)));
+                for n in 0..12 {
+                    let t = 0.05 + n as f32 / 12.0 * 0.95;
+                    let (root, ahead) = (spine(t), spine(t + 0.10));
+                    let out = root.normalize_or_zero();
+                    let way = (ahead - root).normalize_or_zero();
+                    for edge in [-1.0, 1.0] {
+                        b.with(Finish::Gloss, |b| {
+                            b.leaf(
+                                root,
+                                root + way * 0.10 + out * (edge * 0.085) + v(0.0, 0.0, 0.03),
+                                v(0.0, 0.0, 1.0),
+                                0.052,
+                                shift(
+                                    gold,
+                                    if (n + (edge > 0.0) as usize).is_multiple_of(2) {
+                                        0
+                                    } else {
+                                        -18
+                                    },
+                                ),
+                            );
+                        });
+                    }
+                    if n % 3 == 1 {
+                        b.with(Finish::Gloss, |b| {
+                            b.gem(
+                                root + out * 0.03 + v(0.0, 0.0, 0.05),
+                                0.026,
+                                0.034,
+                                0.026,
+                                0.0,
+                                [96, 128, 70],
+                            );
+                        });
+                    }
+                }
+            }
+            b.with(Finish::Gloss, |b| {
+                b.gem(v(0.0, -0.27, 0.05), 0.055, 0.055, 0.03, 0.0, [214, 72, 90]);
+            });
+        }
+        Region::Rome => {
+            // A lion's head laid from small stones.
+            b.slab(v(0.0, 0.0, -0.03), v(0.66, 0.66, 0.05), [150, 98, 70]);
+            let (mane, face, sky): (Tint, Tint, Tint) =
+                ([196, 92, 54], [246, 200, 112], [70, 140, 176]);
+            for row in 0..13 {
+                for column in 0..13 {
+                    let (x, y) = ((column as f32 - 6.0) / 6.0, (6.0 - row as f32) / 6.0);
+                    let r = (x * x + y * y).sqrt();
+                    let edge = 0.80 + 0.08 * (y.atan2(x) * 9.0).sin();
+                    let ear = ((x.abs() - 0.42).powi(2) + (y - 0.56).powi(2)).sqrt() < 0.14;
+                    let eye = ((x.abs() - 0.20).powi(2) + (y - 0.12).powi(2)).sqrt() < 0.10;
+                    let nose = x.abs() < 0.13 && (-0.26..-0.08).contains(&y);
+                    let mouth = (y + 0.38).abs() < 0.07 && x.abs() < 0.26 && x.abs() > 0.05;
+                    let tint = if eye || nose || mouth {
+                        dark
+                    } else if ear || r < 0.55 {
+                        face
+                    } else if r < edge {
+                        mane
+                    } else {
+                        sky
+                    };
+                    let tone = ((row * 5 + column * 3) % 4) as i16 * 7 - 10;
+                    b.block(
+                        v(x * 0.288, y * 0.288, 0.01),
+                        v(0.043, 0.043, 0.045),
+                        Quat::from_rotation_z(((row * 3 + column) % 5) as f32 * 0.06 - 0.12),
+                        shift(tint, tone),
+                    );
+                }
+            }
+        }
+        Region::Japan => {
+            // The lucky cat waves with its left paw.
+            let white: Tint = [252, 248, 240];
+            let red: Tint = [222, 66, 66];
+            b.with(Finish::Gloss, |b| {
+                clay(b, 0.022, |c| {
+                    c.egg(v(0.0, -0.16, 0.0), v(0.20, 0.19, 0.16), 0.05, white)
+                        .egg(v(0.0, 0.11, 0.0), v(0.185, 0.155, 0.145), 0.03, white)
+                        .limb(
+                            v(0.15, -0.06, 0.05),
+                            v(0.24, 0.22, 0.05),
+                            (0.055, 0.060),
+                            0.04,
+                            white,
+                        )
+                        .limb(
+                            v(-0.13, -0.12, 0.08),
+                            v(-0.06, -0.20, 0.17),
+                            (0.055, 0.050),
+                            0.03,
+                            white,
+                        )
+                        .egg(v(-0.10, -0.31, 0.10), v(0.075, 0.045, 0.085), 0.03, white)
+                        .egg(v(0.10, -0.31, 0.10), v(0.075, 0.045, 0.085), 0.03, white)
+                        .blush(
+                            v(0.12, 0.20, 0.06),
+                            v(0.09, 0.08, 0.10),
+                            0.9,
+                            [240, 160, 84],
+                        )
+                        .blush(
+                            v(-0.12, 0.05, 0.13),
+                            v(0.04, 0.03, 0.04),
+                            0.7,
+                            [246, 142, 150],
+                        )
+                        .blush(
+                            v(0.12, 0.05, 0.13),
+                            v(0.04, 0.03, 0.04),
+                            0.7,
+                            [246, 142, 150],
+                        );
+                });
+                for side in [-1.0, 1.0] {
+                    b.frustum(v(side * 0.115, 0.215, 0.0), 0.060, 0.010, 0.11, 10, white);
+                    b.frustum(v(side * 0.115, 0.215, 0.022), 0.040, 0.006, 0.085, 10, red);
+                    b.cord(
+                        &[
+                            v(side * 0.105, 0.115, 0.137),
+                            v(side * 0.075, 0.140, 0.143),
+                            v(side * 0.045, 0.115, 0.146),
+                        ],
+                        0.009,
+                        dark,
+                    );
+                }
+                b.gem(v(0.0, 0.085, 0.150), 0.017, 0.013, 0.012, 0.0, red);
+                let collar: Vec<Vec3> = (0..=22)
+                    .map(|n| {
+                        let a = n as f32 / 22.0 * TAU;
+                        v(a.cos() * 0.145, -0.022, a.sin() * 0.130)
+                    })
+                    .collect();
+                b.cord(&collar, 0.022, red);
+                b.gem(v(0.0, -0.055, 0.150), 0.034, 0.034, 0.028, 0.0, gold);
+                clay(b, 0.022, |c| {
+                    c.egg(v(-0.02, -0.215, 0.185), v(0.080, 0.105, 0.022), 0.01, gold);
+                });
+                b.beam(v(-0.02, -0.17, 0.208), v(-0.02, -0.26, 0.208), 0.014, dark);
+            });
+        }
+        Region::Nordic => {
+            // A little troll with a big nose and wild hair.
+            let skin: Tint = [150, 176, 128];
+            let hair: Tint = [232, 116, 70];
+            clay(b, 0.022, |c| {
+                c.egg(v(0.0, -0.17, 0.0), v(0.17, 0.15, 0.13), 0.04, [122, 86, 62])
+                    .egg(v(0.0, 0.03, 0.0), v(0.18, 0.145, 0.14), 0.03, skin)
+                    .egg(
+                        v(0.0, 0.015, 0.16),
+                        v(0.060, 0.050, 0.065),
+                        0.02,
+                        shift(skin, 14),
+                    )
+                    .limb(
+                        v(-0.15, 0.04, 0.0),
+                        v(-0.30, 0.09, -0.01),
+                        (0.045, 0.018),
+                        0.03,
+                        skin,
+                    )
+                    .limb(
+                        v(0.15, 0.04, 0.0),
+                        v(0.30, 0.09, -0.01),
+                        (0.045, 0.018),
+                        0.03,
+                        skin,
+                    )
+                    .limb(
+                        v(-0.14, -0.12, 0.03),
+                        v(-0.20, -0.23, 0.08),
+                        (0.045, 0.045),
+                        0.03,
+                        skin,
+                    )
+                    .limb(
+                        v(0.14, -0.12, 0.03),
+                        v(0.20, -0.23, 0.08),
+                        (0.045, 0.045),
+                        0.03,
+                        skin,
+                    )
+                    .egg(v(-0.09, -0.31, 0.05), v(0.085, 0.045, 0.105), 0.02, skin)
+                    .egg(v(0.09, -0.31, 0.05), v(0.085, 0.045, 0.105), 0.02, skin)
+                    .blush(
+                        v(-0.10, -0.01, 0.12),
+                        v(0.045, 0.03, 0.05),
+                        0.7,
+                        [234, 134, 112],
+                    )
+                    .blush(
+                        v(0.10, -0.01, 0.12),
+                        v(0.045, 0.03, 0.05),
+                        0.7,
+                        [234, 134, 112],
+                    );
+            });
+            for n in 0..15 {
+                let a = (n as f32 / 14.0 - 0.5) * 2.3;
+                let long = 0.21 + 0.05 * (n as f32 * 2.7).sin();
+                let root = v(a.sin() * 0.13, 0.13 - a.abs() * 0.035, -0.01);
+                let tip = root
+                    + v(
+                        a.sin() * long * 0.8,
+                        a.cos().max(0.2) * long,
+                        (n % 3) as f32 * 0.03 - 0.03,
+                    );
+                b.cord(
+                    &[root, root.lerp(tip, 0.55) + v(0.0, 0.02, 0.03), tip],
+                    0.030,
+                    shift(hair, ((n * 7) % 4) as i16 * 9 - 12),
+                );
+            }
+            for side in [-1.0, 1.0] {
+                b.gem(
+                    v(side * 0.070, 0.072, 0.128),
+                    0.030,
+                    0.032,
+                    0.016,
+                    0.0,
+                    CREAM,
+                );
+                b.gem(
+                    v(side * 0.066, 0.070, 0.142),
+                    0.015,
+                    0.018,
+                    0.010,
+                    0.0,
+                    dark,
+                );
+            }
+            b.cord(
+                &[
+                    v(-0.07, -0.060, 0.128),
+                    v(0.0, -0.080, 0.137),
+                    v(0.07, -0.060, 0.128),
+                ],
+                0.010,
+                dark,
+            );
+            b.gem(v(0.0, -0.17, 0.132), 0.026, 0.026, 0.014, 0.0, BRASS);
+        }
+        Region::Oasis => {
+            // The carpet floats, its corners curled.
+            let bend = |x: f32, z: f32| {
+                v(
+                    x * 0.36,
+                    (x * 2.6).sin() * 0.055 + x.abs().powi(3) * 0.06 - z * 0.12,
+                    z * 0.24,
+                )
+            };
+            let (long, wide) = (22, 12);
+            for i in 0..long {
+                for k in 0..wide {
+                    let at = |i: usize, k: usize| {
+                        bend(
+                            i as f32 / long as f32 * 2.0 - 1.0,
+                            k as f32 / wide as f32 * 2.0 - 1.0,
+                        )
+                    };
+                    let (x, z) = (
+                        ((i as f32 + 0.5) / long as f32 * 2.0 - 1.0).abs(),
+                        ((k as f32 + 0.5) / wide as f32 * 2.0 - 1.0).abs(),
+                    );
+                    let tint: Tint = if x > 0.90 || z > 0.83 {
+                        [172, 52, 74]
+                    } else if x > 0.80
+                        || z > 0.66
+                        || ((x * 4.6).fract() - 0.5).abs() + z * 0.9 < 0.42
+                    {
+                        [246, 198, 100]
+                    } else {
+                        [44, 116, 142]
+                    };
+                    let quad = [at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)];
+                    let back: Vec<Vec3> = quad.iter().rev().copied().collect();
+                    b.face(&quad, tint);
+                    b.face(&back, shift(tint, -30));
+                }
+            }
+            for side in [-1.0, 1.0] {
+                for k in 0..=10 {
+                    let z = k as f32 / 5.0 - 1.0;
+                    let root = bend(side, z);
+                    b.beam(root, root + v(side * 0.045, -0.035, 0.0), 0.014, CREAM);
+                }
+            }
+            b.with(Finish::Flame, |b| {
+                for (x, y, size) in [
+                    (-0.27, 0.23, 0.035),
+                    (0.05, 0.30, 0.045),
+                    (0.30, 0.22, 0.028),
+                ] {
+                    b.gem(v(x, y, 0.0), size, size, size * 0.4, 0.785, [255, 230, 140]);
+                }
+            });
         }
     }
 }

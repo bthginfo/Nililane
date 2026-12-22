@@ -1,5 +1,38 @@
 # Spielreview und Abnahme
 
+## Raue See und ein eigenes Spiel je Region (Quellcode nach 3.8.1)
+
+- Neu sind der schwere Modus „Raue See“ und fünf Gassenspiele, die es nur in
+  ihrer Region gibt. Der Modus gilt für Häfen, nicht für Abenteuerinseln.
+- Ein Rechenspieler hat 119 Häfen (alle außer dem ersten) auf rauer See gespielt,
+  einmal umsichtig und einmal sorglos:
+  - Umsichtig schafft er alle, ohne Schulden und nie mit mehr als 400 Münzen.
+  - Sorglos, also mit Höchstpreisen und ohne Rücklage, gerät er in mehr als 30
+    Häfen in Schulden, und mehr als 30 schafft er nicht. Beides prüft ein Test.
+- Zwei erfundene Personen, gespielt von KI-Agenten, haben den Stand davor
+  ausprobiert. Die Noten zeigen Schwachstellen, sie ersetzen keine Tests mit
+  Menschen.
+  - Deniz, 29, spielte in Kallisti fünf Tage auf rauer See: Spielspaß 7,
+    Abwechslung 7, Verständlichkeit 6, Herausforderung 5 (ohne den Modus zuletzt
+    3), Weiterspielen 7. Drei Tage waren spannend, danach fehlte der Druck.
+  - Mia, 9, spielte alle fünf Spiele: Wunderlampe 9, Schneeballschlacht 8,
+    Mosaik 7, Volle Krüge 5, Laternenwacht 3.
+- Danach geändert und von keinem Testspieler mehr gespielt:
+  - die Pacht steigt vom vierten bis siebten Tag und ist morgens aufgeschlüsselt,
+  - die doppelte Wette nennt Ziel, Gewinn und Verlust vorher,
+  - ein Pfeil zeigt bei den Krügen den Weg und bei den Laternen die schwächste,
+  - Laternen flackern vor dem Erlöschen und gehen wieder an,
+  - Nili tritt beim Vormachen zur Seite, und Dächer vor dem Mosaik werden
+    durchsichtig.
+- Offen bleiben:
+  - Passanten laufen manchmal vor Lampen und Schneemänner.
+  - Ob der Druck auf rauer See jetzt bis zum Schluss reicht, ist nicht erspielt.
+- 179 Rust-Tests sind bestanden, drei sind ausgeklammert. Formatprüfung und
+  Clippy sind sauber. `NILILANE_UI_AUDIT` meldete in den geprüften Abläufen bei
+  1280 × 800 und in der Handy-Vorschau nichts.
+- Alles lief auf einem Software-Renderer unter Linux. Auf einem echten Gerät
+  ist dieser Stand nicht geprüft, auch nicht die Bildrate.
+
 ## Spielrunden mit synthetischen Testspielern (Quellcode nach 3.8.1)
 
 Fünf erfundene Personen, gespielt von KI-Agenten, haben das Spiel über
@@ -33,9 +66,9 @@ Deniz mit 2 → 3 → 3.
   Ziele für Extra und Wette, Einsätze nach Kassenstand und ein Stern für fünf
   Fähnchen. Diese Änderungen hat kein Testspieler mehr gespielt.
 - Offen bleiben:
-  - Für geübte Spieler ist das Spiel zu leicht, und Geld bleibt übrig.
+  - Für geübte Spieler ist das Spiel zu leicht, und Geld bleibt übrig. Dafür gibt
+    es jetzt die Raue See, siehe oben.
   - Die Auftragsarten ähneln sich zwischen den Regionen.
-  - Alle Regionen haben dieselben acht Gassenspiele.
   - Die Abenteuerinseln wirkten auf Jonas und Sabine teils wie Arbeit.
 - 175 Rust-Tests sind bestanden, drei sind ausgeklammert. Formatprüfung und
   Clippy sind sauber. `NILILANE_UI_AUDIT` meldete in den geprüften Abläufen

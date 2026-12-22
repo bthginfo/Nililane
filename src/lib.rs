@@ -15,6 +15,7 @@ mod patrons;
 mod play;
 mod quest_mix;
 mod save;
+mod storm;
 mod street;
 mod tips;
 mod trade;
@@ -350,6 +351,7 @@ fn embed_assets(app: &App) {
         "ui/wear_star_turban.png",
         "ui/wear_caravan_veil.png",
         "ui/wear_rose_flask.png",
+        "ui/wear_souwester.png",
         "ui/phone_menu.png",
         "ui/phone_close.png",
         "ui/phone_camera.png",
@@ -370,6 +372,11 @@ fn embed_assets(app: &App) {
         "ui/play_dance.png",
         "ui/play_orchard.png",
         "ui/play_hens.png",
+        "ui/play_pitcher.png",
+        "ui/play_mosaic.png",
+        "ui/play_lanterns.png",
+        "ui/play_snow.png",
+        "ui/play_lamps.png",
         "ui/find_0_0.png",
         "ui/find_0_1.png",
         "ui/find_0_2.png",
@@ -378,6 +385,7 @@ fn embed_assets(app: &App) {
         "ui/find_0_5.png",
         "ui/find_0_6.png",
         "ui/find_0_7.png",
+        "ui/find_0_8.png",
         "ui/find_1_0.png",
         "ui/find_1_1.png",
         "ui/find_1_2.png",
@@ -386,6 +394,7 @@ fn embed_assets(app: &App) {
         "ui/find_1_5.png",
         "ui/find_1_6.png",
         "ui/find_1_7.png",
+        "ui/find_1_8.png",
         "ui/find_2_0.png",
         "ui/find_2_1.png",
         "ui/find_2_2.png",
@@ -394,6 +403,7 @@ fn embed_assets(app: &App) {
         "ui/find_2_5.png",
         "ui/find_2_6.png",
         "ui/find_2_7.png",
+        "ui/find_2_8.png",
         "ui/find_3_0.png",
         "ui/find_3_1.png",
         "ui/find_3_2.png",
@@ -402,6 +412,7 @@ fn embed_assets(app: &App) {
         "ui/find_3_5.png",
         "ui/find_3_6.png",
         "ui/find_3_7.png",
+        "ui/find_3_8.png",
         "ui/find_4_0.png",
         "ui/find_4_1.png",
         "ui/find_4_2.png",
@@ -410,6 +421,7 @@ fn embed_assets(app: &App) {
         "ui/find_4_5.png",
         "ui/find_4_6.png",
         "ui/find_4_7.png",
+        "ui/find_4_8.png",
         "ui/patron_0_0.png",
         "ui/patron_0_1.png",
         "ui/patron_0_2.png",
